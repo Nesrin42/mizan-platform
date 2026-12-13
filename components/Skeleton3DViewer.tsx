@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Box, RotateCcw } from "lucide-react";
@@ -27,10 +27,15 @@ interface Skeleton3DViewerProps {
   ) => () => void;
 }
 
-function getHighlightedJointSet(
+const LIGHT_BG = new THREE.Color("#f1f5f9");
+const DARK_BG = new THREE.Color("#0d121a");
+
+function fillHighlightMask(
+  mask: Uint8Array,
   exerciseId: ExerciseId,
   side: "left" | "right"
-): Set<number> {
+): void {
+  mask.fill(0);
   const isLeft = side === "left";
   const shoulder = isLeft
     ? POSE_INDEX.LEFT_SHOULDER
@@ -42,18 +47,53 @@ function getHighlightedJointSet(
   const ankle = isLeft ? POSE_INDEX.LEFT_ANKLE : POSE_INDEX.RIGHT_ANKLE;
 
   if (exerciseId === "pushup") {
-    return new Set([shoulder, elbow, wrist, hip, ankle]);
+    mask[shoulder] = 1;
+    mask[elbow] = 1;
+    mask[wrist] = 1;
+    mask[hip] = 1;
+    mask[ankle] = 1;
+  } else if (exerciseId === "situp") {
+    mask[shoulder] = 1;
+    mask[hip] = 1;
+    mask[knee] = 1;
+    mask[ankle] = 1;
+  } else if (exerciseId === "plank") {
+    mask[shoulder] = 1;
+    mask[elbow] = 1;
+    mask[hip] = 1;
+    mask[knee] = 1;
+    mask[ankle] = 1;
+  } else {
+    mask[shoulder] = 1;
+    mask[elbow] = 1;
+    mask[wrist] = 1;
+    mask[hip] = 1;
+    mask[knee] = 1;
   }
-  if (exerciseId === "situp") {
-    return new Set([shoulder, hip, knee, ankle]);
-  }
-  if (exerciseId === "plank") {
-    return new Set([shoulder, elbow, hip, knee, ankle]);
-  }
-  return new Set([shoulder, elbow, wrist, hip, knee]);
 }
 
-export function Skeleton3DViewer({
+interface SharedMaterials {
+  head: THREE.MeshStandardMaterial;
+  baseJoint: THREE.MeshStandardMaterial;
+  activeJoint: THREE.MeshStandardMaterial;
+  warningJoint: THREE.MeshStandardMaterial;
+  baseBone: THREE.MeshStandardMaterial;
+  activeBone: THREE.MeshStandardMaterial;
+  warningBone: THREE.MeshStandardMaterial;
+}
+
+function syncMaterialPalette(mats: SharedMaterials, mode: ThemeMode): void {
+  const isDark = mode === "dark";
+  mats.head.color.setHex(isDark ? 0xf8fafc : 0x0f172a);
+  mats.baseJoint.color.setHex(isDark ? 0x38bdf8 : 0x3b82f6);
+  mats.activeJoint.color.setHex(isDark ? 0x22d3ee : 0x1d4ed8);
+  mats.warningJoint.color.setHex(isDark ? 0xf59e0b : 0xf97316);
+  mats.baseBone.color.setHex(isDark ? 0x94a3b8 : 0x64748b);
+  mats.activeBone.color.setHex(isDark ? 0x22d3ee : 0x1d4ed8);
+  mats.warningBone.color.setHex(isDark ? 0xf59e0b : 0xf97316);
+}
+
+function Skeleton3DViewerImpl({
   exerciseId,
   theme,
   isAnalyzing,
@@ -66,45 +106,45 @@ export function Skeleton3DViewer({
   const exerciseRef = useRef(exerciseId);
   const themeRef = useRef(theme);
   const livePayloadRef = useRef<LiveSkeleton3DPayload | null>(null);
+  const poseDirtyRef = useRef(false);
+  const needsRenderRef = useRef(true);
+  const highlightMaskRef = useRef(new Uint8Array(33));
+  const lastHighlightKeyRef = useRef("");
+
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
-  const gridRef = useRef<THREE.GridHelper | null>(null);
+  const lightGridRef = useRef<THREE.GridHelper | null>(null);
+  const darkGridRef = useRef<THREE.GridHelper | null>(null);
+  const materialsRef = useRef<SharedMaterials | null>(null);
 
   useEffect(() => {
     exerciseRef.current = exerciseId;
+    lastHighlightKeyRef.current = "";
+    poseDirtyRef.current = true;
+    needsRenderRef.current = true;
   }, [exerciseId]);
 
   useEffect(() => {
     themeRef.current = theme;
     if (sceneRef.current) {
-      sceneRef.current.background = new THREE.Color(
-        theme === "dark" ? "#0d121a" : "#f1f5f9"
-      );
+      sceneRef.current.background = theme === "dark" ? DARK_BG : LIGHT_BG;
     }
-    if (gridRef.current && sceneRef.current) {
-      sceneRef.current.remove(gridRef.current);
-      gridRef.current.geometry.dispose();
-      const mats = Array.isArray(gridRef.current.material)
-        ? gridRef.current.material
-        : [gridRef.current.material];
-      mats.forEach((m) => m.dispose());
-
-      const nextGrid = new THREE.GridHelper(
-        3,
-        14,
-        theme === "dark" ? 0x22d3ee : 0x1d4ed8,
-        theme === "dark" ? 0x1f2937 : 0xcbd5e1
-      );
-      nextGrid.position.y = -0.85;
-      sceneRef.current.add(nextGrid);
-      gridRef.current = nextGrid;
+    if (lightGridRef.current && darkGridRef.current) {
+      lightGridRef.current.visible = theme !== "dark";
+      darkGridRef.current.visible = theme === "dark";
     }
+    if (materialsRef.current) {
+      syncMaterialPalette(materialsRef.current, theme);
+    }
+    needsRenderRef.current = true;
   }, [theme]);
 
   useEffect(() => {
     return subscribeLivePose((payload) => {
       livePayloadRef.current = payload;
+      poseDirtyRef.current = true;
+      needsRenderRef.current = true;
     });
   }, [subscribeLivePose]);
 
@@ -117,16 +157,17 @@ export function Skeleton3DViewer({
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: "high-performance",
+      });
     } catch {
       queueMicrotask(() => setWebglError(true));
       return;
     }
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(
-      themeRef.current === "dark" ? "#0d121a" : "#f1f5f9"
-    );
+    scene.background = themeRef.current === "dark" ? DARK_BG : LIGHT_BG;
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
@@ -134,7 +175,7 @@ export function Skeleton3DViewer({
     cameraRef.current = camera;
 
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
@@ -142,18 +183,24 @@ export function Skeleton3DViewer({
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.target.set(0, 0, 0);
+    const onControlsChange = () => {
+      needsRenderRef.current = true;
+    };
+    controls.addEventListener("change", onControlsChange);
     controlsRef.current = controls;
 
-    // Zemin ızgarası ve aydınlatma
-    const grid = new THREE.GridHelper(
-      3,
-      14,
-      themeRef.current === "dark" ? 0x22d3ee : 0x1d4ed8,
-      themeRef.current === "dark" ? 0x1f2937 : 0xcbd5e1
-    );
-    grid.position.y = -0.85;
-    scene.add(grid);
-    gridRef.current = grid;
+    // Açık ve koyu tema ızgaralarını tek seferde oluştur (tema değişiminde rebuild yok)
+    const lightGrid = new THREE.GridHelper(3, 14, 0x1d4ed8, 0xcbd5e1);
+    lightGrid.position.y = -0.85;
+    lightGrid.visible = themeRef.current !== "dark";
+    scene.add(lightGrid);
+    lightGridRef.current = lightGrid;
+
+    const darkGrid = new THREE.GridHelper(3, 14, 0x22d3ee, 0x1f2937);
+    darkGrid.position.y = -0.85;
+    darkGrid.visible = themeRef.current === "dark";
+    scene.add(darkGrid);
+    darkGridRef.current = darkGrid;
 
     const ambient = new THREE.AmbientLight(0xffffff, 0.9);
     scene.add(ambient);
@@ -161,50 +208,63 @@ export function Skeleton3DViewer({
     dirLight.position.set(2, 4, 3);
     scene.add(dirLight);
 
-    // 33 eklem küresi oluştur
-    const jointMeshes: THREE.Mesh[] = [];
-    const sphereGeo = new THREE.SphereGeometry(0.024, 16, 16);
+    // 7 paylaşımlı materyal (68 ayrı materyal yerine WebGL state değişimini en aza indirir)
+    const mats: SharedMaterials = {
+      head: new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.1 }),
+      baseJoint: new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.1 }),
+      activeJoint: new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.12 }),
+      warningJoint: new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.12 }),
+      baseBone: new THREE.MeshStandardMaterial({ roughness: 0.45 }),
+      activeBone: new THREE.MeshStandardMaterial({ roughness: 0.4 }),
+      warningBone: new THREE.MeshStandardMaterial({ roughness: 0.4 }),
+    };
+    syncMaterialPalette(mats, themeRef.current);
+    materialsRef.current = mats;
+
+    // Tekil geometri + yeniden kullanılan mesh havuzu
+    const sphereGeo = new THREE.SphereGeometry(0.024, 12, 10);
+    const jointMeshes: THREE.Mesh[] = new Array(33);
     for (let i = 0; i < 33; i++) {
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        roughness: 0.35,
-        metalness: 0.1,
-      });
-      const mesh = new THREE.Mesh(sphereGeo, mat);
+      const mesh = new THREE.Mesh(
+        sphereGeo,
+        i === 0 ? mats.head : mats.baseJoint
+      );
       mesh.visible = false;
       scene.add(mesh);
-      jointMeshes.push(mesh);
+      jointMeshes[i] = mesh;
     }
 
-    // Kemik bağlantıları (silindirler)
-    const boneCylGeo = new THREE.CylinderGeometry(0.01, 0.01, 1, 8);
-    const boneMeshes: Array<{
-      mesh: THREE.Mesh;
-      a: number;
-      b: number;
-    }> = MEDIAPIPE_POSE_CONNECTIONS.map((conn) => {
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0xcbd5e1,
-        roughness: 0.45,
+    const boneCylGeo = new THREE.CylinderGeometry(0.01, 0.01, 1, 6);
+    const boneMeshes: Array<{ mesh: THREE.Mesh; a: number; b: number }> =
+      MEDIAPIPE_POSE_CONNECTIONS.map((conn) => {
+        const mesh = new THREE.Mesh(boneCylGeo, mats.baseBone);
+        mesh.visible = false;
+        scene.add(mesh);
+        return { mesh, a: conn.start, b: conn.end };
       });
-      const mesh = new THREE.Mesh(boneCylGeo, mat);
-      mesh.visible = false;
-      scene.add(mesh);
-      return { mesh, a: conn.start, b: conn.end };
-    });
 
+    // Kare başına 0 bellek tahsisi için önceden ayrılmış vektör havuzu
+    const coords: THREE.Vector3[] = Array.from(
+      { length: 33 },
+      () => new THREE.Vector3()
+    );
     const upVec = new THREE.Vector3(0, 1, 0);
     const dirVec = new THREE.Vector3();
     const midVec = new THREE.Vector3();
+    const visibilityFlags = new Uint8Array(33);
+
+    const hideSkeleton = () => {
+      for (let i = 0; i < 33; i++) {
+        jointMeshes[i].visible = false;
+      }
+      for (let i = 0; i < boneMeshes.length; i++) {
+        boneMeshes[i].mesh.visible = false;
+      }
+    };
 
     const applyPoseToScene = (payload: LiveSkeleton3DPayload | null) => {
       if (!payload) {
-        jointMeshes.forEach((m) => {
-          m.visible = false;
-        });
-        boneMeshes.forEach((b) => {
-          b.mesh.visible = false;
-        });
+        hideSkeleton();
         return;
       }
 
@@ -217,110 +277,129 @@ export function Skeleton3DViewer({
           : payload.landmarks;
 
       if (!lm || lm.length < 33) {
-        jointMeshes.forEach((m) => {
-          m.visible = false;
-        });
-        boneMeshes.forEach((b) => {
-          b.mesh.visible = false;
-        });
+        hideSkeleton();
         return;
       }
 
-      // Kalça merkezini (23 & 24) sahne merkezine al
-      const hipX = ((lm[23]?.x ?? 0.5) + (lm[24]?.x ?? 0.5)) * 0.5;
-      const hipY = ((lm[23]?.y ?? 0.5) + (lm[24]?.y ?? 0.5)) * 0.5;
-      const hipZ = ((lm[23]?.z ?? 0) + (lm[24]?.z ?? 0)) * 0.5;
+      const hipL = lm[23];
+      const hipR = lm[24];
+      const hipX = ((hipL?.x ?? 0.5) + (hipR?.x ?? 0.5)) * 0.5;
+      const hipY = ((hipL?.y ?? 0.5) + (hipR?.y ?? 0.5)) * 0.5;
+      const hipZ = ((hipL?.z ?? 0) + (hipR?.z ?? 0)) * 0.5;
 
       const scaleXY = useWorld ? 1.25 : 1.8;
       const scaleZ = useWorld ? 1.25 : 1.4;
       const mirrorSign = payload.mirror ? -1 : 1;
 
-      const highlightSet = getHighlightedJointSet(
-        exerciseRef.current,
-        payload.activeSide
-      );
-      const isDark = themeRef.current === "dark";
-      const activeHex = payload.hasWarning
-        ? isDark
-          ? 0xf59e0b
-          : 0xf97316
-        : isDark
-        ? 0x22d3ee
-        : 0x1d4ed8;
-      const baseJointHex = isDark ? 0x38bdf8 : 0x3b82f6;
-      const headHex = isDark ? 0xf8fafc : 0x0f172a;
-      const baseBoneHex = isDark ? 0x94a3b8 : 0x64748b;
+      const highlightKey = `${exerciseRef.current}:${payload.activeSide}`;
+      if (lastHighlightKeyRef.current !== highlightKey) {
+        lastHighlightKeyRef.current = highlightKey;
+        fillHighlightMask(
+          highlightMaskRef.current,
+          exerciseRef.current,
+          payload.activeSide
+        );
+      }
+      const mask = highlightMaskRef.current;
+      const activeJointMat = payload.hasWarning
+        ? mats.warningJoint
+        : mats.activeJoint;
+      const activeBoneMat = payload.hasWarning
+        ? mats.warningBone
+        : mats.activeBone;
 
-      const coords: THREE.Vector3[] = [];
       for (let i = 0; i < 33; i++) {
         const pt = lm[i];
-        const pos = new THREE.Vector3(
+        const vis = payload.landmarks[i]?.visibility ?? pt.visibility ?? 1;
+        const visible = vis > 0.2;
+        visibilityFlags[i] = visible ? 1 : 0;
+
+        const mesh = jointMeshes[i];
+        if (!visible) {
+          mesh.visible = false;
+          continue;
+        }
+
+        const pos = coords[i];
+        pos.set(
           (pt.x - hipX) * scaleXY * mirrorSign,
           -(pt.y - hipY) * scaleXY,
           -((pt.z ?? 0) - hipZ) * scaleZ
         );
-        coords.push(pos);
 
-        const mesh = jointMeshes[i];
         mesh.position.copy(pos);
-        // worldLandmarks bazen visibility taşımadığı için normalized landmarks'tan kontrol et
-        const vis = payload.landmarks[i]?.visibility ?? pt.visibility ?? 1;
-        mesh.visible = vis > 0.2;
-        const mat = mesh.material as THREE.MeshStandardMaterial;
+        mesh.visible = true;
 
-        if (highlightSet.has(i)) {
-          mat.color.setHex(activeHex);
+        if (mask[i] === 1) {
+          if (mesh.material !== activeJointMat) mesh.material = activeJointMat;
           mesh.scale.setScalar(1.3);
         } else {
-          mat.color.setHex(i === 0 ? headHex : baseJointHex);
+          const targetMat = i === 0 ? mats.head : mats.baseJoint;
+          if (mesh.material !== targetMat) mesh.material = targetMat;
           mesh.scale.setScalar(i === 0 ? 1.55 : 0.9);
         }
       }
 
-      boneMeshes.forEach(({ mesh, a, b }) => {
+      for (let i = 0; i < boneMeshes.length; i++) {
+        const { mesh, a, b } = boneMeshes[i];
+        if (visibilityFlags[a] === 0 || visibilityFlags[b] === 0) {
+          mesh.visible = false;
+          continue;
+        }
         const va = coords[a];
         const vb = coords[b];
-        const visA = payload.landmarks[a]?.visibility ?? lm[a]?.visibility ?? 1;
-        const visB = payload.landmarks[b]?.visibility ?? lm[b]?.visibility ?? 1;
-        if (!va || !vb || visA <= 0.2 || visB <= 0.2) {
-          mesh.visible = false;
-          return;
-        }
         dirVec.subVectors(vb, va);
         const len = dirVec.length();
         if (len < 0.001) {
           mesh.visible = false;
-          return;
+          continue;
         }
+
         mesh.visible = true;
         midVec.addVectors(va, vb).multiplyScalar(0.5);
         mesh.position.copy(midVec);
         mesh.scale.set(1, len, 1);
-        mesh.quaternion.setFromUnitVectors(upVec, dirVec.normalize());
+        mesh.quaternion.setFromUnitVectors(upVec, dirVec.divideScalar(len));
 
-        const mat = mesh.material as THREE.MeshStandardMaterial;
-        const isActiveBone = highlightSet.has(a) && highlightSet.has(b);
-        mat.color.setHex(isActiveBone ? activeHex : baseBoneHex);
-      });
+        const targetMat =
+          mask[a] === 1 && mask[b] === 1 ? activeBoneMat : mats.baseBone;
+        if (mesh.material !== targetMat) mesh.material = targetMat;
+      }
     };
 
-    let raf = 0;
+    let rafId = 0;
+    let disposed = false;
+
     const animate = () => {
-      raf = requestAnimationFrame(animate);
-      applyPoseToScene(livePayloadRef.current);
-      controls.update();
-      renderer.render(scene, camera);
+      if (disposed) return;
+      rafId = requestAnimationFrame(animate);
+
+      if (poseDirtyRef.current) {
+        poseDirtyRef.current = false;
+        applyPoseToScene(livePayloadRef.current);
+        needsRenderRef.current = true;
+      }
+
+      const controlsMoved = controls.update();
+      if (needsRenderRef.current || controlsMoved) {
+        needsRenderRef.current = false;
+        renderer.render(scene, camera);
+      }
     };
 
-    raf = requestAnimationFrame(animate);
+    // İlk boş sahneyi bir kez çiz, ardından yalnızca ihtiyaç anında render et
+    renderer.render(scene, camera);
+    needsRenderRef.current = false;
+    rafId = requestAnimationFrame(animate);
 
     const handleResize = () => {
-      if (!container) return;
+      if (!container || disposed) return;
       const w = container.clientWidth || 640;
       const h = container.clientHeight || 300;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      needsRenderRef.current = true;
     };
 
     const observer =
@@ -331,20 +410,26 @@ export function Skeleton3DViewer({
     window.addEventListener("resize", handleResize);
 
     return () => {
-      cancelAnimationFrame(raf);
+      disposed = true;
+      cancelAnimationFrame(rafId);
       observer?.disconnect();
       window.removeEventListener("resize", handleResize);
+      controls.removeEventListener("change", onControlsChange);
       controls.dispose();
       renderer.dispose();
       sphereGeo.dispose();
       boneCylGeo.dispose();
-      jointMeshes.forEach((m) => (m.material as THREE.Material).dispose());
-      boneMeshes.forEach((b) => (b.mesh.material as THREE.Material).dispose());
-      if (gridRef.current) {
-        gridRef.current.geometry.dispose();
-      }
+      lightGrid.geometry.dispose();
+      (lightGrid.material as THREE.Material).dispose();
+      darkGrid.geometry.dispose();
+      (darkGrid.material as THREE.Material).dispose();
+      Object.values(mats).forEach((m) => m.dispose());
       sceneRef.current = null;
-      gridRef.current = null;
+      lightGridRef.current = null;
+      darkGridRef.current = null;
+      materialsRef.current = null;
+      controlsRef.current = null;
+      cameraRef.current = null;
     };
   }, []);
 
@@ -353,6 +438,7 @@ export function Skeleton3DViewer({
       cameraRef.current.position.set(0, 0.25, 2.35);
       controlsRef.current.target.set(0, 0, 0);
       controlsRef.current.update();
+      needsRenderRef.current = true;
     }
   };
 
@@ -435,3 +521,5 @@ export function Skeleton3DViewer({
     </section>
   );
 }
+
+export const Skeleton3DViewer = memo(Skeleton3DViewerImpl);

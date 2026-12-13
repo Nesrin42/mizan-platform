@@ -119,6 +119,13 @@ export function usePoseAnalysis({
   const livePoseListenersRef = useRef<
     Set<(payload: LiveSkeleton3DPayload | null) => void>
   >(new Set());
+  const live3DPayloadRef = useRef<LiveSkeleton3DPayload>({
+    landmarks: [],
+    worldLandmarks: undefined,
+    mirror: mirrorCamera,
+    activeSide: "right",
+    hasWarning: false,
+  });
 
   const emitLivePose = useCallback((payload: LiveSkeleton3DPayload | null) => {
     livePoseListenersRef.current.forEach((listener) => listener(payload));
@@ -278,6 +285,11 @@ export function usePoseAnalysis({
   }, [stopMediaTracks]);
 
   const startAnalysis = useCallback(async () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    stopMediaTracks();
     setErrorMessage(null);
     poseContextRef.current = createInitialPoseContext();
     repCountRef.current = 0;
@@ -427,13 +439,15 @@ export function usePoseAnalysis({
               themeRef.current
             );
 
-            emitLivePose({
-              landmarks,
-              worldLandmarks: result.worldLandmarks?.[0],
-              mirror: mirrorRef.current,
-              activeSide: evalResult.activeSide,
-              hasWarning: evalResult.metrics.some((m) => m.status === "warning"),
-            });
+            const livePayload = live3DPayloadRef.current;
+            livePayload.landmarks = landmarks;
+            livePayload.worldLandmarks = result.worldLandmarks?.[0];
+            livePayload.mirror = mirrorRef.current;
+            livePayload.activeSide = evalResult.activeSide;
+            livePayload.hasWarning = evalResult.metrics.some(
+              (m) => m.status === "warning"
+            );
+            emitLivePose(livePayload);
 
             if (
               evalResult.cue &&
