@@ -8,8 +8,9 @@ import type {
   User,
 } from "../types/mizan";
 
-export const API_BASE_URL =
-  import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
+).replace(/\/+$/, "");
 
 const TOKEN_STORAGE_KEY = "mizan_jwt_token";
 
@@ -72,7 +73,7 @@ async function request<T>(
   } catch {
     throw new ApiError(
       0,
-      `Arka yüz sunucusuna (${API_BASE_URL}) bağlanılamadı. Uvicorn sunucusunun çalıştığından emin olun.`,
+      `Arka yüz sunucusuna (${API_BASE_URL}) bağlanılamadı.`,
     );
   }
 
