@@ -153,6 +153,73 @@ export function selectDominantSide(
   };
 }
 
+/**
+ * Mekik ve Plank için egzersize kritik eklem ağırlığına göre aktif tarafı seçer.
+ */
+function selectExerciseFocusedSide(
+  landmarks: PoseLandmark[],
+  exerciseId: "situp" | "plank"
+): DominantSideJoints | null {
+  if (landmarks.length < 29) return null;
+
+  const scoreSide = (side: "left" | "right"): number => {
+    const s =
+      landmarks[
+        side === "left" ? POSE_INDEX.LEFT_SHOULDER : POSE_INDEX.RIGHT_SHOULDER
+      ]?.visibility ?? 0.5;
+    const h =
+      landmarks[side === "left" ? POSE_INDEX.LEFT_HIP : POSE_INDEX.RIGHT_HIP]
+        ?.visibility ?? 0.5;
+    const k =
+      landmarks[side === "left" ? POSE_INDEX.LEFT_KNEE : POSE_INDEX.RIGHT_KNEE]
+        ?.visibility ?? 0.5;
+    const a =
+      landmarks[
+        side === "left" ? POSE_INDEX.LEFT_ANKLE : POSE_INDEX.RIGHT_ANKLE
+      ]?.visibility ?? 0.5;
+
+    if (exerciseId === "situp") {
+      return (s + h + k) / 3;
+    }
+    return (s + h + Math.max(k, a)) / 3;
+  };
+
+  const leftScore = scoreSide("left");
+  const rightScore = scoreSide("right");
+  const side: "left" | "right" = leftScore > rightScore ? "left" : "right";
+  const avgVisibility = Math.max(leftScore, rightScore);
+
+  if (avgVisibility < 0.25) return null;
+
+  return {
+    side,
+    shoulder:
+      landmarks[
+        side === "left" ? POSE_INDEX.LEFT_SHOULDER : POSE_INDEX.RIGHT_SHOULDER
+      ],
+    elbow:
+      landmarks[
+        side === "left" ? POSE_INDEX.LEFT_ELBOW : POSE_INDEX.RIGHT_ELBOW
+      ],
+    wrist:
+      landmarks[
+        side === "left" ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST
+      ],
+    hip: landmarks[
+      side === "left" ? POSE_INDEX.LEFT_HIP : POSE_INDEX.RIGHT_HIP
+    ],
+    knee: landmarks[
+      side === "left" ? POSE_INDEX.LEFT_KNEE : POSE_INDEX.RIGHT_KNEE
+    ],
+    ankle:
+      landmarks[
+        side === "left" ? POSE_INDEX.LEFT_ANKLE : POSE_INDEX.RIGHT_ANKLE
+      ],
+    nose: landmarks[POSE_INDEX.NOSE],
+    avgVisibility,
+  };
+}
+
 export interface PoseEvaluationOutput {
   metrics: JointMetricReading[];
   nextContext: PoseStateContext;
@@ -176,7 +243,10 @@ export function evaluatePoseFrame(
   timestampMs: number
 ): PoseEvaluationOutput {
   const def = EXERCISES[exerciseId];
-  const joints = selectDominantSide(landmarks);
+  const joints =
+    exerciseId === "situp" || exerciseId === "plank"
+      ? selectExerciseFocusedSide(landmarks, exerciseId)
+      : selectDominantSide(landmarks);
 
   if (!joints) {
     return {
@@ -194,7 +264,11 @@ export function evaluatePoseFrame(
   const shoulderAngle = calculateAngle(hip, shoulder, elbow);
   const kneeAngle = calculateAngle(hip, knee, ankle);
   const torsoHipKneeAngle = calculateAngle(shoulder, hip, knee);
-  const torsoHipAnkleAngle = calculateAngle(shoulder, hip, ankle);
+  const plankEndpoint =
+    exerciseId === "plank" && (ankle.visibility ?? 1) < 0.3 && (knee.visibility ?? 1) >= 0.3
+      ? knee
+      : ankle;
+  const torsoHipAnkleAngle = calculateAngle(shoulder, hip, plankEndpoint);
 
   const computedAngles: Record<string, number> = {};
   let nextPhase = prevContext.phase;

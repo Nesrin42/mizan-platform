@@ -16,6 +16,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { Skeleton3DViewer } from "@/components/Skeleton3DViewer";
 import { useTheme } from "@/components/ThemeProvider";
 import { useMizanData } from "@/hooks/useMizanData";
 import { usePoseAnalysis } from "@/hooks/usePoseAnalysis";
@@ -68,6 +69,7 @@ export function AnalysisStudioClient() {
     stopAnalysis,
     resetSession,
     resetForExercise,
+    subscribeLivePose,
   } = usePoseAnalysis({
     exerciseId: selectedExercise,
     mirrorCamera: profile.mirrorCamera,
@@ -446,6 +448,15 @@ export function AnalysisStudioClient() {
           </div>
         </aside>
       </div>
+
+      {/* Ayrı Bölüm: Three.js 33 Noktalı Canlı 3B İskelet Modeli */}
+      <Skeleton3DViewer
+        exerciseId={selectedExercise}
+        theme={theme}
+        isAnalyzing={isAnalyzing}
+        poseDetected={poseDetected}
+        subscribeLivePose={subscribeLivePose}
+      />
     </div>
   );
 }

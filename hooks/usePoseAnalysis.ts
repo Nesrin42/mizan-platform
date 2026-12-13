@@ -8,6 +8,7 @@ import {
   evaluatePoseFrame,
   type PoseStateContext,
 } from "@/lib/biomechanics";
+import type { LiveSkeleton3DPayload } from "@/components/Skeleton3DViewer";
 import { EXERCISES } from "@/lib/exercises";
 import type {
   CameraStatus,
@@ -115,6 +116,23 @@ export function usePoseAnalysis({
   const onVoiceCueRef = useRef(onVoiceCue);
   const themeRef = useRef(theme);
   const mirrorRef = useRef(mirrorCamera);
+  const livePoseListenersRef = useRef<
+    Set<(payload: LiveSkeleton3DPayload | null) => void>
+  >(new Set());
+
+  const emitLivePose = useCallback((payload: LiveSkeleton3DPayload | null) => {
+    livePoseListenersRef.current.forEach((listener) => listener(payload));
+  }, []);
+
+  const subscribeLivePose = useCallback(
+    (listener: (payload: LiveSkeleton3DPayload | null) => void) => {
+      livePoseListenersRef.current.add(listener);
+      return () => {
+        livePoseListenersRef.current.delete(listener);
+      };
+    },
+    []
+  );
 
   useEffect(() => {
     onVoiceCueRef.current = onVoiceCue;
@@ -152,13 +170,14 @@ export function usePoseAnalysis({
       setFormScore(null);
       setElapsedSeconds(0);
       setPoseDetected(false);
+      emitLivePose(null);
       setMetrics(buildIdleMetrics(nextExerciseId));
       pushLog(
         `${EXERCISES[nextExerciseId].label} seçildi. ${EXERCISES[nextExerciseId].cameraPlacement}.`,
         "info"
       );
     },
-    [pushLog]
+    [emitLivePose, pushLog]
   );
 
   const stopMediaTracks = useCallback(() => {
@@ -242,12 +261,13 @@ export function usePoseAnalysis({
       setIsAnalyzing(false);
       setIsModelLoading(false);
       setPoseDetected(false);
+      emitLivePose(null);
       setFps(null);
       setRuntimeCameraStatus((prev) =>
         prev === "denied" || prev === "unsupported" ? prev : null
       );
     },
-    [exerciseId, isAnalyzing, onSessionComplete, pushLog, stopMediaTracks]
+    [emitLivePose, exerciseId, isAnalyzing, onSessionComplete, pushLog, stopMediaTracks]
   );
 
   useEffect(() => {
@@ -407,6 +427,14 @@ export function usePoseAnalysis({
               themeRef.current
             );
 
+            emitLivePose({
+              landmarks,
+              worldLandmarks: result.worldLandmarks?.[0],
+              mirror: mirrorRef.current,
+              activeSide: evalResult.activeSide,
+              hasWarning: evalResult.metrics.some((m) => m.status === "warning"),
+            });
+
             if (
               evalResult.cue &&
               (evalResult.repIncremented ||
@@ -435,10 +463,13 @@ export function usePoseAnalysis({
                 setFormScore(avg);
               }
             }
-          } else if (now - lastUiSyncRef.current > 200) {
-            lastUiSyncRef.current = now;
-            setPoseDetected(false);
-            setElapsedSeconds(Math.floor((now - startTimeRef.current) / 1000));
+          } else {
+            emitLivePose(null);
+            if (now - lastUiSyncRef.current > 200) {
+              lastUiSyncRef.current = now;
+              setPoseDetected(false);
+              setElapsedSeconds(Math.floor((now - startTimeRef.current) / 1000));
+            }
           }
         }
 
@@ -454,7 +485,7 @@ export function usePoseAnalysis({
     };
 
     rafRef.current = requestAnimationFrame(loop);
-  }, [exerciseId, pushLog, stopMediaTracks]);
+  }, [emitLivePose, exerciseId, pushLog, stopMediaTracks]);
 
   const resetSession = useCallback(() => {
     poseContextRef.current = createInitialPoseContext();
@@ -465,9 +496,10 @@ export function usePoseAnalysis({
     setValidHoldSeconds(0);
     setFormScore(null);
     setElapsedSeconds(0);
+    emitLivePose(null);
     setMetrics(buildIdleMetrics(exerciseId));
     pushLog("Sayaç ve oturum metrikleri sıfırlandı.", "info");
-  }, [exerciseId, pushLog]);
+  }, [emitLivePose, exerciseId, pushLog]);
 
   return {
     videoRef,
@@ -489,5 +521,6 @@ export function usePoseAnalysis({
     stopAnalysis,
     resetSession,
     resetForExercise,
+    subscribeLivePose,
   };
 }
