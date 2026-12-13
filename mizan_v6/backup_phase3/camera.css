@@ -1,0 +1,763 @@
+/* MİZAN V6 — Kamera Arayüzü Stilleri (Koyu & Açık Tema Uyumlu) */
+
+.analysis-view {
+  display: none;
+  min-width: 0;
+}
+
+.analysis-view.active {
+  display: block;
+}
+
+.app-main.camera-active .overview-content {
+  display: none;
+}
+
+.mobile-view-tabs {
+  display: none;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.mobile-view-tabs button {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.mobile-view-tabs button.active {
+  background: var(--panel2);
+  color: var(--text);
+}
+
+.camera-layout {
+  display: grid;
+  grid-template-columns: 1.55fr 0.75fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.camera-layout > * {
+  min-width: 0;
+}
+
+.camera-panel {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+  padding: 20px;
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+
+.camera-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.camera-header-info h3 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+.camera-header-info p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.camera-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.camera-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+
+.camera-status-badge[data-state="starting"] {
+  color: var(--orange);
+  border-color: color-mix(in srgb, var(--orange) 40%, var(--line));
+}
+
+.camera-status-badge[data-state="starting"] .camera-status-dot {
+  background: var(--orange);
+  box-shadow: 0 0 10px var(--orange);
+}
+
+.camera-status-badge[data-state="active"] {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 45%, var(--line));
+}
+
+.camera-status-badge[data-state="active"] .camera-status-dot {
+  background: var(--green);
+  box-shadow: 0 0 12px var(--green);
+}
+
+.camera-status-badge[data-state="error"] {
+  color: #ff7a7a;
+  border-color: rgba(255, 107, 107, 0.4);
+}
+
+html[data-theme="light"] .camera-status-badge[data-state="error"] {
+  color: #c62828;
+  border-color: rgba(198, 40, 40, 0.35);
+}
+
+.camera-status-badge[data-state="error"] .camera-status-dot {
+  background: #ff6b6b;
+  box-shadow: 0 0 10px rgba(255, 107, 107, 0.65);
+}
+
+.camera-stage {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  min-height: 220px;
+  max-height: 70vh;
+  aspect-ratio: var(--camera-aspect, 16 / 9);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: #060b14;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+
+.camera-stage.is-live {
+  min-height: 0;
+}
+
+html[data-theme="light"] .camera-stage {
+  background: #e6eef7;
+}
+
+.camera-stage.is-live {
+  background: #040810;
+}
+
+.camera-video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.camera-stage.is-live .camera-video {
+  opacity: 1;
+}
+
+.camera-video.is-mirrored,
+.camera-canvas.is-mirrored {
+  transform: scaleX(-1);
+}
+
+.camera-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.camera-stage.is-live .camera-canvas {
+  opacity: 1;
+}
+
+.camera-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.camera-stage.is-live .camera-placeholder {
+  display: none;
+}
+
+.camera-placeholder-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--blue);
+  font-size: 24px;
+}
+
+.camera-placeholder strong {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.camera-placeholder span {
+  max-width: 420px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.camera-overlay-top {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.camera-stage.is-live .camera-overlay-top {
+  opacity: 1;
+}
+
+.camera-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(6, 14, 26, 0.72);
+  border: 1px solid rgba(166, 190, 218, 0.22);
+  backdrop-filter: blur(8px);
+  color: #eef6ff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.camera-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.camera-controls .btn {
+  min-height: 44px;
+}
+
+.camera-controls .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-stop {
+  background: rgba(235, 87, 87, 0.14);
+  color: #ff8e8e;
+  border-color: rgba(235, 87, 87, 0.35);
+}
+
+html[data-theme="light"] .btn-stop {
+  background: rgba(211, 47, 47, 0.08);
+  color: #c62828;
+  border-color: rgba(211, 47, 47, 0.3);
+}
+
+.camera-feedback {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.camera-feedback[data-tone="success"] {
+  border-color: color-mix(in srgb, var(--green) 42%, var(--line));
+  color: var(--text);
+}
+
+.camera-feedback[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--orange) 42%, var(--line));
+  color: var(--text);
+}
+
+.camera-feedback[data-tone="error"] {
+  border-color: rgba(255, 107, 107, 0.45);
+  background: rgba(235, 87, 87, 0.1);
+  color: var(--text);
+}
+
+.camera-side {
+  display: grid;
+  gap: 16px;
+}
+
+.camera-meta-list {
+  display: grid;
+  gap: 10px;
+}
+
+.camera-meta-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--panel2);
+  font-size: 12px;
+}
+
+.camera-meta-item span {
+  color: var(--muted);
+}
+
+.camera-meta-item strong {
+  color: var(--text);
+  text-align: right;
+}
+
+.camera-move-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.camera-move-chip {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.camera-move-chip.selected {
+  color: var(--text);
+  border-color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+
+.camera-checklist {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+/* Canlı Eklem Açıları, El Takibi ve Sesli Geri Bildirim Panelleri */
+.analysis-section-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.analysis-section-grid > * {
+  min-width: 0;
+}
+
+.angle-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.angle-card {
+  padding: 12px 13px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.angle-card.is-valid {
+  border-color: color-mix(in srgb, var(--blue) 40%, var(--line));
+}
+
+.angle-card-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.angle-card-value {
+  font-size: 22px;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  color: var(--text);
+}
+
+.angle-card:not(.is-valid) .angle-card-value {
+  color: var(--muted);
+}
+
+.angle-side-tag {
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  color: var(--blue);
+}
+
+.angle-card.side-left .angle-side-tag {
+  color: var(--green);
+}
+
+.detection-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.detection-pill[data-detected="true"] {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 42%, var(--line));
+}
+
+.detection-pill[data-error="true"] {
+  color: #ff7a7a;
+  border-color: rgba(255, 107, 107, 0.4);
+}
+
+html[data-theme="light"] .detection-pill[data-error="true"] {
+  color: #c62828;
+}
+
+.hand-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.hand-card {
+  padding: 13px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hand-card.is-detected {
+  border-color: color-mix(in srgb, var(--orange) 42%, var(--line));
+}
+
+.hand-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.hand-card-head strong {
+  font-size: 13px;
+}
+
+.hand-card-state {
+  font-size: 10px;
+  font-weight: 750;
+  color: var(--muted);
+}
+
+.hand-card.is-detected .hand-card-state {
+  color: var(--green);
+}
+
+.hand-metric-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+}
+
+.hand-metric-row span {
+  color: var(--muted);
+}
+
+.hand-metric-row strong {
+  color: var(--text);
+  text-align: right;
+}
+
+.voice-controls {
+  display: grid;
+  gap: 12px;
+}
+
+.voice-btn-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.voice-btn-row .btn {
+  padding: 10px 14px;
+  font-size: 12px;
+  flex: 1;
+  min-width: 120px;
+}
+
+.voice-toggle-btn.is-on {
+  border-color: color-mix(in srgb, var(--green) 48%, var(--line));
+  color: var(--green);
+}
+
+.voice-slider-row {
+  display: grid;
+  gap: 6px;
+}
+
+.voice-slider-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.voice-slider-top strong {
+  color: var(--text);
+}
+
+.voice-range {
+  width: 100%;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+.voice-last-box {
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.voice-last-box strong {
+  display: block;
+  color: var(--text);
+  margin-top: 3px;
+}
+
+.model-status-note {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.model-status-note[data-state="error"] {
+  color: #ff8e8e;
+}
+
+html[data-theme="light"] .model-status-note[data-state="error"] {
+  color: #c62828;
+}
+
+/* Şınav Analizi Canlı Paneli */
+.pushup-panel {
+  margin-top: 16px;
+}
+
+.pushup-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pushup-reset-btn {
+  padding: 6px 11px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 750;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  color: var(--text);
+}
+
+.pushup-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pushup-stat-box {
+  padding: 13px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.pushup-stat-box span {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.pushup-stat-box strong {
+  font-size: 20px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.pushup-stat-box.tone-good strong {
+  color: var(--green);
+}
+
+.pushup-stat-box.tone-warn strong {
+  color: var(--orange);
+}
+
+.pushup-stat-box.tone-bad strong {
+  color: #ff8e8e;
+}
+
+html[data-theme="light"] .pushup-stat-box.tone-bad strong {
+  color: #c62828;
+}
+
+.pushup-stat-box.is-compact strong {
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.pushup-warning-box {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--orange) 45%, var(--line));
+  background: var(--panel2);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pushup-warning-box[hidden] {
+  display: none;
+}
+
+.pushup-disclaimer {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--line);
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+@media (max-width: 960px) {
+  .camera-layout,
+  .analysis-section-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pushup-metrics-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .camera-stage {
+    min-height: 300px;
+  }
+}
+
+@media (max-width: 650px) {
+  .mobile-view-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .camera-panel {
+    padding: 15px;
+    border-radius: 16px;
+  }
+
+  .camera-stage {
+    min-height: 0;
+    max-height: 62vh;
+  }
+
+  .hand-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .pushup-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .camera-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .camera-controls #startCameraBtn {
+    grid-column: 1 / -1;
+  }
+
+  .camera-controls .btn {
+    width: 100%;
+  }
+}

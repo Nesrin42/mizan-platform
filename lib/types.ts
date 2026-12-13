@@ -1,0 +1,108 @@
+export type ThemeMode = "light" | "dark";
+
+export type ExerciseId =
+  | "pushup"
+  | "situp"
+  | "plank"
+  | "basketball_ft"
+  | "tennis_serve"
+  | "dart_throw";
+
+export type CameraStatus =
+  | "ready"
+  | "standby"
+  | "active"
+  | "denied"
+  | "unsupported";
+
+export type AthleteLevel = "Başlangıç" | "Orta Seviye" | "İleri Seviye";
+
+export interface PoseLandmark {
+  x: number;
+  y: number;
+  z?: number;
+  visibility?: number;
+}
+
+export interface PoseLandmarkerLikeResult {
+  landmarks: PoseLandmark[][];
+  worldLandmarks?: PoseLandmark[][];
+}
+
+export interface PoseDetectorProvider {
+  initialize: () => Promise<void>;
+  detectForVideo: (
+    video: HTMLVideoElement,
+    timestampMs: number
+  ) => PoseLandmarkerLikeResult | null;
+  dispose: () => void;
+}
+
+export interface JointMetricConfig {
+  id: string;
+  label: string;
+  unit: string;
+  targetMin: number;
+  targetMax: number;
+  description: string;
+}
+
+export interface ExerciseDefinition {
+  id: ExerciseId;
+  label: string;
+  category: string;
+  shortDesc: string;
+  cameraPlacement: string;
+  difficulty: string;
+  focusMuscles: string;
+  isStaticHold?: boolean;
+  metrics: JointMetricConfig[];
+}
+
+export interface JointMetricReading extends JointMetricConfig {
+  angle: number | null;
+  status: "idle" | "optimal" | "warning";
+}
+
+export interface CoachingLogEntry {
+  id: string;
+  timestamp: string;
+  message: string;
+  severity: "info" | "success" | "warning";
+}
+
+export interface WorkoutSession {
+  id: string;
+  dateIso: string;
+  exerciseId: ExerciseId;
+  exerciseLabel: string;
+  reps: number;
+  formScore: number;
+  durationSeconds: number;
+  avgPrimaryAngle: number | null;
+  notes: string;
+}
+
+export interface AthleteProfile {
+  name: string;
+  age: number;
+  heightCm: number;
+  weightKg: number;
+  primaryBranch: ExerciseId;
+  level: AthleteLevel;
+  speechRate: number;
+  mirrorCamera: boolean;
+  weeklySessionGoal: number;
+  weeklyRepsGoal: number;
+}
+
+export interface DailyExercisePlanItem {
+  id: string;
+  dayName: string;
+  name: string;
+  exerciseId: ExerciseId;
+  sets: number;
+  repsOrDuration: string;
+  focus: string;
+  restSeconds: number;
+}

@@ -1,0 +1,169 @@
+import type { AthleteProfile, ThemeMode, WorkoutSession } from "./types";
+
+const PROFILE_STORAGE_KEY = "mizan_athlete_profile_v2";
+const SESSIONS_STORAGE_KEY = "mizan_workout_sessions_v2";
+const COMPLETED_PLAN_KEY = "mizan_completed_plan_v2";
+const THEME_STORAGE_KEY = "mizan_theme_mode_v1";
+
+export const DEFAULT_PROFILE: AthleteProfile = {
+  name: "Kerem Demir",
+  age: 24,
+  heightCm: 181,
+  weightKg: 76,
+  primaryBranch: "basketball_ft",
+  level: "Orta Seviye",
+  speechRate: 1.0,
+  mirrorCamera: true,
+  weeklySessionGoal: 6,
+  weeklyRepsGoal: 90,
+};
+
+export const INITIAL_SESSIONS: WorkoutSession[] = [
+  {
+    id: "sess-1",
+    dateIso: "2026-12-05T09:30:00",
+    exerciseId: "pushup",
+    exerciseLabel: "Şınav",
+    reps: 14,
+    formScore: 76,
+    durationSeconds: 185,
+    avgPrimaryAngle: 86,
+    notes: "Son 3 tekrarda bel hizasında hafif düşüş gözlendi.",
+  },
+  {
+    id: "sess-2",
+    dateIso: "2026-12-06T18:15:00",
+    exerciseId: "situp",
+    exerciseLabel: "Mekik",
+    reps: 16,
+    formScore: 79,
+    durationSeconds: 160,
+    avgPrimaryAngle: 47,
+    notes: "Diz açısı sabit kaldı, boyun hizası dengeli.",
+  },
+  {
+    id: "sess-3",
+    dateIso: "2026-12-07T11:00:00",
+    exerciseId: "plank",
+    exerciseLabel: "Statik Duruş (Plank)",
+    reps: 3,
+    formScore: 83,
+    durationSeconds: 150,
+    avgPrimaryAngle: 174,
+    notes: "Omurga hizası 45 saniye boyunca korundu.",
+  },
+  {
+    id: "sess-4",
+    dateIso: "2026-12-08T17:40:00",
+    exerciseId: "basketball_ft",
+    exerciseLabel: "Basketbol Serbest Atış",
+    reps: 15,
+    formScore: 81,
+    durationSeconds: 240,
+    avgPrimaryAngle: 92,
+    notes: "Bilek takibi tutarlı; diz yüklemesi ikinci yarıda iyileşti.",
+  },
+  {
+    id: "sess-5",
+    dateIso: "2026-12-09T19:05:00",
+    exerciseId: "tennis_serve",
+    exerciseLabel: "Tenis Servisi",
+    reps: 12,
+    formScore: 84,
+    durationSeconds: 220,
+    avgPrimaryAngle: 164,
+    notes: "Temas anında dirsek uzanımı 160° üzerinde gerçekleşti.",
+  },
+  {
+    id: "sess-6",
+    dateIso: "2026-12-10T10:20:00",
+    exerciseId: "dart_throw",
+    exerciseLabel: "Dart Atışı",
+    reps: 20,
+    formScore: 88,
+    durationSeconds: 210,
+    avgPrimaryAngle: 91,
+    notes: "Omuz sabitliği yüksek, gövde dengesi kararlı.",
+  },
+];
+
+export function loadStoredTheme(): ThemeMode {
+  if (typeof window === "undefined") return "light";
+  try {
+    const val = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return val === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+export function saveStoredTheme(theme: ThemeMode): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Depolama erişim hatasında sessizce devam et
+  }
+}
+
+export function loadAthleteProfile(): AthleteProfile {
+  if (typeof window === "undefined") return DEFAULT_PROFILE;
+  try {
+    const raw = window.localStorage.getItem(PROFILE_STORAGE_KEY);
+    if (!raw) return DEFAULT_PROFILE;
+    return { ...DEFAULT_PROFILE, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_PROFILE;
+  }
+}
+
+export function saveAthleteProfile(profile: AthleteProfile): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+  } catch {
+    // Sessizce geç
+  }
+}
+
+export function loadWorkoutSessions(): WorkoutSession[] {
+  if (typeof window === "undefined") return INITIAL_SESSIONS;
+  try {
+    const raw = window.localStorage.getItem(SESSIONS_STORAGE_KEY);
+    if (!raw) return INITIAL_SESSIONS;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : INITIAL_SESSIONS;
+  } catch {
+    return INITIAL_SESSIONS;
+  }
+}
+
+export function saveWorkoutSessions(sessions: WorkoutSession[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(sessions));
+  } catch {
+    // Sessizce geç
+  }
+}
+
+export function loadCompletedPlanIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(COMPLETED_PLAN_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCompletedPlanIds(ids: string[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(COMPLETED_PLAN_KEY, JSON.stringify(ids));
+  } catch {
+    // Sessizce geç
+  }
+}

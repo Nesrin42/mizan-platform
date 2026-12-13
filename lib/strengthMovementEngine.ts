@@ -1,0 +1,817 @@
+import { EXERCISES } from "./exercises";
+import type {
+  JointMetricReading,
+  PoseLandmark,
+} from "./types";
+
+export type StrengthExerciseId = "pushup" | "situp" | "plank";
+
+export type StrengthStage =
+  | "idle"
+  | "eccentric"
+  | "peak"
+  | "concentric"
+  | "hold_aligning"
+  | "hold_active"
+  | "hold_fault";
+
+export interface StrengthMovementState {
+  exerciseId: StrengthExerciseId;
+  stage: StrengthStage;
+  smoothedPrimary: number | null;
+  smoothedPosture: number | null;
+  smoothedAux: number | null;
+  stageConfirmFrames: number;
+  faultConfirmFrames: number;
+  repStartMs: number | null;
+  lastRepCompletedMs: number | null;
+  peakAngle: number | null;
+  minPostureDuringRep: number;
+  reachedTargetDepth: boolean;
+  formFaultTriggeredDuringRep: boolean;
+  completedRepCount: number;
+  incompleteRepCount: number;
+  holdGraceElapsedMs: number;
+  lastCueAtMs: number | null;
+  lastCueKind: string | null;
+}
+
+export interface StrengthJointAngles {
+  elbowAngle: number;
+  shoulderAngle: number;
+  kneeAngle: number;
+  torsoHipKneeAngle: number;
+  torsoHipAnkleAngle: number;
+}
+
+export interface StrengthBodyPoints {
+  shoulder: PoseLandmark;
+  elbow: PoseLandmark;
+  wrist: PoseLandmark;
+  hip: PoseLandmark;
+  knee: PoseLandmark;
+  ankle: PoseLandmark;
+}
+
+export interface StrengthEvaluationInput {
+  exerciseId: StrengthExerciseId;
+  angles: StrengthJointAngles;
+  points: StrengthBodyPoints;
+  prevState?: StrengthMovementState;
+  holdValidSeconds: number;
+  timestampMs: number;
+  dtSeconds: number;
+}
+
+export interface StrengthCue {
+  message: string;
+  severity: "info" | "success" | "warning";
+}
+
+export interface StrengthEvaluationResult {
+  nextState: StrengthMovementState;
+  mappedPhase: "idle" | "loaded" | "peak";
+  holdValidSeconds: number;
+  repIncremented: boolean;
+  incompleteRepDetected: boolean;
+  computedAngles: Record<string, number>;
+  metrics: JointMetricReading[];
+  instantScore: number;
+  cue?: StrengthCue;
+}
+
+export interface DynamicStrengthProfile {
+  kind: "dynamic";
+  primaryMetricId: "elbow" | "torso";
+  postureMetricId: "torso" | "knee";
+  auxMetricId: "shoulder";
+  readyThreshold: number;
+  descentEnterThreshold: number;
+  targetDepthMax: number;
+  incompleteMinExcursion: number;
+  minRepDurationMs: number;
+  minCooldownBetweenRepsMs: number;
+  postureMinAngle: number;
+  postureMaxAngle: number;
+  smoothingTauSec: number;
+}
+
+export interface HoldStrengthProfile {
+  kind: "hold";
+  primaryMetricId: "torso";
+  auxMetricIds: ["elbow", "shoulder"];
+  validMinAngle: number;
+  validMaxAngle: number;
+  graceMs: number;
+  smoothingTauSec: number;
+}
+
+export type StrengthProfile = DynamicStrengthProfile | HoldStrengthProfile;
+
+const STRENGTH_PROFILES: Record<StrengthExerciseId, StrengthProfile> = {
+  pushup: {
+    kind: "dynamic",
+    primaryMetricId: "elbow",
+    postureMetricId: "torso",
+    auxMetricId: "shoulder",
+    readyThreshold: 148,
+    descentEnterThreshold: 136,
+    targetDepthMax: 95,
+    incompleteMinExcursion: 128,
+    minRepDurationMs: 320,
+    minCooldownBetweenRepsMs: 350,
+    postureMinAngle: 158,
+    postureMaxAngle: 180,
+    smoothingTauSec: 0.022,
+  },
+  situp: {
+    kind: "dynamic",
+    primaryMetricId: "torso",
+    postureMetricId: "knee",
+    auxMetricId: "shoulder",
+    readyThreshold: 108,
+    descentEnterThreshold: 98,
+    targetDepthMax: 65,
+    incompleteMinExcursion: 90,
+    minRepDurationMs: 320,
+    minCooldownBetweenRepsMs: 350,
+    postureMinAngle: 65,
+    postureMaxAngle: 125,
+    smoothingTauSec: 0.025,
+  },
+  plank: {
+    kind: "hold",
+    primaryMetricId: "torso",
+    auxMetricIds: ["elbow", "shoulder"],
+    validMinAngle: 160,
+    validMaxAngle: 180,
+    graceMs: 250,
+    smoothingTauSec: 0.12,
+  },
+};
+
+export function isStrengthExerciseId(id: string): id is StrengthExerciseId {
+  return id === "pushup" || id === "situp" || id === "plank";
+}
+
+export function createInitialStrengthState(
+  exerciseId: StrengthExerciseId
+): StrengthMovementState {
+  return {
+    exerciseId,
+    stage: "idle",
+    smoothedPrimary: null,
+    smoothedPosture: null,
+    smoothedAux: null,
+    stageConfirmFrames: 0,
+    faultConfirmFrames: 0,
+    repStartMs: null,
+    lastRepCompletedMs: null,
+    peakAngle: null,
+    minPostureDuringRep: 180,
+    reachedTargetDepth: false,
+    formFaultTriggeredDuringRep: false,
+    completedRepCount: 0,
+    incompleteRepCount: 0,
+    holdGraceElapsedMs: 0,
+    lastCueAtMs: null,
+    lastCueKind: null,
+  };
+}
+
+function smoothAngle(
+  prev: number | null,
+  raw: number,
+  dtSeconds: number,
+  tauSeconds: number,
+  minAlpha = 0.45,
+  maxAlpha = 0.8
+): number {
+  if (prev === null) return raw;
+  const alpha =
+    dtSeconds <= 0
+      ? 0.55
+      : Math.min(maxAlpha, Math.max(minAlpha, dtSeconds / (tauSeconds + dtSeconds)));
+  return Math.round(prev + alpha * (raw - prev));
+}
+
+function areKeyJointsReliable(
+  exerciseId: StrengthExerciseId,
+  points: StrengthBodyPoints
+): boolean {
+  const torsoLength = Math.hypot(
+    points.shoulder.x - points.hip.x,
+    points.shoulder.y - points.hip.y
+  );
+  if (torsoLength < 0.04) return false;
+
+  const required: PoseLandmark[] =
+    exerciseId === "pushup"
+      ? [points.shoulder, points.elbow, points.wrist, points.hip]
+      : exerciseId === "situp"
+      ? [points.shoulder, points.hip, points.knee]
+      : [points.shoulder, points.hip, points.ankle];
+
+  return required.every((pt) => (pt.visibility ?? 1) >= 0.35);
+}
+
+function isUprightStandingPosture(
+  exerciseId: StrengthExerciseId,
+  points: StrengthBodyPoints,
+  kneeAngle: number
+): boolean {
+  const { shoulder, hip, ankle } = points;
+  const ankleVisible = (ankle.visibility ?? 1) >= 0.35;
+  if (!ankleVisible) return false;
+
+  const verticalOrder = shoulder.y < hip.y && hip.y < ankle.y;
+  if (!verticalOrder) return false;
+
+  const verticalSpan = ankle.y - shoulder.y;
+  const horizontalSpan = Math.abs(ankle.x - shoulder.x);
+
+  if (verticalSpan <= 0.35 || verticalSpan <= horizontalSpan * 2.1) {
+    return false;
+  }
+
+  if (exerciseId === "situp") {
+    return kneeAngle > 145;
+  }
+
+  return true;
+}
+
+function emitThrottledCue(
+  state: StrengthMovementState,
+  kind: string,
+  cue: StrengthCue,
+  nowMs: number,
+  minIntervalMs = 2600
+): StrengthCue | undefined {
+  if (state.lastCueAtMs !== null) {
+    if (
+      state.lastCueKind === kind &&
+      nowMs - state.lastCueAtMs < minIntervalMs
+    ) {
+      return undefined;
+    }
+    if (
+      nowMs - state.lastCueAtMs < 1400 &&
+      kind !== "rep_complete" &&
+      kind !== "rep_incomplete" &&
+      kind !== "plank_recovered"
+    ) {
+      return undefined;
+    }
+  }
+  state.lastCueAtMs = nowMs;
+  state.lastCueKind = kind;
+  return cue;
+}
+
+function buildMetricsAndScore(
+  exerciseId: StrengthExerciseId,
+  computedAngles: Record<string, number>
+): { metrics: JointMetricReading[]; instantScore: number } {
+  const def = EXERCISES[exerciseId];
+  let totalPenalty = 0;
+
+  const metrics: JointMetricReading[] = def.metrics.map((m) => {
+    const angle = computedAngles[m.id] ?? null;
+    if (angle === null) {
+      return { ...m, angle: null, status: "idle" };
+    }
+
+    const inTarget = angle >= m.targetMin && angle <= m.targetMax;
+    const distance =
+      angle < m.targetMin
+        ? m.targetMin - angle
+        : angle > m.targetMax
+        ? angle - m.targetMax
+        : 0;
+
+    const isDynamicAngle =
+      (exerciseId === "pushup" && m.id === "elbow") ||
+      (exerciseId === "situp" && m.id === "torso");
+
+    if (!inTarget) {
+      totalPenalty += isDynamicAngle
+        ? Math.min(12, distance * 0.2)
+        : Math.min(28, distance * 0.85);
+    }
+
+    return {
+      ...m,
+      angle,
+      status: inTarget || (isDynamicAngle && distance < 42) ? "optimal" : "warning",
+    };
+  });
+
+  const instantScore = Math.max(40, Math.min(98, Math.round(95 - totalPenalty)));
+  return { metrics, instantScore };
+}
+
+function mapStageToPhase(stage: StrengthStage): "idle" | "loaded" | "peak" {
+  if (stage === "idle") return "idle";
+  if (stage === "peak" || stage === "concentric" || stage === "hold_active") {
+    return "peak";
+  }
+  return "loaded";
+}
+
+function evaluateDynamicStrength(
+  profile: DynamicStrengthProfile,
+  input: StrengthEvaluationInput,
+  state: StrengthMovementState
+): StrengthEvaluationResult {
+  const { exerciseId, angles, points, timestampMs, dtSeconds } = input;
+
+  const rawPrimary =
+    profile.primaryMetricId === "elbow"
+      ? angles.elbowAngle
+      : angles.torsoHipKneeAngle;
+  const rawPosture =
+    profile.postureMetricId === "torso"
+      ? angles.torsoHipAnkleAngle
+      : angles.kneeAngle;
+  const rawAux = angles.shoulderAngle;
+
+  const primary = smoothAngle(
+    state.smoothedPrimary,
+    rawPrimary,
+    dtSeconds,
+    profile.smoothingTauSec
+  );
+  const posture = smoothAngle(
+    state.smoothedPosture,
+    rawPosture,
+    dtSeconds,
+    profile.smoothingTauSec
+  );
+  const aux = smoothAngle(
+    state.smoothedAux,
+    rawAux,
+    dtSeconds,
+    profile.smoothingTauSec
+  );
+
+  state.smoothedPrimary = primary;
+  state.smoothedPosture = posture;
+  state.smoothedAux = aux;
+
+  const computedAngles: Record<string, number> = {
+    [profile.primaryMetricId]: primary,
+    [profile.postureMetricId]: posture,
+    [profile.auxMetricId]: aux,
+  };
+
+  let repIncremented = false;
+  let incompleteRepDetected = false;
+  let cue: StrengthCue | undefined;
+
+  if (!areKeyJointsReliable(exerciseId, points)) {
+    const { metrics, instantScore } = buildMetricsAndScore(exerciseId, computedAngles);
+    return {
+      nextState: state,
+      mappedPhase: mapStageToPhase(state.stage),
+      holdValidSeconds: input.holdValidSeconds,
+      repIncremented: false,
+      incompleteRepDetected: false,
+      computedAngles,
+      metrics,
+      instantScore,
+    };
+  }
+
+  if (isUprightStandingPosture(exerciseId, points, angles.kneeAngle)) {
+    state.stage = "idle";
+    state.stageConfirmFrames = 0;
+    state.faultConfirmFrames = 0;
+    state.repStartMs = null;
+    state.peakAngle = null;
+    state.reachedTargetDepth = false;
+    state.formFaultTriggeredDuringRep = false;
+
+    const postureMsg =
+      exerciseId === "pushup"
+        ? "Şınav için yere paralel pozisyon alıp yan profilden görün."
+        : "Mekik için mata uzanıp dizlerini bükerek yan profil ver.";
+    cue = emitThrottledCue(
+      state,
+      "posture_upright",
+      { message: postureMsg, severity: "info" },
+      timestampMs
+    );
+
+    const { metrics, instantScore } = buildMetricsAndScore(exerciseId, computedAngles);
+    return {
+      nextState: state,
+      mappedPhase: "idle",
+      holdValidSeconds: input.holdValidSeconds,
+      repIncremented: false,
+      incompleteRepDetected: false,
+      computedAngles,
+      metrics,
+      instantScore,
+      cue,
+    };
+  }
+
+  const isPostureFaultNow =
+    posture < profile.postureMinAngle || posture > profile.postureMaxAngle;
+
+  if (state.stage === "idle") {
+    if (primary < profile.descentEnterThreshold) {
+      if (state.stageConfirmFrames === 0) {
+        state.repStartMs = timestampMs;
+      }
+      state.stageConfirmFrames += 1;
+      if (
+        state.stageConfirmFrames >= 2 ||
+        primary <= profile.descentEnterThreshold - 6
+      ) {
+        state.stage = "eccentric";
+        state.stageConfirmFrames = 0;
+        state.faultConfirmFrames = 0;
+        state.repStartMs = state.repStartMs ?? timestampMs;
+        state.peakAngle = primary;
+        state.minPostureDuringRep = posture;
+        state.reachedTargetDepth = primary <= profile.targetDepthMax;
+        state.formFaultTriggeredDuringRep = false;
+        if (state.reachedTargetDepth) {
+          state.stage = "peak";
+        }
+      }
+    } else {
+      state.stageConfirmFrames = 0;
+      state.repStartMs = null;
+      if (isPostureFaultNow) {
+        state.faultConfirmFrames += 1;
+        if (state.faultConfirmFrames >= 4) {
+          const msg =
+            exerciseId === "pushup"
+              ? "Kalçanı düşürme, omuz-kalça-ayak bileğini düz tut."
+              : "Diz açısını 75° ile 110° arasında sabit tut.";
+          cue = emitThrottledCue(
+            state,
+            "idle_posture_warn",
+            {
+              message: msg,
+              severity: exerciseId === "pushup" ? "warning" : "info",
+            },
+            timestampMs
+          );
+        }
+      } else {
+        state.faultConfirmFrames = 0;
+      }
+    }
+  } else {
+    state.peakAngle =
+      state.peakAngle === null ? primary : Math.min(state.peakAngle, primary);
+    state.minPostureDuringRep = Math.min(state.minPostureDuringRep, posture);
+
+    if (isPostureFaultNow) {
+      state.faultConfirmFrames += 1;
+      if (
+        (exerciseId === "pushup" && state.faultConfirmFrames >= 3) ||
+        (exerciseId === "situp" && state.faultConfirmFrames >= 4)
+      ) {
+        state.formFaultTriggeredDuringRep = true;
+        const msg =
+          exerciseId === "pushup"
+            ? "Kalçanı düşürme, omuz-kalça-ayak bileğini düz tut."
+            : "Diz açısını 75° ile 110° arasında sabit tut.";
+        cue = emitThrottledCue(
+          state,
+          "active_posture_warn",
+          {
+            message: msg,
+            severity: exerciseId === "pushup" ? "warning" : "info",
+          },
+          timestampMs
+        );
+      }
+    } else {
+      state.faultConfirmFrames = 0;
+    }
+
+    if (primary <= profile.targetDepthMax) {
+      state.stageConfirmFrames += 1;
+      if (
+        state.stageConfirmFrames >= 2 ||
+        primary <= profile.targetDepthMax - 4
+      ) {
+        state.reachedTargetDepth = true;
+        state.stage = "peak";
+      }
+    } else if (
+      state.stage === "peak" &&
+      state.peakAngle !== null &&
+      primary > state.peakAngle + 8
+    ) {
+      state.stage = "concentric";
+      state.stageConfirmFrames = 0;
+    } else if (primary < profile.readyThreshold) {
+      state.stageConfirmFrames = 0;
+    }
+
+    if (primary >= profile.readyThreshold) {
+      state.stageConfirmFrames += 1;
+      if (
+        state.stageConfirmFrames >= 2 ||
+        primary >= profile.readyThreshold + 4
+      ) {
+        const repDurationMs =
+          state.repStartMs !== null ? timestampMs - state.repStartMs : 0;
+        const cooldownOk =
+          state.lastRepCompletedMs === null ||
+          timestampMs - state.lastRepCompletedMs >=
+            profile.minCooldownBetweenRepsMs;
+        const peak = state.peakAngle ?? primary;
+        const reachedDepth = state.reachedTargetDepth;
+        const hadFormFault = state.formFaultTriggeredDuringRep;
+
+        state.stage = "idle";
+        state.stageConfirmFrames = 0;
+        state.faultConfirmFrames = 0;
+        state.repStartMs = null;
+        state.peakAngle = null;
+        state.reachedTargetDepth = false;
+        state.formFaultTriggeredDuringRep = false;
+
+        if (repDurationMs >= profile.minRepDurationMs && cooldownOk) {
+          if (reachedDepth) {
+            repIncremented = true;
+            state.completedRepCount += 1;
+            state.lastRepCompletedMs = timestampMs;
+
+            if (exerciseId === "pushup") {
+              cue = emitThrottledCue(
+                state,
+                "rep_complete",
+                hadFormFault
+                  ? {
+                      message: `Şınav sayıldı (${peak}°); bel hattını biraz daha sıkı tut.`,
+                      severity: "warning",
+                    }
+                  : {
+                      message: `Tam şınav tekrarı sayıldı (${peak}°). Gövde hizası dengeli.`,
+                      severity: "success",
+                    },
+                timestampMs,
+                0
+              );
+            } else {
+              cue = emitThrottledCue(
+                state,
+                "rep_complete",
+                hadFormFault
+                  ? {
+                      message: `Mekik sayıldı (${peak}°); diz açısını 75°–110° arasında sabit tut.`,
+                      severity: "warning",
+                    }
+                  : {
+                      message: `Tam mekik tekrarı sayıldı (${peak}°). Kalkış ve iniş kontrollü.`,
+                      severity: "success",
+                    },
+                timestampMs,
+                0
+              );
+            }
+          } else if (peak <= profile.incompleteMinExcursion) {
+            incompleteRepDetected = true;
+            state.incompleteRepCount += 1;
+            state.lastRepCompletedMs = timestampMs;
+
+            const incompleteMsg =
+              exerciseId === "pushup"
+                ? `Eksik şınav tekrarı (${peak}°): Dirseği 95° altına indirerek tam tekrar yap.`
+                : `Eksik mekik tekrarı (${peak}°): Gövdeyi 65° altına kadar kaldır.`;
+            cue = emitThrottledCue(
+              state,
+              "rep_incomplete",
+              { message: incompleteMsg, severity: "warning" },
+              timestampMs,
+              0
+            );
+          }
+        }
+      }
+    }
+  }
+
+  const { metrics, instantScore } = buildMetricsAndScore(exerciseId, computedAngles);
+  return {
+    nextState: state,
+    mappedPhase: mapStageToPhase(state.stage),
+    holdValidSeconds: input.holdValidSeconds,
+    repIncremented,
+    incompleteRepDetected,
+    computedAngles,
+    metrics,
+    instantScore,
+    cue,
+  };
+}
+
+function evaluateHoldStrength(
+  profile: HoldStrengthProfile,
+  input: StrengthEvaluationInput,
+  state: StrengthMovementState
+): StrengthEvaluationResult {
+  const { exerciseId, angles, points, timestampMs, dtSeconds } = input;
+
+  const torso = smoothAngle(
+    state.smoothedPrimary,
+    angles.torsoHipAnkleAngle,
+    dtSeconds,
+    profile.smoothingTauSec,
+    0.22,
+    0.6
+  );
+  const elbow = smoothAngle(
+    state.smoothedPosture,
+    angles.elbowAngle,
+    dtSeconds,
+    profile.smoothingTauSec,
+    0.22,
+    0.6
+  );
+  const aux = smoothAngle(
+    state.smoothedAux,
+    angles.shoulderAngle,
+    dtSeconds,
+    profile.smoothingTauSec,
+    0.22,
+    0.6
+  );
+
+  state.smoothedPrimary = torso;
+  state.smoothedPosture = elbow;
+  state.smoothedAux = aux;
+
+  const computedAngles: Record<string, number> = {
+    torso,
+    elbow,
+    shoulder: aux,
+  };
+
+  let holdValidSeconds = input.holdValidSeconds;
+  let cue: StrengthCue | undefined;
+
+  if (!areKeyJointsReliable(exerciseId, points)) {
+    const { metrics, instantScore } = buildMetricsAndScore(exerciseId, computedAngles);
+    return {
+      nextState: state,
+      mappedPhase: mapStageToPhase(state.stage),
+      holdValidSeconds,
+      repIncremented: false,
+      incompleteRepDetected: false,
+      computedAngles,
+      metrics,
+      instantScore,
+    };
+  }
+
+  if (isUprightStandingPosture(exerciseId, points, angles.kneeAngle)) {
+    state.stage = "idle";
+    state.stageConfirmFrames = 0;
+    state.holdGraceElapsedMs = 0;
+    cue = emitThrottledCue(
+      state,
+      "plank_upright",
+      {
+        message: "Plank için yere paralel pozisyon alıp yan profilden görün.",
+        severity: "info",
+      },
+      timestampMs
+    );
+    const { metrics, instantScore } = buildMetricsAndScore(exerciseId, computedAngles);
+    return {
+      nextState: state,
+      mappedPhase: "idle",
+      holdValidSeconds,
+      repIncremented: false,
+      incompleteRepDetected: false,
+      computedAngles,
+      metrics,
+      instantScore,
+      cue,
+    };
+  }
+
+  const inAlignment =
+    torso >= profile.validMinAngle && torso <= profile.validMaxAngle;
+
+  if (inAlignment) {
+    state.holdGraceElapsedMs = 0;
+    if (state.stage === "idle" || state.stage === "hold_aligning" || state.stage === "hold_fault") {
+      state.stage = "hold_aligning";
+      state.stageConfirmFrames += 1;
+      if (state.stageConfirmFrames >= 2) {
+        state.stage = "hold_active";
+        state.stageConfirmFrames = 0;
+        holdValidSeconds += dtSeconds;
+        if (state.formFaultTriggeredDuringRep) {
+          state.formFaultTriggeredDuringRep = false;
+          cue = emitThrottledCue(
+            state,
+            "plank_recovered",
+            {
+              message: "Plank hizası düzeltildi, süre sayılıyor.",
+              severity: "success",
+            },
+            timestampMs
+          );
+        }
+      }
+    } else {
+      state.stage = "hold_active";
+      holdValidSeconds += dtSeconds;
+    }
+  } else {
+    state.stageConfirmFrames = 0;
+    if (state.stage === "hold_active") {
+      state.holdGraceElapsedMs += dtSeconds * 1000;
+    }
+
+    if (
+      state.stage !== "hold_active" ||
+      state.holdGraceElapsedMs >= profile.graceMs
+    ) {
+      state.stage = "hold_fault";
+      state.formFaultTriggeredDuringRep = true;
+      const midLineY = (points.shoulder.y + points.ankle.y) / 2;
+      const bodySpan = Math.hypot(
+        points.shoulder.x - points.ankle.x,
+        points.shoulder.y - points.ankle.y
+      );
+      const tol = Math.max(0.02, bodySpan * 0.035);
+
+      if (points.hip.y > midLineY + tol) {
+        cue = emitThrottledCue(
+          state,
+          "plank_sag",
+          {
+            message: "Kalçan düştü, karın kaslarını sıkıp gövdeyi kaldır.",
+            severity: "warning",
+          },
+          timestampMs
+        );
+      } else if (points.hip.y < midLineY - tol) {
+        cue = emitThrottledCue(
+          state,
+          "plank_pike",
+          {
+            message: "Kalçan çok yükseldi, gövde hattını yere paralel indir.",
+            severity: "warning",
+          },
+          timestampMs
+        );
+      } else {
+        cue = emitThrottledCue(
+          state,
+          "plank_align",
+          {
+            message: "Omuz, kalça ve ayak bileği hizasını 160° üzerinde tut.",
+            severity: "warning",
+          },
+          timestampMs
+        );
+      }
+    }
+  }
+
+  const { metrics, instantScore } = buildMetricsAndScore(exerciseId, computedAngles);
+  return {
+    nextState: state,
+    mappedPhase: mapStageToPhase(state.stage),
+    holdValidSeconds,
+    repIncremented: false,
+    incompleteRepDetected: false,
+    computedAngles,
+    metrics,
+    instantScore,
+    cue,
+  };
+}
+
+/**
+ * Şınav, Mekik ve Plank egzersizleri için ortak hareket algılama,
+ * duruş doğrulama ve tam/eksik tekrar ayrım motoru.
+ */
+export function evaluateStrengthMovement(
+  input: StrengthEvaluationInput
+): StrengthEvaluationResult {
+  const profile = STRENGTH_PROFILES[input.exerciseId];
+  const baseState =
+    input.prevState && input.prevState.exerciseId === input.exerciseId
+      ? { ...input.prevState }
+      : createInitialStrengthState(input.exerciseId);
+
+  if (profile.kind === "dynamic") {
+    return evaluateDynamicStrength(profile, input, baseState);
+  }
+  return evaluateHoldStrength(profile, input, baseState);
+}

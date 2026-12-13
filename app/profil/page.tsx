@@ -1,0 +1,342 @@
+"use client";
+
+import { useState } from "react";
+import { Check, Moon, Save, Sun, User } from "lucide-react";
+import { useTheme } from "@/components/ThemeProvider";
+import { useMizanData } from "@/hooks/useMizanData";
+import { EXERCISE_LIST } from "@/lib/exercises";
+import type { AthleteLevel, AthleteProfile, ExerciseId } from "@/lib/types";
+
+const LEVELS: AthleteLevel[] = ["Başlangıç", "Orta Seviye", "İleri Seviye"];
+
+function ProfileEditorForm({
+  initialProfile,
+  onSave,
+}: {
+  initialProfile: AthleteProfile;
+  onSave: (updated: AthleteProfile) => void;
+}) {
+  const [form, setForm] = useState<AthleteProfile>(initialProfile);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const { theme, setTheme } = useTheme();
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSave(form);
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 2600);
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="space-y-6 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-zinc-800">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-500 text-white dark:bg-cyan-500 dark:text-zinc-950">
+            <User className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold text-slate-900 dark:text-zinc-50">
+              Sporcu Profili ve Cihaz Ayarları
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
+              Fiziksel ölçütler, haftalık hedefler, sesli koçluk ve tema
+              tercihleri.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Kişisel Bilgiler */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label
+            htmlFor="athlete-name"
+            className="block text-xs font-semibold text-slate-700 dark:text-zinc-300"
+          >
+            Ad Soyad
+          </label>
+          <input
+            id="athlete-name"
+            type="text"
+            required
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-cyan-400"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="athlete-level"
+            className="block text-xs font-semibold text-slate-700 dark:text-zinc-300"
+          >
+            Antrenman Seviyesi
+          </label>
+          <select
+            id="athlete-level"
+            value={form.level}
+            onChange={(e) =>
+              setForm({ ...form, level: e.target.value as AthleteLevel })
+            }
+            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-cyan-400"
+          >
+            {LEVELS.map((lvl) => (
+              <option key={lvl} value={lvl}>
+                {lvl}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor="athlete-branch"
+            className="block text-xs font-semibold text-slate-700 dark:text-zinc-300"
+          >
+            Öncelikli Branş
+          </label>
+          <select
+            id="athlete-branch"
+            value={form.primaryBranch}
+            onChange={(e) =>
+              setForm({ ...form, primaryBranch: e.target.value as ExerciseId })
+            }
+            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-cyan-400"
+          >
+            {EXERCISE_LIST.map((ex) => (
+              <option key={ex.id} value={ex.id}>
+                {ex.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5">
+          <div>
+            <label
+              htmlFor="athlete-age"
+              className="block text-xs font-semibold text-slate-700 dark:text-zinc-300"
+            >
+              Yaş
+            </label>
+            <input
+              id="athlete-age"
+              type="number"
+              min={10}
+              max={90}
+              value={form.age}
+              onChange={(e) =>
+                setForm({ ...form, age: Number(e.target.value) || 18 })
+              }
+              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-cyan-400"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="athlete-height"
+              className="block text-xs font-semibold text-slate-700 dark:text-zinc-300"
+            >
+              Boy (cm)
+            </label>
+            <input
+              id="athlete-height"
+              type="number"
+              min={120}
+              max={230}
+              value={form.heightCm}
+              onChange={(e) =>
+                setForm({ ...form, heightCm: Number(e.target.value) || 175 })
+              }
+              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-cyan-400"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="athlete-weight"
+              className="block text-xs font-semibold text-slate-700 dark:text-zinc-300"
+            >
+              Kilo (kg)
+            </label>
+            <input
+              id="athlete-weight"
+              type="number"
+              min={35}
+              max={180}
+              value={form.weightKg}
+              onChange={(e) =>
+                setForm({ ...form, weightKg: Number(e.target.value) || 70 })
+              }
+              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-cyan-400"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Haftalık Hedef Halkası Ayarları */}
+      <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:grid-cols-2 dark:border-zinc-800 dark:bg-[#121216]">
+        <div>
+          <label
+            htmlFor="goal-sessions"
+            className="block text-xs font-semibold text-slate-700 dark:text-zinc-300"
+          >
+            Haftalık Oturum Hedefi
+          </label>
+          <input
+            id="goal-sessions"
+            type="number"
+            min={1}
+            max={21}
+            value={form.weeklySessionGoal}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                weeklySessionGoal: Math.max(1, Number(e.target.value) || 1),
+              })
+            }
+            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+          />
+        </div>
+        <div>
+          <label
+            htmlFor="goal-reps"
+            className="block text-xs font-semibold text-slate-700 dark:text-zinc-300"
+          >
+            Haftalık Toplam Tekrar Hedefi
+          </label>
+          <input
+            id="goal-reps"
+            type="number"
+            min={10}
+            max={1000}
+            value={form.weeklyRepsGoal}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                weeklyRepsGoal: Math.max(10, Number(e.target.value) || 10),
+              })
+            }
+            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+          />
+        </div>
+      </div>
+
+      {/* Görünüm, Ses ve Kamera Tercihleri */}
+      <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-[#121216]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+              Arayüz Teması
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+              Gün Işığı Spor Stüdyosu veya Gece Performans Laboratuvarı
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900">
+            <button
+              type="button"
+              onClick={() => setTheme("light")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                theme === "light"
+                  ? "bg-orange-500 text-white"
+                  : "text-slate-600 dark:text-zinc-400"
+              }`}
+            >
+              <Sun className="h-3.5 w-3.5" />
+              <span>Açık Mod</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme("dark")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                theme === "dark"
+                  ? "bg-cyan-500 text-zinc-950"
+                  : "text-slate-600 dark:text-zinc-400"
+              }`}
+            >
+              <Moon className="h-3.5 w-3.5" />
+              <span>Koyu Mod</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-zinc-800">
+          <div>
+            <p className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+              Türkçe Sesli Koçluk Konuşma Hızı
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+              Tarayıcı ses sentezi temposu ({form.speechRate.toFixed(1)}x)
+            </p>
+          </div>
+          <input
+            type="range"
+            min={0.8}
+            max={1.3}
+            step={0.1}
+            value={form.speechRate}
+            onChange={(e) =>
+              setForm({ ...form, speechRate: Number(e.target.value) })
+            }
+            className="w-40 accent-orange-500 dark:accent-cyan-400"
+            aria-label="Sesli koçluk hızı"
+          />
+        </div>
+
+        <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-zinc-800">
+          <div>
+            <span className="block text-xs font-semibold text-slate-900 dark:text-zinc-100">
+              Ön Kamera Ayna Görünümü
+            </span>
+            <span className="block text-[11px] text-slate-500 dark:text-zinc-400">
+              Canlı kamera akışı ve iskelet çizimini yatay eksende aynalar.
+            </span>
+          </div>
+          <input
+            type="checkbox"
+            checked={form.mirrorCamera}
+            onChange={(e) =>
+              setForm({ ...form, mirrorCamera: e.target.checked })
+            }
+            className="h-4 w-4 rounded accent-orange-500 dark:accent-cyan-400"
+          />
+        </label>
+      </div>
+
+      <div className="flex items-center justify-between pt-1">
+        <div>
+          {savedNotice && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-cyan-400">
+              <Check className="h-4 w-4" />
+              Profil ve cihaz ayarları kaydedildi.
+            </span>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+        >
+          <Save className="h-4 w-4" />
+          <span>Ayarları Kaydet</span>
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export default function ProfilPage() {
+  const { profile, updateProfile } = useMizanData();
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
+      <ProfileEditorForm
+        key={`${profile.name}-${profile.level}-${profile.primaryBranch}-${profile.weeklySessionGoal}`}
+        initialProfile={profile}
+        onSave={updateProfile}
+      />
+    </div>
+  );
+}
