@@ -1,0 +1,28 @@
+# Python & Sanal Ortam
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node.js & Frontend Derleme Çıktıları
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Veritabanı Dosyaları
+*.sqlite3
+*.sqlite
+*.db
+*.db-journal
+
+# Ortam Değişkenleri & İşletim Sistemi Dosyaları
+.env
+.env.*
+.DS_Store
+Thumbs.db
