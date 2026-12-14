@@ -1,11 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Camera, Compass, Target } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, Building2, Camera, Compass, Target } from "lucide-react";
 import { ExerciseIllustration } from "@/components/ExerciseIllustration";
 import { EXERCISE_LIST } from "@/lib/exercises";
+import type { ExerciseId } from "@/lib/types";
+
+type BranchFilter = "all" | "strength" | "sport";
+
+const B2B_USE_CASE: Record<ExerciseId, string> = {
+  pushup: "Akademi atletik tarama ve üst gövde kuvvet değerlendirmesi",
+  situp: "Merkez bölge dayanıklılık ve tekrar kalitesi kontrolü",
+  plank: "Rehabilitasyon postür hizası ve doğru formda kalma süresi takibi",
+  basketball_ft: "Kulüp şut mekaniği ve dirsek/diz açısı tutarlılığı",
+  tennis_serve: "Servis uzanma, gövde rotasyonu ve kol açısı incelemesi",
+  dart_throw: "İnce motor kol stabilitesi ve tekrarlanabilir atış mekaniği",
+};
+
+const STRENGTH_IDS = new Set<ExerciseId>(["pushup", "situp", "plank"]);
 
 export default function BranslarPage() {
+  const [filter, setFilter] = useState<BranchFilter>("all");
+
+  const filteredList = EXERCISE_LIST.filter((ex) => {
+    if (filter === "strength") return STRENGTH_IDS.has(ex.id);
+    if (filter === "sport") return !STRENGTH_IDS.has(ex.id);
+    return true;
+  });
+
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
       {/* Üst Başlık */}
@@ -34,9 +57,41 @@ export default function BranslarPage() {
         </Link>
       </div>
 
-      {/* 6 Branş / Hareket Kartı */}
+      {/* Kategori Filtresi */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-2xs dark:border-zinc-800 dark:bg-[#18181B]">
+          {[
+            { id: "all" as const, label: `Tümü (${EXERCISE_LIST.length})` },
+            { id: "strength" as const, label: "Kuvvet & Core (3)" },
+            { id: "sport" as const, label: "Branş Teknikleri (3)" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFilter(tab.id)}
+              className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                filter === tab.id
+                  ? "bg-orange-500 text-white dark:bg-cyan-500 dark:text-zinc-950"
+                  : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <Link
+          href="/demo"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline dark:text-cyan-400"
+        >
+          <Building2 className="h-3.5 w-3.5" />
+          <span>Kurumsal pilot talebi oluştur</span>
+        </Link>
+      </div>
+
+      {/* Branş / Hareket Kartları */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
-        {EXERCISE_LIST.map((ex) => (
+        {filteredList.map((ex) => (
           <article
             key={ex.id}
             className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs transition-all hover:border-orange-300 hover:shadow-md dark:border-zinc-800 dark:bg-[#18181B] dark:hover:border-cyan-500/50"
@@ -95,8 +150,17 @@ export default function BranslarPage() {
                   </div>
                 </div>
 
-                <div className="space-y-1 text-xs text-slate-600 dark:text-zinc-400">
-                  <p className="flex items-center gap-1.5">
+                <div className="space-y-1.5 text-xs text-slate-600 dark:text-zinc-400">
+                  <p className="flex items-start gap-1.5 rounded-xl border border-slate-100 bg-slate-50/80 px-2.5 py-2 text-[11px] dark:border-zinc-800 dark:bg-[#121216]">
+                    <Building2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-orange-500 dark:text-cyan-400" />
+                    <span>
+                      <strong className="font-semibold text-slate-800 dark:text-zinc-200">
+                        Kurumsal Kullanım:
+                      </strong>{" "}
+                      {B2B_USE_CASE[ex.id]}
+                    </span>
+                  </p>
+                  <p className="flex items-center gap-1.5 pt-0.5">
                     <Camera className="h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-amber-400" />
                     <span>{ex.cameraPlacement}</span>
                   </p>

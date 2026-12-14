@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Navbar } from "@/components/Navbar";
+import { Footer } from "@/components/Footer";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
 
@@ -15,9 +16,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MİZAN | Sensörsüz Yapay Zeka Spor ve Biyomekanik Platformu",
+  title: "MİZAN | Kurumsal Yapay Zeka Biyomekanik ve Performans Platformu",
   description:
-    "Kamera tabanlı eklem açısı ölçümü, anlık Türkçe sesli koçluk ve performans takibi.",
+    "Spor kulüpleri, akademiler ve fizyoterapi klinikleri için sensörsüz 2B/3B hareket analizi, eklem açısı ölçümü, Türkçe sesli koçluk ve kurumsal PDF raporlama.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="flex min-h-screen flex-col">
             <Navbar />
             <main className="flex-1">{children}</main>
+            <Footer />
           </div>
         </ThemeProvider>
       </body>

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   Activity,
+  Building2,
   CalendarDays,
   Compass,
   Dumbbell,
@@ -19,12 +20,13 @@ import {
 import { useTheme } from "./ThemeProvider";
 
 const NAV_LINKS = [
-  { href: "/", label: "Ana Sayfa", icon: Home },
-  { href: "/analiz", label: "Canlı Analiz", icon: Activity },
-  { href: "/branslar", label: "Branşlar", icon: Compass },
-  { href: "/gelisim", label: "Gelişim", icon: TrendingUp },
-  { href: "/program", label: "Program", icon: CalendarDays },
-  { href: "/profil", label: "Profil", icon: User },
+  { href: "/", label: "Ana Sayfa", mobileLabel: "Ana Sayfa", icon: Home },
+  { href: "/analiz", label: "Canlı Analiz", mobileLabel: "Canlı Analiz", icon: Activity },
+  { href: "/branslar", label: "Branşlar", mobileLabel: "Branşlar", icon: Compass },
+  { href: "/gelisim", label: "Gelişim", mobileLabel: "Gelişim", icon: TrendingUp },
+  { href: "/program", label: "Program", mobileLabel: "Program", icon: CalendarDays },
+  { href: "/profil", label: "Profil", mobileLabel: "Profil", icon: User },
+  { href: "/demo", label: "Demo", mobileLabel: "Kurumsal Demo", icon: Building2 },
 ] as const;
 
 function MizanEmblem() {
@@ -83,7 +85,7 @@ export function Navbar() {
               MİZAN
             </span>
             <span className="mt-0.5 block text-[10px] font-semibold uppercase tracking-wider text-blue-700 dark:text-cyan-400">
-              Biyomekanik Stüdyo
+              Kurumsal Biyomekanik
             </span>
           </div>
         </Link>
@@ -104,7 +106,7 @@ export function Navbar() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 xl:px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   active
                     ? "bg-white text-orange-600 shadow-xs dark:bg-zinc-800 dark:text-cyan-400"
                     : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
@@ -153,6 +155,7 @@ export function Navbar() {
             onClick={() => setMobileOpen((prev) => !prev)}
             className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-2 text-slate-700 hover:bg-slate-50 lg:hidden dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
             aria-label="Navigasyon menüsünü aç veya kapat"
+            aria-expanded={mobileOpen}
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -182,7 +185,7 @@ export function Navbar() {
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
+                  <span>{item.mobileLabel}</span>
                 </Link>
               );
             })}
