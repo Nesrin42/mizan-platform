@@ -102,10 +102,12 @@ function Skeleton3DViewerImpl({
 }: Skeleton3DViewerProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglError, setWebglError] = useState(false);
+  const [hasSnapshot, setHasSnapshot] = useState(false);
 
   const exerciseRef = useRef(exerciseId);
   const themeRef = useRef(theme);
   const livePayloadRef = useRef<LiveSkeleton3DPayload | null>(null);
+  const hasSnapshotRef = useRef(false);
   const poseDirtyRef = useRef(false);
   const needsRenderRef = useRef(true);
   const highlightMaskRef = useRef(new Uint8Array(33));
@@ -145,6 +147,11 @@ function Skeleton3DViewerImpl({
       livePayloadRef.current = payload;
       poseDirtyRef.current = true;
       needsRenderRef.current = true;
+      const nextHas = payload !== null;
+      if (hasSnapshotRef.current !== nextHas) {
+        hasSnapshotRef.current = nextHas;
+        setHasSnapshot(nextHas);
+      }
     });
   }, [subscribeLivePose]);
 
@@ -482,7 +489,11 @@ function Skeleton3DViewerImpl({
               }`}
             />
             <span>
-              {isAnalyzing && poseDetected ? "Canlı Eşzamanlı" : "Beklemede"}
+              {isAnalyzing && poseDetected
+                ? "Canlı Eşzamanlı"
+                : isAnalyzing && hasSnapshot
+                ? "Kadraj Dışı • Son Poz"
+                : "Beklemede"}
             </span>
           </span>
 
@@ -506,7 +517,13 @@ function Skeleton3DViewerImpl({
           </div>
         )}
 
-        {!webglError && (!isAnalyzing || !poseDetected) && (
+        {!webglError && isAnalyzing && !poseDetected && hasSnapshot && (
+          <div className="pointer-events-none absolute top-3 left-3 z-10 rounded-xl border border-amber-300/90 bg-amber-50/95 px-3 py-1.5 text-[11px] font-medium text-amber-900 shadow-xs dark:border-amber-500/40 dark:bg-zinc-900/90 dark:text-amber-300">
+            Kamera karşısında kişi algılanmadı — son geçerli poz korunuyor.
+          </div>
+        )}
+
+        {!webglError && !hasSnapshot && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
             <span className="rounded-full border border-orange-200 bg-white/90 px-3 py-1 font-mono text-[11px] font-bold text-orange-600 shadow-2xs dark:border-cyan-500/30 dark:bg-zinc-900/90 dark:text-cyan-400">
               3B İSKELET HAZIR

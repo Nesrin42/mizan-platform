@@ -102,6 +102,14 @@ export function useMizanData() {
     window.dispatchEvent(new Event(DATA_EVENT));
   }, []);
 
+  const deleteSession = useCallback((id: string) => {
+    const current = loadWorkoutSessions();
+    const updated = current.filter((item) => item.id !== id);
+    saveWorkoutSessions(updated);
+    cachedSessionsRaw = null;
+    window.dispatchEvent(new Event(DATA_EVENT));
+  }, []);
+
   const togglePlanCompleted = useCallback((id: string) => {
     const current = loadCompletedPlanIds();
     const exists = current.includes(id);
@@ -120,6 +128,7 @@ export function useMizanData() {
     updateProfile,
     addSession,
     clearSessions,
+    deleteSession,
     togglePlanCompleted,
   };
 }

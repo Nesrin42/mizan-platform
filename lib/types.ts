@@ -71,6 +71,17 @@ export interface CoachingLogEntry {
   severity: "info" | "success" | "warning";
 }
 
+export interface SessionMetricSummary {
+  id: string;
+  label: string;
+  unit: string;
+  targetMin: number;
+  targetMax: number;
+  avgAngle: number | null;
+  minAngle: number | null;
+  maxAngle: number | null;
+}
+
 export interface WorkoutSession {
   id: string;
   dateIso: string;
@@ -81,6 +92,12 @@ export interface WorkoutSession {
   durationSeconds: number;
   avgPrimaryAngle: number | null;
   notes: string;
+  correctReps?: number;
+  incorrectReps?: number;
+  validHoldSeconds?: number;
+  metricsSummary?: SessionMetricSummary[];
+  detectedErrors?: string[];
+  summaryText?: string;
 }
 
 export interface AthleteProfile {

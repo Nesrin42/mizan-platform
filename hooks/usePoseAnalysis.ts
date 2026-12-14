@@ -15,6 +15,7 @@ import type {
   CoachingLogEntry,
   ExerciseId,
   JointMetricReading,
+  SessionMetricSummary,
   ThemeMode,
   WorkoutSession,
 } from "@/lib/types";
@@ -29,6 +30,27 @@ interface UsePoseAnalysisOptions {
   theme: ThemeMode;
   onVoiceCue?: (message: string) => void;
   onSessionComplete?: (session: WorkoutSession) => void;
+}
+
+interface SessionTelemetryAccumulator {
+  metricStats: Record<
+    string,
+    { sum: number; count: number; min: number; max: number }
+  >;
+  errorCounts: Record<string, number>;
+  validFormSeconds: number;
+  lastPoseFrameMs: number | null;
+  incompleteReps: number;
+}
+
+function createEmptyTelemetry(): SessionTelemetryAccumulator {
+  return {
+    metricStats: {},
+    errorCounts: {},
+    validFormSeconds: 0,
+    lastPoseFrameMs: null,
+    incompleteReps: 0,
+  };
 }
 
 function buildIdleMetrics(exerciseId: ExerciseId): JointMetricReading[] {
@@ -112,6 +134,11 @@ export function usePoseAnalysis({
   const lastLogTimeRef = useRef<number>(0);
   const frameCountRef = useRef<number>(0);
   const fpsWindowStartRef = useRef<number>(0);
+  const hasValidPoseRef = useRef<boolean>(false);
+  const lastPoseDetectedAtRef = useRef<number>(0);
+  const sessionTelemetryRef = useRef<SessionTelemetryAccumulator>(
+    createEmptyTelemetry()
+  );
 
   const onVoiceCueRef = useRef(onVoiceCue);
   const themeRef = useRef(theme);
@@ -172,6 +199,9 @@ export function usePoseAnalysis({
       repCountRef.current = 0;
       scoreAccumulatorRef.current = [];
       primaryAngleAccumulatorRef.current = [];
+      hasValidPoseRef.current = false;
+      lastPoseDetectedAtRef.current = 0;
+      sessionTelemetryRef.current = createEmptyTelemetry();
       setRepCount(0);
       setValidHoldSeconds(0);
       setFormScore(null);
@@ -216,15 +246,23 @@ export function usePoseAnalysis({
 
       const isPlankHold = EXERCISES[exerciseId].isStaticHold;
       const validPlankSec = Math.floor(poseContextRef.current.holdValidSeconds);
+      const telemetry = sessionTelemetryRef.current;
+      const incompleteReps = telemetry.incompleteReps;
       const recordedReps = isPlankHold
         ? validPlankSec >= 5
           ? Math.max(1, Math.round(validPlankSec / 15))
           : 0
         : repCountRef.current;
 
+      const hasMeaningfulSession =
+        recordedReps > 0 ||
+        incompleteReps > 0 ||
+        validPlankSec >= 1 ||
+        scoreAccumulatorRef.current.length >= 10;
+
       if (
         saveIfMeaningful &&
-        recordedReps > 0 &&
+        hasMeaningfulSession &&
         scoreAccumulatorRef.current.length > 0 &&
         onSessionComplete
       ) {
@@ -240,6 +278,51 @@ export function usePoseAnalysis({
               )
             : null;
 
+        const metricsSummary: SessionMetricSummary[] = EXERCISES[
+          exerciseId
+        ].metrics.map((m) => {
+          const stat = telemetry.metricStats[m.id];
+          if (!stat || stat.count === 0) {
+            return {
+              id: m.id,
+              label: m.label,
+              unit: m.unit,
+              targetMin: m.targetMin,
+              targetMax: m.targetMax,
+              avgAngle: null,
+              minAngle: null,
+              maxAngle: null,
+            };
+          }
+          return {
+            id: m.id,
+            label: m.label,
+            unit: m.unit,
+            targetMin: m.targetMin,
+            targetMax: m.targetMax,
+            avgAngle: Math.round(stat.sum / stat.count),
+            minAngle: Math.round(stat.min),
+            maxAngle: Math.round(stat.max),
+          };
+        });
+
+        const detectedErrors = Object.entries(telemetry.errorCounts).map(
+          ([msg, count]) => (count > 1 ? `${msg} (${count} kez)` : msg)
+        );
+
+        const validHoldSec = Math.round(
+          isPlankHold
+            ? poseContextRef.current.holdValidSeconds
+            : telemetry.validFormSeconds
+        );
+        const correctReps = isPlankHold ? recordedReps : repCountRef.current;
+
+        const summaryText = isPlankHold
+          ? `${EXERCISES[exerciseId].label} oturumunda ${durationSec} sn toplam sürede ${validHoldSec} sn geçerli duruş korundu; ortalama form puanı ${avgScore}/100.`
+          : `${EXERCISES[exerciseId].label} oturumunda ${correctReps} doğru tekrar${
+              incompleteReps > 0 ? ` ve ${incompleteReps} eksik/hatalı tekrar` : ""
+            } ölçüldü; doğru formda kalma süresi ${validHoldSec} sn, ortalama form puanı ${avgScore}/100.`;
+
         onSessionComplete({
           id: `sess-${Date.now()}`,
           dateIso: new Date().toISOString(),
@@ -249,15 +332,21 @@ export function usePoseAnalysis({
           formScore: avgScore,
           durationSeconds: durationSec,
           avgPrimaryAngle: avgPrimary,
-          notes: isPlankHold
-            ? `MediaPipe canlı takip: ${validPlankSec} sn geçerli duruş hizası.`
-            : "MediaPipe PoseLandmarker canlı kamera analizi.",
+          notes: summaryText,
+          correctReps,
+          incorrectReps: incompleteReps,
+          validHoldSeconds: validHoldSec,
+          metricsSummary,
+          detectedErrors,
+          summaryText,
         });
         pushLog(
-          `Oturum kaydedildi: ${
+          `Oturum geçmişe kaydedildi: ${
             isPlankHold
-              ? `${validPlankSec} sn geçerli duruş`
-              : `${recordedReps} tekrar`
+              ? `${validHoldSec} sn geçerli duruş`
+              : `${correctReps} doğru${
+                  incompleteReps > 0 ? ` / ${incompleteReps} eksik` : ""
+                } tekrar`
           }, ortalama ${avgScore} puan.`,
           "success"
         );
@@ -265,6 +354,9 @@ export function usePoseAnalysis({
         pushLog("Canlı analiz durduruldu.", "info");
       }
 
+      hasValidPoseRef.current = false;
+      lastPoseDetectedAtRef.current = 0;
+      sessionTelemetryRef.current = createEmptyTelemetry();
       setIsAnalyzing(false);
       setIsModelLoading(false);
       setPoseDetected(false);
@@ -296,6 +388,9 @@ export function usePoseAnalysis({
     scoreAccumulatorRef.current = [];
     primaryAngleAccumulatorRef.current = [];
     lastVideoTimeRef.current = -1;
+    hasValidPoseRef.current = false;
+    lastPoseDetectedAtRef.current = 0;
+    sessionTelemetryRef.current = createEmptyTelemetry();
     setRepCount(0);
     setValidHoldSeconds(0);
     setFormScore(null);
@@ -419,6 +514,46 @@ export function usePoseAnalysis({
               setRepCount(repCountRef.current);
             }
 
+            const telemetry = sessionTelemetryRef.current;
+            if (evalResult.incompleteRepDetected) {
+              telemetry.incompleteReps += 1;
+            }
+            for (const m of evalResult.metrics) {
+              if (m.angle === null) continue;
+              const prev = telemetry.metricStats[m.id];
+              if (!prev) {
+                telemetry.metricStats[m.id] = {
+                  sum: m.angle,
+                  count: 1,
+                  min: m.angle,
+                  max: m.angle,
+                };
+              } else {
+                prev.sum += m.angle;
+                prev.count += 1;
+                if (m.angle < prev.min) prev.min = m.angle;
+                if (m.angle > prev.max) prev.max = m.angle;
+              }
+            }
+            if (!EXERCISES[exerciseId].isStaticHold) {
+              const dtSec =
+                telemetry.lastPoseFrameMs !== null
+                  ? Math.max(
+                      0,
+                      Math.min(0.25, (now - telemetry.lastPoseFrameMs) / 1000)
+                    )
+                  : 0;
+              const noMetricWarning = evalResult.metrics.every(
+                (m) => m.status !== "warning"
+              );
+              if (evalResult.instantScore >= 75 && noMetricWarning) {
+                telemetry.validFormSeconds += dtSec;
+              }
+            }
+            telemetry.lastPoseFrameMs = now;
+            hasValidPoseRef.current = true;
+            lastPoseDetectedAtRef.current = now;
+
             if (evalResult.instantScore > 0) {
               scoreAccumulatorRef.current.push(evalResult.instantScore);
             }
@@ -458,6 +593,12 @@ export function usePoseAnalysis({
               lastLogTimeRef.current = now;
               pushLog(evalResult.cue.message, evalResult.cue.severity);
               onVoiceCueRef.current?.(evalResult.cue.message);
+              if (evalResult.cue.severity === "warning") {
+                sessionTelemetryRef.current.errorCounts[evalResult.cue.message] =
+                  (sessionTelemetryRef.current.errorCounts[
+                    evalResult.cue.message
+                  ] ?? 0) + 1;
+              }
             }
 
             if (now - lastUiSyncRef.current > 90) {
@@ -478,10 +619,17 @@ export function usePoseAnalysis({
               }
             }
           } else {
-            emitLivePose(null);
+            // Son geçerli MediaPipe pozunu koru: kişi sabit durduğunda veya kısa süre algılanamadığında 3D iskeleti silme
+            sessionTelemetryRef.current.lastPoseFrameMs = null;
             if (now - lastUiSyncRef.current > 200) {
               lastUiSyncRef.current = now;
-              setPoseDetected(false);
+              const missingMs =
+                lastPoseDetectedAtRef.current > 0
+                  ? now - lastPoseDetectedAtRef.current
+                  : 9999;
+              if (!hasValidPoseRef.current || missingMs >= 900) {
+                setPoseDetected(false);
+              }
               setElapsedSeconds(Math.floor((now - startTimeRef.current) / 1000));
             }
           }
@@ -506,6 +654,9 @@ export function usePoseAnalysis({
     repCountRef.current = 0;
     scoreAccumulatorRef.current = [];
     primaryAngleAccumulatorRef.current = [];
+    hasValidPoseRef.current = false;
+    lastPoseDetectedAtRef.current = 0;
+    sessionTelemetryRef.current = createEmptyTelemetry();
     setRepCount(0);
     setValidHoldSeconds(0);
     setFormScore(null);

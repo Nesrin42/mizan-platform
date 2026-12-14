@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Skeleton3DViewer } from "@/components/Skeleton3DViewer";
 import { useTheme } from "@/components/ThemeProvider";
+import { WorkoutHistoryPanel } from "@/components/WorkoutHistoryPanel";
 import { useMizanData } from "@/hooks/useMizanData";
 import { usePoseAnalysis } from "@/hooks/usePoseAnalysis";
 import { useSpeechFeedback } from "@/hooks/useSpeechFeedback";
@@ -457,6 +458,9 @@ export function AnalysisStudioClient() {
         poseDetected={poseDetected}
         subscribeLivePose={subscribeLivePose}
       />
+
+      {/* Ayrı Bölüm: Antrenman Geçmişi ve PDF Raporlama */}
+      <WorkoutHistoryPanel />
     </div>
   );
 }

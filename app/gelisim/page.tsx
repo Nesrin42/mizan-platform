@@ -3,12 +3,14 @@
 import { useMemo, useState } from "react";
 import {
   BarChart3,
+  Download,
   Printer,
   Trash2,
   TrendingUp,
 } from "lucide-react";
 import { useMizanData } from "@/hooks/useMizanData";
 import { EXERCISE_LIST } from "@/lib/exercises";
+import { downloadWorkoutPdf } from "@/lib/pdfReport";
 import type { ExerciseId } from "@/lib/types";
 
 function formatShortDate(iso: string): string {
@@ -375,6 +377,7 @@ export default function GelisimPage() {
                   <th className="px-4 py-3">Form Puanı</th>
                   <th className="px-4 py-3">Süre</th>
                   <th className="px-4 py-3">Not</th>
+                  <th className="no-print px-4 py-3 text-right">Rapor</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/80">
@@ -407,6 +410,16 @@ export default function GelisimPage() {
                     </td>
                     <td className="max-w-xs px-4 py-3 text-xs text-slate-600 dark:text-zinc-400">
                       {row.notes}
+                    </td>
+                    <td className="no-print whitespace-nowrap px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => void downloadWorkoutPdf(row, profile)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>PDF İndir</span>
+                      </button>
                     </td>
                   </tr>
                 ))}
