@@ -9,6 +9,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { useMizanData } from "@/hooks/useMizanData";
+import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST } from "@/lib/exercises";
 import { downloadWorkoutPdf } from "@/lib/pdfReport";
 import type { ExerciseId } from "@/lib/types";
@@ -38,6 +39,7 @@ function formatDurationMin(sec: number): string {
 
 export default function GelisimPage() {
   const { sessions, profile, clearSessions } = useMizanData();
+  const { authenticated, organization } = useWorkspaceAuth();
   const [filterExercise, setFilterExercise] = useState<ExerciseId | "all">(
     "all"
   );
@@ -117,8 +119,8 @@ export default function GelisimPage() {
             Gelişim ve Performans Analitiği
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-zinc-400">
-            {profile.name} • Kayıtlı oturumlardan üretilen form puanı ve branş
-            karşılaştırmaları.
+            {authenticated && organization ? organization.name : profile.name} •{" "}
+            Kayıtlı oturumlardan üretilen form puanı ve branş karşılaştırmaları.
           </p>
         </div>
 

@@ -1,0 +1,440 @@
+import type {
+  AthleteLevel,
+  ExerciseId,
+  MemberStatus,
+  PlanTier,
+  SessionMetricSummary,
+  UserRole,
+} from "@/lib/types";
+
+export type ValidationResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; fieldErrors?: Record<string, string> };
+
+const VALID_EXERCISES = new Set<ExerciseId>([
+  "pushup",
+  "situp",
+  "plank",
+  "basketball_ft",
+  "tennis_serve",
+  "dart_throw",
+]);
+
+const VALID_ROLES = new Set<UserRole>(["ORG_ADMIN", "COACH", "ATHLETE"]);
+const VALID_STATUSES = new Set<MemberStatus>(["active", "invited", "disabled"]);
+const VALID_PLANS = new Set<PlanTier>(["studio", "club", "enterprise"]);
+const VALID_SECTORS = new Set(["clubs", "clinics", "studios", "labs"]);
+const VALID_LEVELS = new Set<AthleteLevel>([
+  "Başlangıç",
+  "Orta Seviye",
+  "İleri Seviye",
+]);
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function asObject(val: unknown): Record<string, unknown> | null {
+  if (!val || typeof val !== "object" || Array.isArray(val)) return null;
+  return val as Record<string, unknown>;
+}
+
+function trimmedStr(val: unknown): string {
+  return typeof val === "string" ? val.trim() : "";
+}
+
+export function validateLoginInput(
+  body: unknown
+): ValidationResult<{ email: string; password: string }> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz istek gövdesi." };
+
+  const email = trimmedStr(obj.email).toLowerCase();
+  const password = typeof obj.password === "string" ? obj.password : "";
+
+  const fieldErrors: Record<string, string> = {};
+  if (!EMAIL_RE.test(email)) fieldErrors.email = "Geçerli bir e-posta girin.";
+  if (password.length < 6)
+    fieldErrors.password = "Şifre en az 6 karakter olmalıdır.";
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      ok: false,
+      error: "Giriş bilgileri doğrulanamadı.",
+      fieldErrors,
+    };
+  }
+
+  return { ok: true, data: { email, password } };
+}
+
+export function validateRegisterOrgInput(body: unknown): ValidationResult<{
+  organizationName: string;
+  sector: "clubs" | "clinics" | "studios" | "labs";
+  planTier: PlanTier;
+  adminName: string;
+  email: string;
+  password: string;
+}> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz istek gövdesi." };
+
+  const organizationName = trimmedStr(obj.organizationName);
+  const sectorRaw = trimmedStr(obj.sector) || "clubs";
+  const planRaw = (trimmedStr(obj.planTier) || "club") as PlanTier;
+  const adminName = trimmedStr(obj.adminName);
+  const email = trimmedStr(obj.email).toLowerCase();
+  const password = typeof obj.password === "string" ? obj.password : "";
+
+  const fieldErrors: Record<string, string> = {};
+  if (organizationName.length < 2)
+    fieldErrors.organizationName = "Kurum adı en az 2 karakter olmalıdır.";
+  if (!VALID_SECTORS.has(sectorRaw))
+    fieldErrors.sector = "Geçersiz sektör seçimi.";
+  if (!VALID_PLANS.has(planRaw))
+    fieldErrors.planTier = "Geçersiz paket seçimi.";
+  if (adminName.length < 2)
+    fieldErrors.adminName = "Yönetici adı en az 2 karakter olmalıdır.";
+  if (!EMAIL_RE.test(email)) fieldErrors.email = "Geçerli bir e-posta girin.";
+  if (password.length < 8)
+    fieldErrors.password = "Şifre en az 8 karakter olmalıdır.";
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      ok: false,
+      error: "Kurum kayıt bilgileri eksik veya geçersiz.",
+      fieldErrors,
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      organizationName,
+      sector: sectorRaw as "clubs" | "clinics" | "studios" | "labs",
+      planTier: planRaw,
+      adminName,
+      email,
+      password,
+    },
+  };
+}
+
+export function validateOrgUpdateInput(body: unknown): ValidationResult<{
+  name: string;
+  sector: "clubs" | "clinics" | "studios" | "labs";
+  planTier: PlanTier;
+  whiteLabelTitle: string;
+  kvkkVideoPolicyNote: string;
+  dataRetentionDays: number;
+}> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz istek gövdesi." };
+
+  const name = trimmedStr(obj.name);
+  const sectorRaw = trimmedStr(obj.sector);
+  const planRaw = trimmedStr(obj.planTier) as PlanTier;
+  const whiteLabelTitle = trimmedStr(obj.whiteLabelTitle);
+  const kvkkVideoPolicyNote = trimmedStr(obj.kvkkVideoPolicyNote);
+  const retentionNum = Number(obj.dataRetentionDays);
+
+  if (name.length < 2) {
+    return { ok: false, error: "Kurum adı en az 2 karakter olmalıdır." };
+  }
+  if (!VALID_SECTORS.has(sectorRaw)) {
+    return { ok: false, error: "Geçersiz sektör değeri." };
+  }
+  if (!VALID_PLANS.has(planRaw)) {
+    return { ok: false, error: "Geçersiz lisans paketi." };
+  }
+  if (!Number.isFinite(retentionNum) || retentionNum < 30 || retentionNum > 3650) {
+    return {
+      ok: false,
+      error: "Veri saklama süresi 30 ile 3650 gün arasında olmalıdır.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      name,
+      sector: sectorRaw as "clubs" | "clinics" | "studios" | "labs",
+      planTier: planRaw,
+      whiteLabelTitle,
+      kvkkVideoPolicyNote:
+        kvkkVideoPolicyNote ||
+        "Kamera görüntüsü tarayıcı belleğinde işlenir ve sunucuya kaydedilmez.",
+      dataRetentionDays: Math.round(retentionNum),
+    },
+  };
+}
+
+export function validateInviteMemberInput(body: unknown): ValidationResult<{
+  name: string;
+  email: string;
+  role: UserRole;
+  title: string;
+}> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz istek gövdesi." };
+
+  const name = trimmedStr(obj.name);
+  const email = trimmedStr(obj.email).toLowerCase();
+  const role = trimmedStr(obj.role) as UserRole;
+  const title = trimmedStr(obj.title);
+
+  if (name.length < 2) {
+    return { ok: false, error: "Üye adı en az 2 karakter olmalıdır." };
+  }
+  if (!EMAIL_RE.test(email)) {
+    return { ok: false, error: "Geçerli bir e-posta adresi girin." };
+  }
+  if (!VALID_ROLES.has(role)) {
+    return { ok: false, error: "Geçersiz rol seçimi." };
+  }
+
+  return { ok: true, data: { name, email, role, title } };
+}
+
+export function validateUpdateMemberInput(body: unknown): ValidationResult<{
+  role?: UserRole;
+  status?: MemberStatus;
+  title?: string;
+}> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz istek gövdesi." };
+
+  const out: { role?: UserRole; status?: MemberStatus; title?: string } = {};
+  if (obj.role !== undefined) {
+    const role = trimmedStr(obj.role) as UserRole;
+    if (!VALID_ROLES.has(role)) {
+      return { ok: false, error: "Geçersiz kullanıcı rolü." };
+    }
+    out.role = role;
+  }
+  if (obj.status !== undefined) {
+    const status = trimmedStr(obj.status) as MemberStatus;
+    if (!VALID_STATUSES.has(status)) {
+      return { ok: false, error: "Geçersiz üyelik durumu." };
+    }
+    out.status = status;
+  }
+  if (obj.title !== undefined) {
+    out.title = trimmedStr(obj.title);
+  }
+
+  if (out.role === undefined && out.status === undefined && out.title === undefined) {
+    return { ok: false, error: "Güncellenecek alan belirtilmedi." };
+  }
+
+  return { ok: true, data: out };
+}
+
+export function validateCreateAthleteInput(body: unknown): ValidationResult<{
+  fullName: string;
+  birthYear: number;
+  heightCm: number;
+  weightKg: number;
+  primaryBranch: ExerciseId;
+  level: AthleteLevel;
+  teamId?: string;
+  injuryNotes?: string;
+}> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz istek gövdesi." };
+
+  const fullName = trimmedStr(obj.fullName);
+  const birthYear = Number(obj.birthYear || 2002);
+  const heightCm = Number(obj.heightCm || 175);
+  const weightKg = Number(obj.weightKg || 70);
+  const primaryBranch = trimmedStr(obj.primaryBranch) as ExerciseId;
+  const level = (trimmedStr(obj.level) || "Orta Seviye") as AthleteLevel;
+  const teamId = trimmedStr(obj.teamId) || undefined;
+  const injuryNotes = trimmedStr(obj.injuryNotes) || undefined;
+
+  if (fullName.length < 2) {
+    return { ok: false, error: "Sporcu / danışan adı en az 2 karakter olmalıdır." };
+  }
+  if (!VALID_EXERCISES.has(primaryBranch)) {
+    return { ok: false, error: "Geçersiz branş/egzersiz seçimi." };
+  }
+  if (!VALID_LEVELS.has(level)) {
+    return { ok: false, error: "Geçersiz seviye seçimi." };
+  }
+  if (
+    !Number.isFinite(birthYear) ||
+    birthYear < 1940 ||
+    birthYear > 2022 ||
+    !Number.isFinite(heightCm) ||
+    heightCm < 100 ||
+    heightCm > 240 ||
+    !Number.isFinite(weightKg) ||
+    weightKg < 25 ||
+    weightKg > 220
+  ) {
+    return {
+      ok: false,
+      error: "Doğum yılı, boy veya kilo aralık dışında.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      fullName,
+      birthYear: Math.round(birthYear),
+      heightCm: Math.round(heightCm),
+      weightKg: Math.round(weightKg),
+      primaryBranch,
+      level,
+      teamId,
+      injuryNotes,
+    },
+  };
+}
+
+export function validateCreateSessionInput(body: unknown): ValidationResult<{
+  id?: string;
+  dateIso: string;
+  exerciseId: ExerciseId;
+  exerciseLabel: string;
+  reps: number;
+  formScore: number;
+  durationSeconds: number;
+  avgPrimaryAngle: number | null;
+  notes: string;
+  correctReps?: number;
+  incorrectReps?: number;
+  validHoldSeconds?: number;
+  metricsSummary?: SessionMetricSummary[];
+  detectedErrors?: string[];
+  summaryText?: string;
+  athleteId?: string;
+  coachNotes?: string;
+}> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz oturum verisi." };
+
+  const exerciseId = trimmedStr(obj.exerciseId) as ExerciseId;
+  const exerciseLabel = trimmedStr(obj.exerciseLabel);
+  const dateIso = trimmedStr(obj.dateIso) || new Date().toISOString();
+  const reps = Number(obj.reps);
+  const formScore = Number(obj.formScore);
+  const durationSeconds = Number(obj.durationSeconds);
+
+  if (!VALID_EXERCISES.has(exerciseId) || !exerciseLabel) {
+    return { ok: false, error: "Geçersiz egzersiz bilgisi." };
+  }
+  if (
+    !Number.isFinite(reps) ||
+    reps < 0 ||
+    !Number.isFinite(formScore) ||
+    formScore < 0 ||
+    formScore > 100 ||
+    !Number.isFinite(durationSeconds) ||
+    durationSeconds < 0
+  ) {
+    return { ok: false, error: "Oturum sayısal metrikleri geçersiz." };
+  }
+
+  const avgPrimaryAngle =
+    obj.avgPrimaryAngle === null || obj.avgPrimaryAngle === undefined
+      ? null
+      : Number(obj.avgPrimaryAngle);
+
+  return {
+    ok: true,
+    data: {
+      id: trimmedStr(obj.id) || undefined,
+      dateIso,
+      exerciseId,
+      exerciseLabel,
+      reps: Math.round(reps),
+      formScore: Math.round(formScore),
+      durationSeconds: Math.round(durationSeconds),
+      avgPrimaryAngle:
+        avgPrimaryAngle !== null && Number.isFinite(avgPrimaryAngle)
+          ? Math.round(avgPrimaryAngle)
+          : null,
+      notes: trimmedStr(obj.notes),
+      correctReps:
+        typeof obj.correctReps === "number" ? Math.round(obj.correctReps) : undefined,
+      incorrectReps:
+        typeof obj.incorrectReps === "number"
+          ? Math.round(obj.incorrectReps)
+          : undefined,
+      validHoldSeconds:
+        typeof obj.validHoldSeconds === "number"
+          ? Math.round(obj.validHoldSeconds)
+          : undefined,
+      metricsSummary: Array.isArray(obj.metricsSummary)
+        ? (obj.metricsSummary as SessionMetricSummary[])
+        : undefined,
+      detectedErrors: Array.isArray(obj.detectedErrors)
+        ? obj.detectedErrors.filter((e): e is string => typeof e === "string")
+        : undefined,
+      summaryText: trimmedStr(obj.summaryText) || undefined,
+      athleteId: trimmedStr(obj.athleteId) || undefined,
+      coachNotes: trimmedStr(obj.coachNotes) || undefined,
+    },
+  };
+}
+
+export function validateDemoRequestInput(body: unknown): ValidationResult<{
+  fullName: string;
+  email: string;
+  phone: string;
+  organization: string;
+  sector: string;
+  plan: string;
+  athleteScale: string;
+  selectedModules: ExerciseId[];
+  notes: string;
+}> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz talep gövdesi." };
+
+  const fullName = trimmedStr(obj.fullName);
+  const email = trimmedStr(obj.email).toLowerCase();
+  const phone = trimmedStr(obj.phone);
+  const organization = trimmedStr(obj.organization);
+  const sector = trimmedStr(obj.sector) || "clubs";
+  const plan = trimmedStr(obj.plan) || "club";
+  const athleteScale = trimmedStr(obj.athleteScale) || "26 - 100 Sporcu / Danışan";
+  const notes = trimmedStr(obj.notes);
+
+  const selectedModules = Array.isArray(obj.selectedModules)
+    ? obj.selectedModules.filter((id): id is ExerciseId =>
+        VALID_EXERCISES.has(id as ExerciseId)
+      )
+    : [];
+
+  if (fullName.length < 2 || organization.length < 2) {
+    return {
+      ok: false,
+      error: "Lütfen ad soyad ve kurum/kulüp adı alanlarını doldurun.",
+    };
+  }
+  if (!EMAIL_RE.test(email)) {
+    return { ok: false, error: "Lütfen geçerli bir kurumsal e-posta adresi girin." };
+  }
+  if (selectedModules.length === 0) {
+    return {
+      ok: false,
+      error: "Lütfen ilgilendiğiniz en az bir egzersiz veya branş modülü seçin.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      fullName,
+      email,
+      phone,
+      organization,
+      sector,
+      plan,
+      athleteScale,
+      selectedModules,
+      notes,
+    },
+  };
+}

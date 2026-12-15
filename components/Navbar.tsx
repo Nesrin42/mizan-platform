@@ -10,6 +10,7 @@ import {
   Compass,
   Dumbbell,
   Home,
+  KeyRound,
   Menu,
   Moon,
   Sun,
@@ -17,6 +18,7 @@ import {
   User,
   X,
 } from "lucide-react";
+import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { useTheme } from "./ThemeProvider";
 
 const NAV_LINKS = [
@@ -25,8 +27,8 @@ const NAV_LINKS = [
   { href: "/branslar", label: "Branşlar", mobileLabel: "Branşlar", icon: Compass },
   { href: "/gelisim", label: "Gelişim", mobileLabel: "Gelişim", icon: TrendingUp },
   { href: "/program", label: "Program", mobileLabel: "Program", icon: CalendarDays },
+  { href: "/kurum", label: "Kurum", mobileLabel: "Kurum Yönetimi", icon: Building2 },
   { href: "/profil", label: "Profil", mobileLabel: "Profil", icon: User },
-  { href: "/demo", label: "Demo", mobileLabel: "Kurumsal Demo", icon: Building2 },
 ] as const;
 
 function MizanEmblem() {
@@ -68,6 +70,7 @@ function MizanEmblem() {
 export function Navbar() {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
+  const { authenticated, user } = useWorkspaceAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
@@ -132,15 +135,25 @@ export function Navbar() {
             {theme === "dark" ? (
               <>
                 <Sun className="h-3.5 w-3.5 text-amber-400" />
-                <span className="hidden sm:inline">Açık Mod</span>
+                <span className="hidden xl:inline">Açık Mod</span>
               </>
             ) : (
               <>
                 <Moon className="h-3.5 w-3.5 text-blue-700" />
-                <span className="hidden sm:inline">Koyu Mod</span>
+                <span className="hidden xl:inline">Koyu Mod</span>
               </>
             )}
           </button>
+
+          <Link
+            href={authenticated ? "/kurum" : "/giris"}
+            className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition-colors hover:border-blue-300 hover:text-blue-700 sm:inline-flex dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-cyan-500/50 dark:hover:text-cyan-300"
+          >
+            <KeyRound className="h-3.5 w-3.5 text-blue-700 dark:text-cyan-400" />
+            <span>
+              {authenticated && user ? user.name.split(" ")[0] : "Giriş"}
+            </span>
+          </Link>
 
           <Link
             href="/analiz"
@@ -189,6 +202,22 @@ export function Navbar() {
                 </Link>
               );
             })}
+            <Link
+              href="/giris"
+              onClick={() => setMobileOpen(false)}
+              className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+            >
+              <KeyRound className="h-4 w-4 shrink-0" />
+              <span>{authenticated && user ? `${user.name}` : "Kurumsal Giriş"}</span>
+            </Link>
+            <Link
+              href="/demo"
+              onClick={() => setMobileOpen(false)}
+              className="flex items-center gap-2.5 rounded-xl border border-orange-200 bg-orange-50/70 px-3.5 py-2.5 text-xs font-semibold text-orange-700 dark:border-cyan-500/40 dark:bg-cyan-500/10 dark:text-cyan-300"
+            >
+              <Building2 className="h-4 w-4 shrink-0" />
+              <span>Demo Talebi</span>
+            </Link>
           </div>
         </div>
       )}

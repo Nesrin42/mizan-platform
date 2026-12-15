@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import {
   DEFAULT_PROFILE,
   INITIAL_SESSIONS,
@@ -12,15 +12,19 @@ import {
   saveWorkoutSessions,
 } from "@/lib/storage";
 import type { AthleteProfile, WorkoutSession } from "@/lib/types";
+import { useWorkspaceAuth } from "./useWorkspaceAuth";
 
 const DATA_EVENT = "mizan-data-change";
+const AUTH_EVENT = "mizan-auth-change";
 
 function subscribeData(cb: () => void): () => void {
   if (typeof window === "undefined") return () => {};
   window.addEventListener(DATA_EVENT, cb);
+  window.addEventListener(AUTH_EVENT, cb);
   window.addEventListener("storage", cb);
   return () => {
     window.removeEventListener(DATA_EVENT, cb);
+    window.removeEventListener(AUTH_EVENT, cb);
     window.removeEventListener("storage", cb);
   };
 }
@@ -63,18 +67,89 @@ function getPlanSnapshot(): string[] {
   return cachedPlanArr;
 }
 
+const EMPTY_SERVER_SESSIONS: WorkoutSession[] = [];
+let cachedServerKey: string | null = null;
+let cachedServerSessions: WorkoutSession[] = EMPTY_SERVER_SESSIONS;
+let inflightOrgKey: string | null = null;
+let inflightSessionsFetch: Promise<void> | null = null;
+
+function getServerSessionsSnapshot(): WorkoutSession[] {
+  return cachedServerSessions;
+}
+
+async function refreshServerSessions(orgKey: string) {
+  if (inflightSessionsFetch && inflightOrgKey === orgKey) {
+    return inflightSessionsFetch;
+  }
+  inflightOrgKey = orgKey;
+  const task = (async () => {
+    try {
+      const res = await fetch("/api/sessions", { cache: "no-store" });
+      if (res.ok && inflightOrgKey === orgKey) {
+        const json = (await res.json()) as { sessions?: WorkoutSession[] };
+        if (Array.isArray(json.sessions)) {
+          cachedServerKey = orgKey;
+          cachedServerSessions = [...json.sessions];
+          window.dispatchEvent(new Event(DATA_EVENT));
+        }
+      }
+    } catch {
+      // Çevrimdışı durumda mevcut anlık veri korunur
+    } finally {
+      if (inflightOrgKey === orgKey) {
+        inflightSessionsFetch = null;
+      }
+    }
+  })();
+  inflightSessionsFetch = task;
+  return task;
+}
+
 export function useMizanData() {
+  const { authenticated, user, organization } = useWorkspaceAuth();
+  const orgKey =
+    authenticated && organization && user
+      ? `${organization.id}:${user.id}`
+      : null;
+
+  useEffect(() => {
+    if (!orgKey) {
+      if (cachedServerKey !== null) {
+        cachedServerKey = null;
+        cachedServerSessions = EMPTY_SERVER_SESSIONS;
+        inflightOrgKey = null;
+        window.dispatchEvent(new Event(DATA_EVENT));
+      }
+      return;
+    }
+    if (cachedServerKey !== orgKey) {
+      void refreshServerSessions(orgKey);
+    }
+  }, [orgKey]);
+
   const profile = useSyncExternalStore(
     subscribeData,
     getProfileSnapshot,
     () => DEFAULT_PROFILE
   );
 
-  const sessions = useSyncExternalStore(
+  const localSessions = useSyncExternalStore(
     subscribeData,
     getSessionsSnapshot,
     () => INITIAL_SESSIONS
   );
+
+  const serverSessions = useSyncExternalStore(
+    subscribeData,
+    getServerSessionsSnapshot,
+    () => EMPTY_SERVER_SESSIONS
+  );
+
+  const sessions = orgKey
+    ? cachedServerKey === orgKey
+      ? serverSessions
+      : EMPTY_SERVER_SESSIONS
+    : localSessions;
 
   const completedPlanIds = useSyncExternalStore(
     subscribeData,
@@ -88,27 +163,67 @@ export function useMizanData() {
     window.dispatchEvent(new Event(DATA_EVENT));
   }, []);
 
-  const addSession = useCallback((session: WorkoutSession) => {
-    const current = loadWorkoutSessions();
-    const updated = [...current, session];
-    saveWorkoutSessions(updated);
-    cachedSessionsRaw = null;
-    window.dispatchEvent(new Event(DATA_EVENT));
-  }, []);
+  const addSession = useCallback(
+    (session: WorkoutSession) => {
+      if (orgKey) {
+        cachedServerSessions = [...cachedServerSessions, session];
+        window.dispatchEvent(new Event(DATA_EVENT));
+        void fetch("/api/sessions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(session),
+        }).then(async (res) => {
+          if (res.ok) {
+            await refreshServerSessions(orgKey);
+          }
+        });
+        return;
+      }
+
+      const current = loadWorkoutSessions();
+      const updated = [...current, session];
+      saveWorkoutSessions(updated);
+      cachedSessionsRaw = null;
+      window.dispatchEvent(new Event(DATA_EVENT));
+    },
+    [orgKey]
+  );
 
   const clearSessions = useCallback(() => {
+    if (orgKey) {
+      const ids = cachedServerSessions.map((s) => s.id);
+      cachedServerSessions = [];
+      window.dispatchEvent(new Event(DATA_EVENT));
+      void Promise.all(
+        ids.map((id) => fetch(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }))
+      ).then(() => refreshServerSessions(orgKey));
+      return;
+    }
+
     saveWorkoutSessions([]);
     cachedSessionsRaw = null;
     window.dispatchEvent(new Event(DATA_EVENT));
-  }, []);
+  }, [orgKey]);
 
-  const deleteSession = useCallback((id: string) => {
-    const current = loadWorkoutSessions();
-    const updated = current.filter((item) => item.id !== id);
-    saveWorkoutSessions(updated);
-    cachedSessionsRaw = null;
-    window.dispatchEvent(new Event(DATA_EVENT));
-  }, []);
+  const deleteSession = useCallback(
+    (id: string) => {
+      if (orgKey) {
+        cachedServerSessions = cachedServerSessions.filter((item) => item.id !== id);
+        window.dispatchEvent(new Event(DATA_EVENT));
+        void fetch(`/api/sessions/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+        }).then(() => refreshServerSessions(orgKey));
+        return;
+      }
+
+      const current = loadWorkoutSessions();
+      const updated = current.filter((item) => item.id !== id);
+      saveWorkoutSessions(updated);
+      cachedSessionsRaw = null;
+      window.dispatchEvent(new Event(DATA_EVENT));
+    },
+    [orgKey]
+  );
 
   const togglePlanCompleted = useCallback((id: string) => {
     const current = loadCompletedPlanIds();

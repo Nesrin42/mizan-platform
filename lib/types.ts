@@ -98,6 +98,98 @@ export interface WorkoutSession {
   metricsSummary?: SessionMetricSummary[];
   detectedErrors?: string[];
   summaryText?: string;
+  // B2B Çok Kiracılı (Multi-Tenant) Bağlam Alanları
+  organizationId?: string;
+  athleteId?: string;
+  athleteName?: string;
+  coachId?: string;
+  coachNotes?: string;
+  reviewStatus?: "PENDING" | "REVIEWED";
+}
+
+export type UserRole = "ORG_ADMIN" | "COACH" | "ATHLETE";
+export type PlanTier = "studio" | "club" | "enterprise";
+export type MemberStatus = "active" | "invited" | "disabled";
+
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  sector: "clubs" | "clinics" | "studios" | "labs";
+  planTier: PlanTier;
+  whiteLabelTitle?: string;
+  kvkkVideoPolicyNote: string;
+  dataRetentionDays: number;
+  createdAtIso: string;
+}
+
+export interface Team {
+  id: string;
+  organizationId: string;
+  name: string;
+  branch: ExerciseId | "mixed";
+  season: string;
+}
+
+export interface MemberUser {
+  id: string;
+  organizationId: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  status: MemberStatus;
+  title?: string;
+  isDemoAccount?: boolean;
+  createdAtIso: string;
+}
+
+export interface RosterAthlete {
+  id: string;
+  organizationId: string;
+  teamId?: string;
+  userId?: string;
+  fullName: string;
+  birthYear: number;
+  heightCm: number;
+  weightKg: number;
+  primaryBranch: ExerciseId;
+  level: AthleteLevel;
+  injuryNotes?: string;
+  status: "active" | "archived";
+  createdAtIso: string;
+}
+
+export interface DemoRequestRecord {
+  id: string;
+  createdAtIso: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  organization: string;
+  sector: string;
+  plan: string;
+  athleteScale: string;
+  selectedModules: ExerciseId[];
+  notes: string;
+  status: "new" | "contacted" | "pilot";
+}
+
+export interface AuditLogEntry {
+  id: string;
+  organizationId: string;
+  actorId: string;
+  actorName: string;
+  actorRole: UserRole;
+  action: string;
+  targetType: string;
+  targetId?: string;
+  summary: string;
+  createdAtIso: string;
+}
+
+export interface AuthSessionContext {
+  user: MemberUser;
+  organization: Organization;
 }
 
 export interface AthleteProfile {

@@ -1,0 +1,836 @@
+import { mkdir, readFile, rename, writeFile } from "fs/promises";
+import path from "path";
+import type {
+  AuditLogEntry,
+  DemoRequestRecord,
+  MemberStatus,
+  MemberUser,
+  Organization,
+  PlanTier,
+  RosterAthlete,
+  Team,
+  UserRole,
+  WorkoutSession,
+} from "@/lib/types";
+import { INITIAL_SESSIONS } from "@/lib/storage";
+import { hashPassword, verifyPassword } from "./auth";
+
+interface StoredUser extends MemberUser {
+  passwordHash: string;
+}
+
+interface MizanServerStoreData {
+  version: number;
+  organizations: Organization[];
+  teams: Team[];
+  users: StoredUser[];
+  athletes: RosterAthlete[];
+  sessions: WorkoutSession[];
+  demoRequests: DemoRequestRecord[];
+  auditLogs: AuditLogEntry[];
+}
+
+export const DEMO_SHARED_PASSWORD = "MizanDemo2026!";
+
+const STORE_DIR = path.join(process.cwd(), ".mizan-data");
+const STORE_PATH = path.join(STORE_DIR, "store.json");
+
+let writeQueue: Promise<unknown> = Promise.resolve();
+
+function toPublicUser(u: StoredUser): MemberUser {
+  return {
+    id: u.id,
+    organizationId: u.organizationId,
+    email: u.email,
+    name: u.name,
+    role: u.role,
+    status: u.status,
+    title: u.title,
+    isDemoAccount: u.isDemoAccount,
+    createdAtIso: u.createdAtIso,
+  };
+}
+
+function createSeedStore(): MizanServerStoreData {
+  const demoHash = hashPassword(DEMO_SHARED_PASSWORD);
+  const nowIso = "2026-12-10T09:00:00.000Z";
+
+  const orgAnadolu: Organization = {
+    id: "org-anadolu",
+    name: "Anadolu Performans Akademisi",
+    slug: "anadolu-performans",
+    sector: "clubs",
+    planTier: "club",
+    whiteLabelTitle: "Anadolu Performans Akademisi • Biyomekanik Birimi",
+    kvkkVideoPolicyNote:
+      "Kamera akışı tarayıcı belleğinde işlenir; video kaydı alınmaz ve harici sunucuya gönderilmez.",
+    dataRetentionDays: 365,
+    createdAtIso: nowIso,
+  };
+
+  const orgBosphorus: Organization = {
+    id: "org-bosphorus",
+    name: "Boğaziçi Fizyoterapi Kliniği",
+    slug: "bogazici-fizyo",
+    sector: "clinics",
+    planTier: "enterprise",
+    whiteLabelTitle: "Boğaziçi Fizyoterapi • Klinik Hareket Değerlendirme",
+    kvkkVideoPolicyNote:
+      "Hasta gizliliği kapsamında görüntü işleme cihaz içinde yapılır; yalnızca metrik özeti saklanır.",
+    dataRetentionDays: 730,
+    createdAtIso: nowIso,
+  };
+
+  const teams: Team[] = [
+    {
+      id: "team-u19-basket",
+      organizationId: orgAnadolu.id,
+      name: "U19 Basketbol Kadrosu",
+      branch: "basketball_ft",
+      season: "2026-2027",
+    },
+    {
+      id: "team-core-lab",
+      organizationId: orgAnadolu.id,
+      name: "Atletik Kuvvet & Core",
+      branch: "mixed",
+      season: "2026-2027",
+    },
+    {
+      id: "team-clinic-rehab",
+      organizationId: orgBosphorus.id,
+      name: "Ortopedik Rehabilitasyon Grubu",
+      branch: "plank",
+      season: "2026-2027",
+    },
+  ];
+
+  const users: StoredUser[] = [
+    {
+      id: "user-admin-1",
+      organizationId: orgAnadolu.id,
+      email: "yonetici@mizan-demo.tr",
+      name: "Selin Demir",
+      role: "ORG_ADMIN",
+      status: "active",
+      title: "Akademi Direktörü",
+      isDemoAccount: true,
+      passwordHash: demoHash,
+      createdAtIso: nowIso,
+    },
+    {
+      id: "user-coach-1",
+      organizationId: orgAnadolu.id,
+      email: "antrenor@mizan-demo.tr",
+      name: "Murat Yılmaz",
+      role: "COACH",
+      status: "active",
+      title: "Baş Atletik Performans Antrenörü",
+      isDemoAccount: true,
+      passwordHash: demoHash,
+      createdAtIso: nowIso,
+    },
+    {
+      id: "user-athlete-1",
+      organizationId: orgAnadolu.id,
+      email: "sporcu@mizan-demo.tr",
+      name: "Kerem Demir",
+      role: "ATHLETE",
+      status: "active",
+      title: "U19 Guard • Sporcu",
+      isDemoAccount: true,
+      passwordHash: demoHash,
+      createdAtIso: nowIso,
+    },
+    {
+      id: "user-admin-2",
+      organizationId: orgBosphorus.id,
+      email: "klinik@mizan-demo.tr",
+      name: "Dr. Deniz Kaya",
+      role: "ORG_ADMIN",
+      status: "active",
+      title: "Klinik Başuzmanı",
+      isDemoAccount: true,
+      passwordHash: demoHash,
+      createdAtIso: nowIso,
+    },
+  ];
+
+  const athletes: RosterAthlete[] = [
+    {
+      id: "ath-kerem",
+      organizationId: orgAnadolu.id,
+      teamId: "team-u19-basket",
+      userId: "user-athlete-1",
+      fullName: "Kerem Demir",
+      birthYear: 2002,
+      heightCm: 181,
+      weightKg: 76,
+      primaryBranch: "basketball_ft",
+      level: "Orta Seviye",
+      injuryNotes: "Geçmiş sağ omuz gerginliği takibi — normal aralıkta.",
+      status: "active",
+      createdAtIso: nowIso,
+    },
+    {
+      id: "ath-elif",
+      organizationId: orgAnadolu.id,
+      teamId: "team-core-lab",
+      fullName: "Elif Aydın",
+      birthYear: 2004,
+      heightCm: 172,
+      weightKg: 62,
+      primaryBranch: "tennis_serve",
+      level: "İleri Seviye",
+      status: "active",
+      createdAtIso: nowIso,
+    },
+    {
+      id: "ath-can",
+      organizationId: orgAnadolu.id,
+      teamId: "team-core-lab",
+      fullName: "Can Öztürk",
+      birthYear: 2005,
+      heightCm: 178,
+      weightKg: 71,
+      primaryBranch: "pushup",
+      level: "Başlangıç",
+      status: "active",
+      createdAtIso: nowIso,
+    },
+    {
+      id: "ath-emre-clinic",
+      organizationId: orgBosphorus.id,
+      teamId: "team-clinic-rehab",
+      fullName: "Emre Şahin",
+      birthYear: 1996,
+      heightCm: 179,
+      weightKg: 77,
+      primaryBranch: "plank",
+      level: "Başlangıç",
+      injuryNotes: "Bel stabilizasyon rehabilitasyon programı.",
+      status: "active",
+      createdAtIso: nowIso,
+    },
+  ];
+
+  const seededOrgSessions: WorkoutSession[] = INITIAL_SESSIONS.map((s) => ({
+    ...s,
+    organizationId: orgAnadolu.id,
+    athleteId: "ath-kerem",
+    athleteName: "Kerem Demir",
+    coachId: "user-coach-1",
+    reviewStatus: "REVIEWED",
+  }));
+
+  const bosphorusSession: WorkoutSession = {
+    id: "sess-bosphorus-1",
+    dateIso: "2026-12-11T14:30:00",
+    exerciseId: "plank",
+    exerciseLabel: "Statik Duruş (Plank)",
+    reps: 2,
+    formScore: 81,
+    durationSeconds: 120,
+    avgPrimaryAngle: 172,
+    validHoldSeconds: 48,
+    notes: "Klinik kontrol: kalça hizası ilk 48 saniyede stabil kaldı.",
+    organizationId: orgBosphorus.id,
+    athleteId: "ath-emre-clinic",
+    athleteName: "Emre Şahin",
+    coachId: "user-admin-2",
+    reviewStatus: "REVIEWED",
+  };
+
+  const auditLogs: AuditLogEntry[] = [
+    {
+      id: "audit-seed-1",
+      organizationId: orgAnadolu.id,
+      actorId: "user-admin-1",
+      actorName: "Selin Demir",
+      actorRole: "ORG_ADMIN",
+      action: "ORG_INITIALIZED",
+      targetType: "organization",
+      targetId: orgAnadolu.id,
+      summary: "Anadolu Performans Akademisi kurumsal çalışma alanı oluşturuldu.",
+      createdAtIso: nowIso,
+    },
+    {
+      id: "audit-seed-2",
+      organizationId: orgBosphorus.id,
+      actorId: "user-admin-2",
+      actorName: "Dr. Deniz Kaya",
+      actorRole: "ORG_ADMIN",
+      action: "ORG_INITIALIZED",
+      targetType: "organization",
+      targetId: orgBosphorus.id,
+      summary: "Boğaziçi Fizyoterapi Kliniği kurumsal çalışma alanı oluşturuldu.",
+      createdAtIso: nowIso,
+    },
+  ];
+
+  return {
+    version: 1,
+    organizations: [orgAnadolu, orgBosphorus],
+    teams,
+    users,
+    athletes,
+    sessions: [...seededOrgSessions, bosphorusSession],
+    demoRequests: [],
+    auditLogs,
+  };
+}
+
+async function readStore(): Promise<MizanServerStoreData> {
+  await mkdir(STORE_DIR, { recursive: true });
+  try {
+    const raw = await readFile(STORE_PATH, "utf8");
+    const parsed = JSON.parse(raw) as MizanServerStoreData;
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.organizations)) {
+      throw new Error("Invalid store shape");
+    }
+    return parsed;
+  } catch {
+    const seeded = createSeedStore();
+    await persistStore(seeded);
+    return seeded;
+  }
+}
+
+async function persistStore(data: MizanServerStoreData): Promise<void> {
+  await mkdir(STORE_DIR, { recursive: true });
+  const tmpPath = `${STORE_PATH}.${Date.now()}.tmp`;
+  await writeFile(tmpPath, JSON.stringify(data, null, 2), "utf8");
+  await rename(tmpPath, STORE_PATH);
+}
+
+function mutateStore<T>(
+  mutator: (data: MizanServerStoreData) => Promise<T> | T
+): Promise<T> {
+  const nextTask = writeQueue.then(async () => {
+    const data = await readStore();
+    const result = await mutator(data);
+    await persistStore(data);
+    return result;
+  });
+  writeQueue = nextTask.catch(() => {});
+  return nextTask;
+}
+
+function appendAudit(
+  data: MizanServerStoreData,
+  entry: Omit<AuditLogEntry, "id" | "createdAtIso">
+) {
+  data.auditLogs.unshift({
+    ...entry,
+    id: `audit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    createdAtIso: new Date().toISOString(),
+  });
+  if (data.auditLogs.length > 200) {
+    data.auditLogs.length = 200;
+  }
+}
+
+export async function authenticateWithPassword(
+  email: string,
+  password: string
+): Promise<{ user: MemberUser; organization: Organization } | null> {
+  const data = await readStore();
+  const normalized = email.trim().toLowerCase();
+  const user = data.users.find(
+    (u) => u.email.toLowerCase() === normalized && u.status === "active"
+  );
+  if (!user) return null;
+  if (!verifyPassword(password, user.passwordHash)) return null;
+
+  const organization = data.organizations.find(
+    (o) => o.id === user.organizationId
+  );
+  if (!organization) return null;
+
+  return { user: toPublicUser(user), organization };
+}
+
+export async function getAuthContextByUserId(
+  userId: string,
+  organizationId: string
+): Promise<{ user: MemberUser; organization: Organization } | null> {
+  const data = await readStore();
+  const user = data.users.find(
+    (u) =>
+      u.id === userId &&
+      u.organizationId === organizationId &&
+      u.status === "active"
+  );
+  if (!user) return null;
+
+  const organization = data.organizations.find(
+    (o) => o.id === user.organizationId
+  );
+  if (!organization) return null;
+
+  return { user: toPublicUser(user), organization };
+}
+
+export async function listDemoSwitchAccounts(): Promise<
+  Array<{
+    id: string;
+    name: string;
+    email: string;
+    role: UserRole;
+    title?: string;
+    organizationId: string;
+    organizationName: string;
+  }>
+> {
+  const data = await readStore();
+  return data.users
+    .filter((u) => u.isDemoAccount && u.status === "active")
+    .map((u) => {
+      const org = data.organizations.find((o) => o.id === u.organizationId);
+      return {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        title: u.title,
+        organizationId: u.organizationId,
+        organizationName: org?.name ?? "MİZAN Kurum",
+      };
+    });
+}
+
+export async function switchToDemoAccount(
+  userId: string
+): Promise<{ user: MemberUser; organization: Organization } | null> {
+  return mutateStore((data) => {
+    const user = data.users.find(
+      (u) => u.id === userId && u.isDemoAccount && u.status === "active"
+    );
+    if (!user) return null;
+    const organization = data.organizations.find(
+      (o) => o.id === user.organizationId
+    );
+    if (!organization) return null;
+
+    appendAudit(data, {
+      organizationId: organization.id,
+      actorId: user.id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: "DEMO_ROLE_SWITCH",
+      targetType: "user",
+      targetId: user.id,
+      summary: `${user.name} (${user.role}) demo oturumuna geçti.`,
+    });
+
+    return { user: toPublicUser(user), organization };
+  });
+}
+
+export async function registerOrganizationAndAdmin(input: {
+  organizationName: string;
+  sector: "clubs" | "clinics" | "studios" | "labs";
+  planTier: PlanTier;
+  adminName: string;
+  email: string;
+  password: string;
+}): Promise<
+  | { ok: true; user: MemberUser; organization: Organization }
+  | { ok: false; error: string }
+> {
+  return mutateStore((data) => {
+    const emailNorm = input.email.toLowerCase();
+    if (data.users.some((u) => u.email.toLowerCase() === emailNorm)) {
+      return {
+        ok: false,
+        error: "Bu e-posta adresiyle kayıtlı bir hesap zaten mevcut.",
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const slugBase = input.organizationName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "kurum";
+
+    const org: Organization = {
+      id: `org_${Date.now()}`,
+      name: input.organizationName,
+      slug: `${slugBase}-${Math.random().toString(36).slice(2, 5)}`,
+      sector: input.sector,
+      planTier: input.planTier,
+      whiteLabelTitle: `${input.organizationName} • Biyomekanik Raporu`,
+      kvkkVideoPolicyNote:
+        "Kamera görüntüsü tarayıcı belleğinde işlenir; video kaydı sunucuya yüklenmez.",
+      dataRetentionDays: 365,
+      createdAtIso: nowIso,
+    };
+
+    const user: StoredUser = {
+      id: `user_${Date.now()}`,
+      organizationId: org.id,
+      email: emailNorm,
+      name: input.adminName,
+      role: "ORG_ADMIN",
+      status: "active",
+      title: "Kurum Yöneticisi",
+      isDemoAccount: false,
+      passwordHash: hashPassword(input.password),
+      createdAtIso: nowIso,
+    };
+
+    data.organizations.push(org);
+    data.users.push(user);
+    appendAudit(data, {
+      organizationId: org.id,
+      actorId: user.id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: "ORG_REGISTERED",
+      targetType: "organization",
+      targetId: org.id,
+      summary: `${org.name} kurumsal hesabı oluşturuldu.`,
+    });
+
+    return { ok: true, user: toPublicUser(user), organization: org };
+  });
+}
+
+export async function updateOrganizationSettings(
+  organizationId: string,
+  actor: MemberUser,
+  updates: {
+    name: string;
+    sector: "clubs" | "clinics" | "studios" | "labs";
+    planTier: PlanTier;
+    whiteLabelTitle: string;
+    kvkkVideoPolicyNote: string;
+    dataRetentionDays: number;
+  }
+): Promise<Organization | null> {
+  return mutateStore((data) => {
+    const org = data.organizations.find((o) => o.id === organizationId);
+    if (!org) return null;
+
+    org.name = updates.name;
+    org.sector = updates.sector;
+    org.planTier = updates.planTier;
+    org.whiteLabelTitle = updates.whiteLabelTitle;
+    org.kvkkVideoPolicyNote = updates.kvkkVideoPolicyNote;
+    org.dataRetentionDays = updates.dataRetentionDays;
+
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "ORG_UPDATED",
+      targetType: "organization",
+      targetId: organizationId,
+      summary: "Kurum bilgileri ve KVKK/white-label ayarları güncellendi.",
+    });
+
+    return { ...org };
+  });
+}
+
+export async function getOrgOverview(organizationId: string): Promise<{
+  organization: Organization | null;
+  teams: Team[];
+  members: MemberUser[];
+  athletesCount: number;
+  sessionsCount: number;
+  auditLogs: AuditLogEntry[];
+}> {
+  const data = await readStore();
+  const organization =
+    data.organizations.find((o) => o.id === organizationId) ?? null;
+  const teams = data.teams.filter((t) => t.organizationId === organizationId);
+  const members = data.users
+    .filter((u) => u.organizationId === organizationId)
+    .map(toPublicUser);
+  const athletesCount = data.athletes.filter(
+    (a) => a.organizationId === organizationId && a.status === "active"
+  ).length;
+  const sessionsCount = data.sessions.filter(
+    (s) => s.organizationId === organizationId
+  ).length;
+  const auditLogs = data.auditLogs
+    .filter((l) => l.organizationId === organizationId)
+    .slice(0, 20);
+
+  return {
+    organization,
+    teams,
+    members,
+    athletesCount,
+    sessionsCount,
+    auditLogs,
+  };
+}
+
+export async function inviteOrgMember(
+  organizationId: string,
+  actor: MemberUser,
+  input: { name: string; email: string; role: UserRole; title: string }
+): Promise<{ ok: true; member: MemberUser } | { ok: false; error: string }> {
+  return mutateStore((data) => {
+    const emailNorm = input.email.toLowerCase();
+    if (data.users.some((u) => u.email.toLowerCase() === emailNorm)) {
+      return {
+        ok: false,
+        error: "Bu e-posta adresi sistemde zaten kayıtlı.",
+      };
+    }
+
+    const newMember: StoredUser = {
+      id: `user_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      organizationId,
+      email: emailNorm,
+      name: input.name,
+      role: input.role,
+      status: "invited",
+      title: input.title || undefined,
+      isDemoAccount: false,
+      passwordHash: hashPassword(DEMO_SHARED_PASSWORD),
+      createdAtIso: new Date().toISOString(),
+    };
+
+    data.users.push(newMember);
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "MEMBER_INVITED",
+      targetType: "user",
+      targetId: newMember.id,
+      summary: `${newMember.name} (${newMember.role}) kuruma davet edildi.`,
+    });
+
+    return { ok: true, member: toPublicUser(newMember) };
+  });
+}
+
+export async function updateOrgMember(
+  organizationId: string,
+  memberId: string,
+  actor: MemberUser,
+  updates: { role?: UserRole; status?: MemberStatus; title?: string }
+): Promise<{ ok: true; member: MemberUser } | { ok: false; error: string }> {
+  return mutateStore((data) => {
+    const target = data.users.find(
+      (u) => u.id === memberId && u.organizationId === organizationId
+    );
+    if (!target) {
+      return { ok: false, error: "Kullanıcı bu kurumda bulunamadı." };
+    }
+
+    if (
+      target.id === actor.id &&
+      ((updates.role && updates.role !== "ORG_ADMIN") ||
+        (updates.status && updates.status !== "active"))
+    ) {
+      return {
+        ok: false,
+        error: "Kendi yönetici yetkinizi veya aktif durumunuzu kaldıramazsınız.",
+      };
+    }
+
+    if (updates.role) target.role = updates.role;
+    if (updates.status) target.status = updates.status;
+    if (updates.title !== undefined) target.title = updates.title || undefined;
+
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "MEMBER_UPDATED",
+      targetType: "user",
+      targetId: target.id,
+      summary: `${target.name} için rol/durum güncellendi (${target.role} • ${target.status}).`,
+    });
+
+    return { ok: true, member: toPublicUser(target) };
+  });
+}
+
+export async function listAthletesForOrg(
+  organizationId: string,
+  user: MemberUser
+): Promise<RosterAthlete[]> {
+  const data = await readStore();
+  const orgAthletes = data.athletes.filter(
+    (a) => a.organizationId === organizationId
+  );
+  if (user.role === "ATHLETE") {
+    return orgAthletes.filter((a) => a.userId === user.id);
+  }
+  return orgAthletes;
+}
+
+export async function createAthleteForOrg(
+  organizationId: string,
+  actor: MemberUser,
+  input: Omit<RosterAthlete, "id" | "organizationId" | "status" | "createdAtIso">
+): Promise<RosterAthlete> {
+  return mutateStore((data) => {
+    const athlete: RosterAthlete = {
+      ...input,
+      id: `ath_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      organizationId,
+      status: "active",
+      createdAtIso: new Date().toISOString(),
+    };
+    data.athletes.unshift(athlete);
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "ATHLETE_CREATED",
+      targetType: "athlete",
+      targetId: athlete.id,
+      summary: `${athlete.fullName} kadroya eklendi.`,
+    });
+    return athlete;
+  });
+}
+
+export async function listSessionsForOrg(
+  organizationId: string,
+  user: MemberUser,
+  athleteIdFilter?: string
+): Promise<WorkoutSession[]> {
+  const data = await readStore();
+  let items = data.sessions.filter((s) => s.organizationId === organizationId);
+
+  if (user.role === "ATHLETE") {
+    const linkedIds = new Set(
+      data.athletes
+        .filter((a) => a.organizationId === organizationId && a.userId === user.id)
+        .map((a) => a.id)
+    );
+    items = items.filter((s) => s.athleteId && linkedIds.has(s.athleteId));
+  } else if (athleteIdFilter) {
+    items = items.filter((s) => s.athleteId === athleteIdFilter);
+  }
+
+  return items;
+}
+
+export async function createSessionForOrg(
+  organizationId: string,
+  actor: MemberUser,
+  input: Omit<
+    WorkoutSession,
+    "id" | "organizationId" | "coachId" | "athleteName" | "reviewStatus"
+  > & { id?: string }
+): Promise<{ ok: true; session: WorkoutSession } | { ok: false; error: string }> {
+  return mutateStore((data) => {
+    let resolvedAthlete: RosterAthlete | undefined;
+    if (input.athleteId) {
+      resolvedAthlete = data.athletes.find(
+        (a) => a.id === input.athleteId && a.organizationId === organizationId
+      );
+      if (!resolvedAthlete) {
+        return { ok: false, error: "Belirtilen sporcu bu kurumda bulunamadı." };
+      }
+    } else if (actor.role === "ATHLETE") {
+      resolvedAthlete = data.athletes.find(
+        (a) => a.organizationId === organizationId && a.userId === actor.id
+      );
+    }
+
+    const sessionId =
+      input.id &&
+      !data.sessions.some(
+        (s) => s.id === input.id && s.organizationId !== organizationId
+      )
+        ? input.id
+        : `sess_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+
+    const existingIdx = data.sessions.findIndex(
+      (s) => s.id === sessionId && s.organizationId === organizationId
+    );
+    if (existingIdx >= 0) {
+      return { ok: true, session: data.sessions[existingIdx] };
+    }
+
+    const created: WorkoutSession = {
+      ...input,
+      id: sessionId,
+      organizationId,
+      athleteId: resolvedAthlete?.id,
+      athleteName: resolvedAthlete?.fullName,
+      coachId: actor.role !== "ATHLETE" ? actor.id : undefined,
+      reviewStatus: actor.role !== "ATHLETE" ? "REVIEWED" : "PENDING",
+    };
+
+    data.sessions.push(created);
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "SESSION_RECORDED",
+      targetType: "session",
+      targetId: created.id,
+      summary: `${created.exerciseLabel} (${created.reps} tekrar) oturumu kaydedildi.`,
+    });
+
+    return { ok: true, session: created };
+  });
+}
+
+export async function deleteSessionForOrg(
+  organizationId: string,
+  sessionId: string,
+  actor: MemberUser
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  return mutateStore((data) => {
+    const idx = data.sessions.findIndex(
+      (s) => s.id === sessionId && s.organizationId === organizationId
+    );
+    if (idx < 0) {
+      return { ok: false, status: 404, error: "Oturum kaydı bulunamadı." };
+    }
+
+    const target = data.sessions[idx];
+    data.sessions.splice(idx, 1);
+
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "SESSION_DELETED",
+      targetType: "session",
+      targetId: sessionId,
+      summary: `${target.exerciseLabel} oturumu silindi.`,
+    });
+
+    return { ok: true };
+  });
+}
+
+export async function createDemoRequestRecord(
+  input: Omit<DemoRequestRecord, "id" | "createdAtIso" | "status">
+): Promise<DemoRequestRecord> {
+  return mutateStore((data) => {
+    const record: DemoRequestRecord = {
+      ...input,
+      id: `demo_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      createdAtIso: new Date().toISOString(),
+      status: "new",
+    };
+    data.demoRequests.unshift(record);
+    return record;
+  });
+}
+
+export async function listDemoRequests(): Promise<DemoRequestRecord[]> {
+  const data = await readStore();
+  return data.demoRequests;
+}

@@ -111,7 +111,7 @@ function DemoFormContent() {
     );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -136,9 +136,7 @@ function DemoFormContent() {
       return;
     }
 
-    const entry: DemoSubmission = {
-      id: `demo_${Date.now()}`,
-      createdAtIso: new Date().toISOString(),
+    const payload = {
       fullName: fullName.trim(),
       email: email.trim(),
       phone: phone.trim(),
@@ -149,6 +147,28 @@ function DemoFormContent() {
       selectedModules,
       notes: notes.trim(),
     };
+
+    let entry: DemoSubmission = {
+      id: `demo_${Date.now()}`,
+      createdAtIso: new Date().toISOString(),
+      ...payload,
+    };
+
+    try {
+      const res = await fetch("/api/demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { request?: DemoSubmission };
+        if (json.request) {
+          entry = json.request;
+        }
+      }
+    } catch {
+      // Sunucu erişilemezse yerel yedekle devam et
+    }
 
     try {
       const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);

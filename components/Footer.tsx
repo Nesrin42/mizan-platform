@@ -89,26 +89,26 @@ export function Footer() {
             <ul className="space-y-2 text-xs">
               <li>
                 <Link
+                  href="/giris"
+                  className="transition-colors hover:text-orange-600 dark:hover:text-cyan-400"
+                >
+                  Kurumsal Giriş & Kayıt
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/kurum"
+                  className="transition-colors hover:text-orange-600 dark:hover:text-cyan-400"
+                >
+                  Kurum Yönetimi
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/demo"
                   className="transition-colors hover:text-orange-600 dark:hover:text-cyan-400"
                 >
                   Kurumsal Demo Talebi
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/#cozumler"
-                  className="transition-colors hover:text-orange-600 dark:hover:text-cyan-400"
-                >
-                  Sektörel Çözümler
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/#paketler"
-                  className="transition-colors hover:text-orange-600 dark:hover:text-cyan-400"
-                >
-                  Kurumsal Paketler
                 </Link>
               </li>
               <li>
