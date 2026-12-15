@@ -192,6 +192,25 @@ export interface AuthSessionContext {
   organization: Organization;
 }
 
+export interface ProgramAssignment {
+  id: string;
+  organizationId: string;
+  athleteId: string;
+  athleteName: string;
+  assignedById: string;
+  assignedByName: string;
+  exerciseId: ExerciseId;
+  exerciseLabel: string;
+  title: string;
+  sets: number;
+  repsOrDuration: string;
+  targetNotes?: string;
+  dueDateIso?: string;
+  status: "assigned" | "completed";
+  completedAtIso?: string;
+  createdAtIso: string;
+}
+
 export interface AthleteProfile {
   name: string;
   age: number;

@@ -196,6 +196,11 @@ export function WorkoutHistoryPanel() {
                       <span className="text-sm font-bold text-slate-900 dark:text-zinc-100">
                         {session.exerciseLabel}
                       </span>
+                      {session.athleteName && (
+                        <span className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                          {session.athleteName}
+                        </span>
+                      )}
                       <span className="rounded-lg border border-orange-200 bg-orange-50 px-2 py-0.5 font-mono text-[11px] font-bold text-orange-700 dark:border-cyan-500/40 dark:bg-cyan-500/10 dark:text-cyan-300">
                         {session.formScore} / 100
                       </span>

@@ -1,17 +1,21 @@
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
 import type {
+  AthleteLevel,
   AuditLogEntry,
   DemoRequestRecord,
+  ExerciseId,
   MemberStatus,
   MemberUser,
   Organization,
   PlanTier,
+  ProgramAssignment,
   RosterAthlete,
   Team,
   UserRole,
   WorkoutSession,
 } from "@/lib/types";
+import { EXERCISES } from "@/lib/exercises";
 import { INITIAL_SESSIONS } from "@/lib/storage";
 import { hashPassword, verifyPassword } from "./auth";
 
@@ -26,6 +30,7 @@ interface MizanServerStoreData {
   users: StoredUser[];
   athletes: RosterAthlete[];
   sessions: WorkoutSession[];
+  assignments?: ProgramAssignment[];
   demoRequests: DemoRequestRecord[];
   auditLogs: AuditLogEntry[];
 }
@@ -275,9 +280,64 @@ function createSeedStore(): MizanServerStoreData {
     users,
     athletes,
     sessions: [...seededOrgSessions, bosphorusSession],
+    assignments: createSeedAssignments(),
     demoRequests: [],
     auditLogs,
   };
+}
+
+function createSeedAssignments(): ProgramAssignment[] {
+  const nowIso = "2026-12-12T08:30:00.000Z";
+  return [
+    {
+      id: "asg-kerem-1",
+      organizationId: "org-anadolu",
+      athleteId: "ath-kerem",
+      athleteName: "Kerem Demir",
+      assignedById: "user-coach-1",
+      assignedByName: "Murat Yılmaz",
+      exerciseId: "basketball_ft",
+      exerciseLabel: EXERCISES.basketball_ft.label,
+      title: "Haftalık Serbest Atış Mekanik Kontrolü",
+      sets: 3,
+      repsOrDuration: "10 atış",
+      targetNotes: "Bırakış anında dirsek 85°-100° ve diz açısı dengeli kalmalı.",
+      status: "assigned",
+      createdAtIso: nowIso,
+    },
+    {
+      id: "asg-elif-1",
+      organizationId: "org-anadolu",
+      athleteId: "ath-elif",
+      athleteName: "Elif Aydın",
+      assignedById: "user-coach-1",
+      assignedByName: "Murat Yılmaz",
+      exerciseId: "tennis_serve",
+      exerciseLabel: EXERCISES.tennis_serve.label,
+      title: "Servis Temas Açısı Tekrarı",
+      sets: 3,
+      repsOrDuration: "8 servis",
+      targetNotes: "Temas anında dirsek uzanımı 160° üzerinde tamamlanmalı.",
+      status: "assigned",
+      createdAtIso: nowIso,
+    },
+    {
+      id: "asg-emre-1",
+      organizationId: "org-bosphorus",
+      athleteId: "ath-emre-clinic",
+      athleteName: "Emre Şahin",
+      assignedById: "user-admin-2",
+      assignedByName: "Dr. Deniz Kaya",
+      exerciseId: "plank",
+      exerciseLabel: EXERCISES.plank.label,
+      title: "Bel Stabilizasyon Statik Duruş Seansı",
+      sets: 3,
+      repsOrDuration: "40 sn doğru form",
+      targetNotes: "Omuz-kalça-ayak bileği hizasını 160°-180° arasında koru.",
+      status: "assigned",
+      createdAtIso: nowIso,
+    },
+  ];
 }
 
 async function readStore(): Promise<MizanServerStoreData> {
@@ -287,6 +347,9 @@ async function readStore(): Promise<MizanServerStoreData> {
     const parsed = JSON.parse(raw) as MizanServerStoreData;
     if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.organizations)) {
       throw new Error("Invalid store shape");
+    }
+    if (!Array.isArray(parsed.assignments)) {
+      parsed.assignments = createSeedAssignments();
     }
     return parsed;
   } catch {
@@ -833,4 +896,310 @@ export async function createDemoRequestRecord(
 export async function listDemoRequests(): Promise<DemoRequestRecord[]> {
   const data = await readStore();
   return data.demoRequests;
+}
+
+export async function getAthleteDetailForOrg(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser
+): Promise<{
+  ok: true;
+  athlete: RosterAthlete;
+  team: Team | null;
+  sessions: WorkoutSession[];
+  assignments: ProgramAssignment[];
+} | { ok: false; status: number; error: string }> {
+  const data = await readStore();
+  const athlete = data.athletes.find(
+    (a) => a.id === athleteId && a.organizationId === organizationId
+  );
+  if (!athlete) {
+    return { ok: false, status: 404, error: "Sporcu bu kurumda bulunamadı." };
+  }
+  if (actor.role === "ATHLETE" && athlete.userId !== actor.id) {
+    return { ok: false, status: 403, error: "Yalnızca kendi profilinizi görüntüleyebilirsiniz." };
+  }
+
+  const team = athlete.teamId
+    ? data.teams.find(
+        (t) => t.id === athlete.teamId && t.organizationId === organizationId
+      ) ?? null
+    : null;
+  const sessions = data.sessions.filter(
+    (s) => s.organizationId === organizationId && s.athleteId === athlete.id
+  );
+  const assignments = (data.assignments ?? []).filter(
+    (a) => a.organizationId === organizationId && a.athleteId === athlete.id
+  );
+
+  return { ok: true, athlete, team, sessions, assignments };
+}
+
+export async function updateAthleteForOrg(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser,
+  updates: {
+    fullName?: string;
+    teamId?: string | null;
+    primaryBranch?: ExerciseId;
+    level?: AthleteLevel;
+    heightCm?: number;
+    weightKg?: number;
+    injuryNotes?: string;
+    status?: "active" | "archived";
+  }
+): Promise<{ ok: true; athlete: RosterAthlete } | { ok: false; error: string }> {
+  return mutateStore((data) => {
+    const athlete = data.athletes.find(
+      (a) => a.id === athleteId && a.organizationId === organizationId
+    );
+    if (!athlete) {
+      return { ok: false, error: "Sporcu bu kurumda bulunamadı." };
+    }
+
+    if (updates.teamId !== undefined) {
+      if (updates.teamId === null) {
+        athlete.teamId = undefined;
+      } else {
+        const teamExists = data.teams.some(
+          (t) => t.id === updates.teamId && t.organizationId === organizationId
+        );
+        if (!teamExists) {
+          return { ok: false, error: "Belirtilen takım bu kurumda bulunamadı." };
+        }
+        athlete.teamId = updates.teamId;
+      }
+    }
+
+    if (updates.fullName !== undefined) athlete.fullName = updates.fullName;
+    if (updates.primaryBranch !== undefined) athlete.primaryBranch = updates.primaryBranch;
+    if (updates.level !== undefined) athlete.level = updates.level;
+    if (updates.heightCm !== undefined) athlete.heightCm = updates.heightCm;
+    if (updates.weightKg !== undefined) athlete.weightKg = updates.weightKg;
+    if (updates.injuryNotes !== undefined) {
+      athlete.injuryNotes = updates.injuryNotes || undefined;
+    }
+    if (updates.status !== undefined) athlete.status = updates.status;
+
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "ATHLETE_UPDATED",
+      targetType: "athlete",
+      targetId: athlete.id,
+      summary: `${athlete.fullName} profili güncellendi.`,
+    });
+
+    return { ok: true, athlete: { ...athlete } };
+  });
+}
+
+export async function listTeamsForOrg(organizationId: string): Promise<Team[]> {
+  const data = await readStore();
+  return data.teams.filter((t) => t.organizationId === organizationId);
+}
+
+export async function createTeamForOrg(
+  organizationId: string,
+  actor: MemberUser,
+  input: { name: string; branch: ExerciseId | "mixed"; season: string }
+): Promise<Team> {
+  return mutateStore((data) => {
+    const team: Team = {
+      id: `team_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      organizationId,
+      name: input.name,
+      branch: input.branch,
+      season: input.season,
+    };
+    data.teams.push(team);
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "TEAM_CREATED",
+      targetType: "team",
+      targetId: team.id,
+      summary: `${team.name} takımı/grubu oluşturuldu.`,
+    });
+    return team;
+  });
+}
+
+export async function listAssignmentsForOrg(
+  organizationId: string,
+  actor: MemberUser,
+  athleteIdFilter?: string
+): Promise<ProgramAssignment[]> {
+  const data = await readStore();
+  let list = (data.assignments ?? []).filter(
+    (a) => a.organizationId === organizationId
+  );
+
+  if (actor.role === "ATHLETE") {
+    const linkedIds = new Set(
+      data.athletes
+        .filter((a) => a.organizationId === organizationId && a.userId === actor.id)
+        .map((a) => a.id)
+    );
+    list = list.filter((a) => linkedIds.has(a.athleteId));
+  } else if (athleteIdFilter) {
+    list = list.filter((a) => a.athleteId === athleteIdFilter);
+  }
+
+  return list;
+}
+
+export async function createAssignmentForOrg(
+  organizationId: string,
+  actor: MemberUser,
+  input: {
+    athleteId: string;
+    exerciseId: ExerciseId;
+    title: string;
+    sets: number;
+    repsOrDuration: string;
+    targetNotes?: string;
+    dueDateIso?: string;
+  }
+): Promise<
+  { ok: true; assignment: ProgramAssignment } | { ok: false; error: string }
+> {
+  return mutateStore((data) => {
+    const athlete = data.athletes.find(
+      (a) => a.id === input.athleteId && a.organizationId === organizationId
+    );
+    if (!athlete) {
+      return { ok: false, error: "Hedef sporcu bu kurumda bulunamadı." };
+    }
+
+    const assignment: ProgramAssignment = {
+      id: `asg_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      organizationId,
+      athleteId: athlete.id,
+      athleteName: athlete.fullName,
+      assignedById: actor.id,
+      assignedByName: actor.name,
+      exerciseId: input.exerciseId,
+      exerciseLabel: EXERCISES[input.exerciseId].label,
+      title: input.title,
+      sets: input.sets,
+      repsOrDuration: input.repsOrDuration,
+      targetNotes: input.targetNotes,
+      dueDateIso: input.dueDateIso,
+      status: "assigned",
+      createdAtIso: new Date().toISOString(),
+    };
+
+    if (!Array.isArray(data.assignments)) {
+      data.assignments = [];
+    }
+    data.assignments.unshift(assignment);
+
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "ASSIGNMENT_CREATED",
+      targetType: "assignment",
+      targetId: assignment.id,
+      summary: `${athlete.fullName} için "${assignment.title}" görevi atandı.`,
+    });
+
+    return { ok: true, assignment };
+  });
+}
+
+export async function updateAssignmentStatusForOrg(
+  organizationId: string,
+  assignmentId: string,
+  actor: MemberUser,
+  status: "assigned" | "completed"
+): Promise<
+  | { ok: true; assignment: ProgramAssignment }
+  | { ok: false; status: number; error: string }
+> {
+  return mutateStore((data) => {
+    const list = data.assignments ?? [];
+    const target = list.find(
+      (a) => a.id === assignmentId && a.organizationId === organizationId
+    );
+    if (!target) {
+      return { ok: false, status: 404, error: "Program görevi bulunamadı." };
+    }
+
+    if (actor.role === "ATHLETE") {
+      const linked = data.athletes.some(
+        (a) =>
+          a.id === target.athleteId &&
+          a.organizationId === organizationId &&
+          a.userId === actor.id
+      );
+      if (!linked) {
+        return {
+          ok: false,
+          status: 403,
+          error: "Yalnızca size atanan görevlerin durumunu güncelleyebilirsiniz.",
+        };
+      }
+    }
+
+    target.status = status;
+    target.completedAtIso =
+      status === "completed" ? new Date().toISOString() : undefined;
+
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "ASSIGNMENT_STATUS_UPDATED",
+      targetType: "assignment",
+      targetId: target.id,
+      summary: `"${target.title}" durumu ${status === "completed" ? "tamamlandı" : "bekliyor"} olarak işaretlendi.`,
+    });
+
+    return { ok: true, assignment: { ...target } };
+  });
+}
+
+export async function updateSessionReviewForOrg(
+  organizationId: string,
+  sessionId: string,
+  actor: MemberUser,
+  updates: { coachNotes: string; reviewStatus: "PENDING" | "REVIEWED" }
+): Promise<
+  | { ok: true; session: WorkoutSession }
+  | { ok: false; status: number; error: string }
+> {
+  return mutateStore((data) => {
+    const session = data.sessions.find(
+      (s) => s.id === sessionId && s.organizationId === organizationId
+    );
+    if (!session) {
+      return { ok: false, status: 404, error: "Oturum kaydı bulunamadı." };
+    }
+
+    session.coachNotes = updates.coachNotes || undefined;
+    session.reviewStatus = updates.reviewStatus;
+    session.coachId = actor.id;
+
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "SESSION_REVIEWED",
+      targetType: "session",
+      targetId: session.id,
+      summary: `${session.exerciseLabel} oturumu için antrenör notu güncellendi.`,
+    });
+
+    return { ok: true, session: { ...session } };
+  });
 }

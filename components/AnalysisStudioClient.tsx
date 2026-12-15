@@ -1,10 +1,11 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  Building2,
   Camera,
   CheckCircle2,
   Info,
@@ -12,6 +13,7 @@ import {
   Play,
   RotateCcw,
   Square,
+  Users,
   Video,
   Volume2,
   VolumeX,
@@ -22,8 +24,9 @@ import { WorkoutHistoryPanel } from "@/components/WorkoutHistoryPanel";
 import { useMizanData } from "@/hooks/useMizanData";
 import { usePoseAnalysis } from "@/hooks/usePoseAnalysis";
 import { useSpeechFeedback } from "@/hooks/useSpeechFeedback";
+import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST, EXERCISES, isValidExerciseId } from "@/lib/exercises";
-import type { ExerciseId } from "@/lib/types";
+import type { ExerciseId, RosterAthlete, WorkoutSession } from "@/lib/types";
 
 function formatDuration(sec: number): string {
   const m = Math.floor(sec / 60)
@@ -36,18 +39,63 @@ function formatDuration(sec: number): string {
 export function AnalysisStudioClient() {
   const searchParams = useSearchParams();
   const queryBrans = searchParams.get("brans");
+  const queryAthleteId = searchParams.get("athleteId") || "";
   const initialExercise: ExerciseId = isValidExerciseId(queryBrans)
     ? queryBrans
     : "pushup";
 
   const [selectedExercise, setSelectedExercise] =
     useState<ExerciseId>(initialExercise);
+  const { authenticated, user, organization } = useWorkspaceAuth();
+  const [rosterAthletes, setRosterAthletes] = useState<RosterAthlete[]>([]);
+  const [selectedAthleteId, setSelectedAthleteId] = useState<string>(queryAthleteId);
+  const [sessionTag, setSessionTag] = useState("");
+  const [showCameraTip, setShowCameraTip] = useState(false);
+
+  useEffect(() => {
+    if (!authenticated) {
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch("/api/athletes", { cache: "no-store" });
+        if (res.ok) {
+          const json = (await res.json()) as { athletes?: RosterAthlete[] };
+          const active = (json.athletes ?? []).filter((a) => a.status === "active");
+          setRosterAthletes(active);
+          if (active.length > 0) {
+            setSelectedAthleteId((prev) =>
+              prev && active.some((a) => a.id === prev) ? prev : active[0].id
+            );
+          }
+        }
+      } catch {
+        // Ağ hatasında stüdyo yerel modda çalışmaya devam eder
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [authenticated, organization?.id, user?.id]);
 
   const { theme } = useTheme();
   const { profile, addSession } = useMizanData();
   const { voiceEnabled, toggleVoice, announce } = useSpeechFeedback(
     true,
     profile.speechRate
+  );
+
+  const handleSessionComplete = useCallback(
+    (session: WorkoutSession) => {
+      if (authenticated && selectedAthleteId) {
+        addSession({
+          ...session,
+          athleteId: selectedAthleteId,
+          coachNotes: sessionTag.trim() || undefined,
+        });
+        return;
+      }
+      addSession(session);
+    },
+    [addSession, authenticated, selectedAthleteId, sessionTag]
   );
 
   const {
@@ -76,7 +124,7 @@ export function AnalysisStudioClient() {
     mirrorCamera: profile.mirrorCamera,
     theme,
     onVoiceCue: (msg) => announce(msg),
-    onSessionComplete: addSession,
+    onSessionComplete: handleSessionComplete,
   });
 
   const handleSelectExercise = useCallback(
@@ -93,6 +141,65 @@ export function AnalysisStudioClient() {
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 sm:px-6 lg:px-8">
+      {/* Kurumsal Stüdyo Bağlam Çubuğu & Kamera Yerleşim İpucu */}
+      {authenticated && organization && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-2.5 shadow-2xs dark:border-zinc-800 dark:bg-[#18181B]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-700 dark:bg-cyan-500/15 dark:text-cyan-300">
+              <Building2 className="h-3.5 w-3.5" />
+              <span>{organization.name}</span>
+            </span>
+
+            {rosterAthletes.length > 0 && (
+              <label className="inline-flex items-center gap-1.5 text-xs">
+                <Users className="h-3.5 w-3.5 text-slate-500 dark:text-zinc-400" />
+                <span className="font-semibold text-slate-600 dark:text-zinc-300">
+                  Sporcu:
+                </span>
+                <select
+                  aria-label="Analiz sporcusu seçimi"
+                  disabled={isBusy}
+                  value={selectedAthleteId}
+                  onChange={(e) => setSelectedAthleteId(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                >
+                  {rosterAthletes.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.fullName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <input
+              type="text"
+              disabled={isBusy}
+              value={sessionTag}
+              onChange={(e) => setSessionTag(e.target.value)}
+              placeholder="Seans etiketi / antrenör notu (opsiyonel)"
+              className="w-56 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowCameraTip((p) => !p)}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+          >
+            <Camera className="h-3.5 w-3.5 text-blue-700 dark:text-amber-400" />
+            <span>Kamera Açısı Rehberi</span>
+          </button>
+        </div>
+      )}
+
+      {showCameraTip && (
+        <div className="rounded-2xl border border-blue-200/80 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-900 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-200">
+          <strong>{exerciseDef.label} İdeal Kurulum:</strong>{" "}
+          {exerciseDef.cameraPlacement} — {exerciseDef.shortDesc}
+        </div>
+      )}
+
       {/* Üst Branş Seçici Şerit */}
       <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-xs xl:flex-row xl:items-center xl:justify-between dark:border-zinc-800 dark:bg-[#18181B]">
         <div

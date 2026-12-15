@@ -1,24 +1,114 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
+  Building2,
   CalendarDays,
+  CalendarPlus,
   CheckCircle2,
   Circle,
   Clock,
   Layers,
 } from "lucide-react";
 import { useMizanData } from "@/hooks/useMizanData";
-import { WEEKLY_PROGRAM_BY_LEVEL } from "@/lib/exercises";
-import type { AthleteLevel } from "@/lib/types";
+import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
+import { EXERCISE_LIST, WEEKLY_PROGRAM_BY_LEVEL } from "@/lib/exercises";
+import type {
+  AthleteLevel,
+  ExerciseId,
+  ProgramAssignment,
+  RosterAthlete,
+} from "@/lib/types";
 
 const LEVELS: AthleteLevel[] = ["Başlangıç", "Orta Seviye", "İleri Seviye"];
 
 export default function ProgramPage() {
   const { profile, completedPlanIds, togglePlanCompleted } = useMizanData();
+  const { authenticated, user, organization } = useWorkspaceAuth();
   const [selectedLevel, setSelectedLevel] = useState<AthleteLevel | null>(null);
+
+  const [assignments, setAssignments] = useState<ProgramAssignment[]>([]);
+  const [athletes, setAthletes] = useState<RosterAthlete[]>([]);
+  const [asgAthleteId, setAsgAthleteId] = useState("");
+  const [asgExerciseId, setAsgExerciseId] = useState<ExerciseId>("pushup");
+  const [asgTitle, setAsgTitle] = useState("");
+  const [asgSets, setAsgSets] = useState(3);
+  const [asgReps, setAsgReps] = useState("12 tekrar");
+  const [asgMsg, setAsgMsg] = useState<string | null>(null);
+
+  const isStaff = user?.role === "ORG_ADMIN" || user?.role === "COACH";
+
+  const loadAssignments = useCallback(async () => {
+    if (!authenticated) return;
+    const [asgRes, athRes] = await Promise.all([
+      fetch("/api/assignments", { cache: "no-store" }),
+      fetch("/api/athletes", { cache: "no-store" }),
+    ]);
+    if (asgRes.ok) {
+      const json = (await asgRes.json()) as { assignments?: ProgramAssignment[] };
+      setAssignments(json.assignments ?? []);
+    }
+    if (athRes.ok) {
+      const json = (await athRes.json()) as { athletes?: RosterAthlete[] };
+      const active = (json.athletes ?? []).filter((a) => a.status === "active");
+      setAthletes(active);
+      if (active.length > 0) {
+        setAsgAthleteId((prev) =>
+          prev && active.some((a) => a.id === prev) ? prev : active[0].id
+        );
+      }
+    }
+  }, [authenticated]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void loadAssignments();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [loadAssignments, organization?.id, user?.id]);
+
+  const handleAssignSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAsgMsg(null);
+    const res = await fetch("/api/assignments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        athleteId: asgAthleteId,
+        exerciseId: asgExerciseId,
+        title: asgTitle,
+        sets: asgSets,
+        repsOrDuration: asgReps,
+      }),
+    });
+    if (res.ok) {
+      setAsgTitle("");
+      setAsgMsg("Görev sporcuya başarıyla atandı.");
+      await loadAssignments();
+    }
+  };
+
+  const handleToggleAssignment = async (item: ProgramAssignment) => {
+    const nextStatus = item.status === "completed" ? "assigned" : "completed";
+    const res = await fetch(`/api/assignments/${encodeURIComponent(item.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    if (res.ok) {
+      await loadAssignments();
+    }
+  };
+
+  const b2bCompletedCount = assignments.filter(
+    (a) => a.status === "completed"
+  ).length;
+  const b2bCompliancePct =
+    assignments.length > 0
+      ? Math.round((b2bCompletedCount / assignments.length) * 100)
+      : 0;
 
   const activeLevel = selectedLevel ?? profile.level;
   const planItems = WEEKLY_PROGRAM_BY_LEVEL[activeLevel];
@@ -32,6 +122,141 @@ export default function ProgramPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      {/* Kurumsal Program Atamaları ve Uyum Takibi */}
+      {authenticated && organization && (
+        <section className="space-y-4 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-300">
+                <Building2 className="h-3.5 w-3.5" />
+                <span>{organization.name} • Program Atama & Uyum</span>
+              </div>
+              <h2 className="mt-2 text-lg font-bold text-slate-900 dark:text-zinc-50">
+                Kurumsal Görev Listesi ({b2bCompletedCount}/{assignments.length} • %
+                {b2bCompliancePct} uyum)
+              </h2>
+            </div>
+          </div>
+
+          {isStaff && athletes.length > 0 && (
+            <form
+              onSubmit={handleAssignSubmit}
+              className="grid grid-cols-1 gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 sm:grid-cols-12 dark:border-zinc-800 dark:bg-[#121216]"
+            >
+              <select
+                aria-label="Hedef sporcu"
+                value={asgAthleteId}
+                onChange={(e) => setAsgAthleteId(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-3 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              >
+                {athletes.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.fullName}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Egzersiz"
+                value={asgExerciseId}
+                onChange={(e) => setAsgExerciseId(e.target.value as ExerciseId)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              >
+                {EXERCISE_LIST.map((ex) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.label}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                required
+                value={asgTitle}
+                onChange={(e) => setAsgTitle(e.target.value)}
+                placeholder="Görev başlığı..."
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-3 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              />
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={asgSets}
+                onChange={(e) => setAsgSets(Number(e.target.value))}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 sm:col-span-1 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              />
+              <input
+                type="text"
+                required
+                value={asgReps}
+                onChange={(e) => setAsgReps(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 sm:col-span-1 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center justify-center gap-1 rounded-xl bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 sm:col-span-2 dark:bg-cyan-500 dark:text-zinc-950"
+              >
+                <CalendarPlus className="h-3.5 w-3.5" />
+                <span>Görev Ata</span>
+              </button>
+            </form>
+          )}
+
+          {asgMsg && (
+            <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              {asgMsg}
+            </p>
+          )}
+
+          {assignments.length === 0 ? (
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
+              Aktif kurumsal program ataması bulunmuyor.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {assignments.map((asg) => (
+                <div
+                  key={asg.id}
+                  className="flex items-start justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-[#121216]"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded bg-white px-2 py-0.5 text-[10px] font-bold text-blue-700 shadow-2xs dark:bg-zinc-900 dark:text-cyan-300">
+                        {asg.athleteName}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">
+                        {asg.exerciseLabel} • {asg.sets} set × {asg.repsOrDuration}
+                      </span>
+                    </div>
+                    <p className="text-sm font-bold text-slate-900 dark:text-zinc-100">
+                      {asg.title}
+                    </p>
+                    <Link
+                      href={`/analiz?athleteId=${asg.athleteId}&brans=${asg.exerciseId}`}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-orange-600 hover:underline dark:text-cyan-400"
+                    >
+                      <span>Stüdyoda Başlat</span>
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleAssignment(asg)}
+                    aria-label={`${asg.title} tamamlandı işaretle`}
+                    className="shrink-0 text-slate-400 hover:text-emerald-600 dark:text-zinc-500 dark:hover:text-cyan-400"
+                  >
+                    {asg.status === "completed" ? (
+                      <CheckCircle2 className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <Circle className="h-6 w-6" />
+                    )}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Üst Seviye Seçici ve İlerleme */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
         <div>

@@ -438,3 +438,178 @@ export function validateDemoRequestInput(body: unknown): ValidationResult<{
     },
   };
 }
+
+export function validateUpdateAthleteInput(body: unknown): ValidationResult<{
+  fullName?: string;
+  teamId?: string | null;
+  primaryBranch?: ExerciseId;
+  level?: AthleteLevel;
+  heightCm?: number;
+  weightKg?: number;
+  injuryNotes?: string;
+  status?: "active" | "archived";
+}> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz sporcu güncelleme verisi." };
+
+  const out: {
+    fullName?: string;
+    teamId?: string | null;
+    primaryBranch?: ExerciseId;
+    level?: AthleteLevel;
+    heightCm?: number;
+    weightKg?: number;
+    injuryNotes?: string;
+    status?: "active" | "archived";
+  } = {};
+
+  if (obj.fullName !== undefined) {
+    const val = trimmedStr(obj.fullName);
+    if (val.length < 2) return { ok: false, error: "Ad soyad en az 2 karakter olmalıdır." };
+    out.fullName = val;
+  }
+  if (obj.teamId !== undefined) {
+    out.teamId = obj.teamId === null ? null : trimmedStr(obj.teamId) || null;
+  }
+  if (obj.primaryBranch !== undefined) {
+    const br = trimmedStr(obj.primaryBranch) as ExerciseId;
+    if (!VALID_EXERCISES.has(br)) return { ok: false, error: "Geçersiz branş." };
+    out.primaryBranch = br;
+  }
+  if (obj.level !== undefined) {
+    const lvl = trimmedStr(obj.level) as AthleteLevel;
+    if (!VALID_LEVELS.has(lvl)) return { ok: false, error: "Geçersiz seviye." };
+    out.level = lvl;
+  }
+  if (obj.heightCm !== undefined) {
+    const h = Number(obj.heightCm);
+    if (!Number.isFinite(h) || h < 100 || h > 240) {
+      return { ok: false, error: "Boy değeri 100-240 cm aralığında olmalıdır." };
+    }
+    out.heightCm = Math.round(h);
+  }
+  if (obj.weightKg !== undefined) {
+    const w = Number(obj.weightKg);
+    if (!Number.isFinite(w) || w < 25 || w > 220) {
+      return { ok: false, error: "Kilo değeri 25-220 kg aralığında olmalıdır." };
+    }
+    out.weightKg = Math.round(w);
+  }
+  if (obj.injuryNotes !== undefined) {
+    out.injuryNotes = trimmedStr(obj.injuryNotes);
+  }
+  if (obj.status !== undefined) {
+    const st = trimmedStr(obj.status);
+    if (st !== "active" && st !== "archived") {
+      return { ok: false, error: "Geçersiz sporcu durumu." };
+    }
+    out.status = st;
+  }
+
+  if (Object.keys(out).length === 0) {
+    return { ok: false, error: "Güncellenecek alan belirtilmedi." };
+  }
+
+  return { ok: true, data: out };
+}
+
+export function validateCreateTeamInput(body: unknown): ValidationResult<{
+  name: string;
+  branch: ExerciseId | "mixed";
+  season: string;
+}> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz takım verisi." };
+
+  const name = trimmedStr(obj.name);
+  const branchRaw = trimmedStr(obj.branch) || "mixed";
+  const season = trimmedStr(obj.season) || "2026-2027";
+
+  if (name.length < 2) {
+    return { ok: false, error: "Takım / grup adı en az 2 karakter olmalıdır." };
+  }
+  if (branchRaw !== "mixed" && !VALID_EXERCISES.has(branchRaw as ExerciseId)) {
+    return { ok: false, error: "Geçersiz takım branşı." };
+  }
+
+  return {
+    ok: true,
+    data: {
+      name,
+      branch: branchRaw as ExerciseId | "mixed",
+      season,
+    },
+  };
+}
+
+export function validateCreateAssignmentInput(body: unknown): ValidationResult<{
+  athleteId: string;
+  exerciseId: ExerciseId;
+  title: string;
+  sets: number;
+  repsOrDuration: string;
+  targetNotes?: string;
+  dueDateIso?: string;
+}> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz program atama verisi." };
+
+  const athleteId = trimmedStr(obj.athleteId);
+  const exerciseId = trimmedStr(obj.exerciseId) as ExerciseId;
+  const title = trimmedStr(obj.title);
+  const sets = Number(obj.sets || 3);
+  const repsOrDuration = trimmedStr(obj.repsOrDuration);
+  const targetNotes = trimmedStr(obj.targetNotes) || undefined;
+  const dueDateIso = trimmedStr(obj.dueDateIso) || undefined;
+
+  if (!athleteId) {
+    return { ok: false, error: "Lütfen hedef sporcu seçin." };
+  }
+  if (!VALID_EXERCISES.has(exerciseId)) {
+    return { ok: false, error: "Geçersiz egzersiz seçimi." };
+  }
+  if (title.length < 2) {
+    return { ok: false, error: "Görev başlığı en az 2 karakter olmalıdır." };
+  }
+  if (!Number.isFinite(sets) || sets < 1 || sets > 20) {
+    return { ok: false, error: "Set sayısı 1 ile 20 arasında olmalıdır." };
+  }
+  if (!repsOrDuration) {
+    return { ok: false, error: "Tekrar veya süre hedefi belirtin." };
+  }
+
+  return {
+    ok: true,
+    data: {
+      athleteId,
+      exerciseId,
+      title,
+      sets: Math.round(sets),
+      repsOrDuration,
+      targetNotes,
+      dueDateIso,
+    },
+  };
+}
+
+export function validateUpdateSessionReviewInput(body: unknown): ValidationResult<{
+  coachNotes: string;
+  reviewStatus: "PENDING" | "REVIEWED";
+}> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz seans inceleme verisi." };
+
+  const coachNotes = trimmedStr(obj.coachNotes);
+  const reviewStatusRaw = trimmedStr(obj.reviewStatus) || "REVIEWED";
+  if (reviewStatusRaw !== "PENDING" && reviewStatusRaw !== "REVIEWED") {
+    return { ok: false, error: "Geçersiz inceleme durumu." };
+  }
+
+  return {
+    ok: true,
+    data: {
+      coachNotes,
+      reviewStatus: reviewStatusRaw,
+    },
+  };
+}

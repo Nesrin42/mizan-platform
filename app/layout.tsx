@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ThemeProvider } from "@/components/ThemeProvider";
@@ -28,10 +29,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-[#F8FAFC] text-slate-900 transition-colors duration-100 dark:bg-[#09090B] dark:text-zinc-100 font-sans">
+      <body className="min-h-full bg-[#F8FAFC] text-slate-900 dark:bg-[#09090B] dark:text-zinc-100 font-sans">
         <ThemeProvider>
           <div className="flex min-h-screen flex-col">
-            <Navbar />
+            <Suspense
+              fallback={
+                <header className="no-print sticky top-0 z-40 h-16 border-b border-slate-200/80 bg-white/80 dark:border-zinc-800/90 dark:bg-[#09090B]/85" />
+              }
+            >
+              <Navbar />
+            </Suspense>
             <main className="flex-1">{children}</main>
             <Footer />
           </div>

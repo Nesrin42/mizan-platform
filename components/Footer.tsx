@@ -56,6 +56,14 @@ export function Footer() {
               </li>
               <li>
                 <Link
+                  href="/sporcular"
+                  className="transition-colors hover:text-orange-600 dark:hover:text-cyan-400"
+                >
+                  Sporcu Kadrosu
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/branslar"
                   className="transition-colors hover:text-orange-600 dark:hover:text-cyan-400"
                 >

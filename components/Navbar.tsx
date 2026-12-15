@@ -16,6 +16,7 @@ import {
   Sun,
   TrendingUp,
   User,
+  Users,
   X,
 } from "lucide-react";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
@@ -24,11 +25,11 @@ import { useTheme } from "./ThemeProvider";
 const NAV_LINKS = [
   { href: "/", label: "Ana Sayfa", mobileLabel: "Ana Sayfa", icon: Home },
   { href: "/analiz", label: "Canlı Analiz", mobileLabel: "Canlı Analiz", icon: Activity },
+  { href: "/sporcular", label: "Sporcular", mobileLabel: "Sporcular", icon: Users },
   { href: "/branslar", label: "Branşlar", mobileLabel: "Branşlar", icon: Compass },
   { href: "/gelisim", label: "Gelişim", mobileLabel: "Gelişim", icon: TrendingUp },
   { href: "/program", label: "Program", mobileLabel: "Program", icon: CalendarDays },
   { href: "/kurum", label: "Kurum", mobileLabel: "Kurum Yönetimi", icon: Building2 },
-  { href: "/profil", label: "Profil", mobileLabel: "Profil", icon: User },
 ] as const;
 
 function MizanEmblem() {
@@ -127,6 +128,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={toggleTheme}
+            suppressHydrationWarning
             aria-label={
               theme === "dark" ? "Açık moda geç" : "Koyu moda geç"
             }
@@ -135,15 +137,27 @@ export function Navbar() {
             {theme === "dark" ? (
               <>
                 <Sun className="h-3.5 w-3.5 text-amber-400" />
-                <span className="hidden xl:inline">Açık Mod</span>
+                <span suppressHydrationWarning className="hidden xl:inline">
+                  Açık Mod
+                </span>
               </>
             ) : (
               <>
                 <Moon className="h-3.5 w-3.5 text-blue-700" />
-                <span className="hidden xl:inline">Koyu Mod</span>
+                <span suppressHydrationWarning className="hidden xl:inline">
+                  Koyu Mod
+                </span>
               </>
             )}
           </button>
+
+          <Link
+            href="/profil"
+            aria-label="Profil ve hedefler"
+            className="hidden shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white p-1.5 text-slate-700 shadow-xs transition-colors hover:border-orange-300 hover:text-orange-600 sm:inline-flex dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-cyan-500/50 dark:hover:text-cyan-400"
+          >
+            <User className="h-3.5 w-3.5" />
+          </Link>
 
           <Link
             href={authenticated ? "/kurum" : "/giris"}
@@ -202,6 +216,14 @@ export function Navbar() {
                 </Link>
               );
             })}
+            <Link
+              href="/profil"
+              onClick={() => setMobileOpen(false)}
+              className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+            >
+              <User className="h-4 w-4 shrink-0" />
+              <span>Profil & Hedefler</span>
+            </Link>
             <Link
               href="/giris"
               onClick={() => setMobileOpen(false)}
