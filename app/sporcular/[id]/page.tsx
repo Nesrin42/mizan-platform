@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST, EXERCISES } from "@/lib/exercises";
-import { downloadWorkoutPdf } from "@/lib/pdfReport";
+import { downloadProgressPdf, downloadWorkoutPdf } from "@/lib/pdfReport";
 import type {
   AthleteProfile,
   ExerciseId,
@@ -201,13 +201,32 @@ function AthleteDetailContent() {
           <span>Sporcu Kadrosuna Dön</span>
         </Link>
 
-        <Link
-          href={`/analiz?athleteId=${athlete.id}&brans=${athlete.primaryBranch}`}
-          className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
-        >
-          <Play className="h-3.5 w-3.5 fill-current" />
-          <span>Bu Sporcu İçin Analiz Başlat</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {sessions.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                void downloadProgressPdf(sessions, {
+                  organizationName: organization?.name,
+                  whiteLabelTitle: organization?.whiteLabelTitle,
+                  athleteName: athlete.fullName,
+                  kvkkNote: organization?.kvkkVideoPolicyNote,
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>İlerleme Raporu PDF</span>
+            </button>
+          )}
+          <Link
+            href={`/analiz?athleteId=${athlete.id}&brans=${athlete.primaryBranch}`}
+            className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+          >
+            <Play className="h-3.5 w-3.5 fill-current" />
+            <span>Bu Sporcu İçin Analiz Başlat</span>
+          </Link>
+        </div>
       </div>
 
       {/* Sporcu Künyesi & KPI */}
@@ -410,7 +429,15 @@ function AthleteDetailContent() {
                         </span>
                         <button
                           type="button"
-                          onClick={() => void downloadWorkoutPdf(s, athleteAsProfile)}
+                          onClick={() =>
+                            void downloadWorkoutPdf(s, athleteAsProfile, {
+                              organizationName: organization?.name,
+                              whiteLabelTitle: organization?.whiteLabelTitle,
+                              athleteName: athlete.fullName,
+                              coachNotes: s.coachNotes,
+                              kvkkNote: organization?.kvkkVideoPolicyNote,
+                            })
+                          }
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                         >
                           <Download className="h-3 w-3" />

@@ -23,13 +23,15 @@ export interface WorkspaceAuthState {
 
 const AUTH_EVENT = "mizan-auth-change";
 
-let sharedAuthState: WorkspaceAuthState = {
+const INITIAL_AUTH_STATE: WorkspaceAuthState = {
   loading: true,
   authenticated: false,
   user: null,
   organization: null,
   demoAccounts: [],
 };
+
+let sharedAuthState: WorkspaceAuthState = { ...INITIAL_AUTH_STATE };
 
 let inflightFetch: Promise<WorkspaceAuthState> | null = null;
 
@@ -81,7 +83,7 @@ function notifyAuthListeners() {
 }
 
 export function useWorkspaceAuth() {
-  const [state, setState] = useState<WorkspaceAuthState>(sharedAuthState);
+  const [state, setState] = useState<WorkspaceAuthState>(INITIAL_AUTH_STATE);
 
   const refresh = useCallback(async () => {
     const next = await fetchAuthSession();
@@ -92,9 +94,15 @@ export function useWorkspaceAuth() {
 
   useEffect(() => {
     let active = true;
-    fetchAuthSession().then((next) => {
-      if (active) setState(next);
-    });
+    const t = window.setTimeout(() => {
+      if (!active) return;
+      if (!sharedAuthState.loading) {
+        setState({ ...sharedAuthState });
+      }
+      void fetchAuthSession().then((next) => {
+        if (active) setState(next);
+      });
+    }, 0);
 
     const onChange = () => {
       setState({ ...sharedAuthState });
@@ -102,6 +110,7 @@ export function useWorkspaceAuth() {
     window.addEventListener(AUTH_EVENT, onChange);
     return () => {
       active = false;
+      window.clearTimeout(t);
       window.removeEventListener(AUTH_EVENT, onChange);
     };
   }, []);

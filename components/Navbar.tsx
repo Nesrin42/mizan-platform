@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   Activity,
   Building2,
@@ -68,11 +68,19 @@ function MizanEmblem() {
   );
 }
 
+const emptySubscribe = () => () => {};
+
 export function Navbar() {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
   const { authenticated, user } = useWorkspaceAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+  const displayTheme = mounted ? theme : "light";
 
   return (
     <header className="no-print sticky top-0 z-40 border-b border-slate-200/80 bg-white/80 backdrop-blur-xl transition-colors dark:border-zinc-800/90 dark:bg-[#09090B]/85">
@@ -128,25 +136,20 @@ export function Navbar() {
           <button
             type="button"
             onClick={toggleTheme}
-            suppressHydrationWarning
             aria-label={
-              theme === "dark" ? "Açık moda geç" : "Koyu moda geç"
+              displayTheme === "dark" ? "Açık moda geç" : "Koyu moda geç"
             }
             className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition-colors hover:border-orange-300 hover:text-orange-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-cyan-500/50 dark:hover:text-cyan-400"
           >
-            {theme === "dark" ? (
+            {displayTheme === "dark" ? (
               <>
                 <Sun className="h-3.5 w-3.5 text-amber-400" />
-                <span suppressHydrationWarning className="hidden xl:inline">
-                  Açık Mod
-                </span>
+                <span className="hidden xl:inline">Açık Mod</span>
               </>
             ) : (
               <>
                 <Moon className="h-3.5 w-3.5 text-blue-700" />
-                <span suppressHydrationWarning className="hidden xl:inline">
-                  Koyu Mod
-                </span>
+                <span className="hidden xl:inline">Koyu Mod</span>
               </>
             )}
           </button>

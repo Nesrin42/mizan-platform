@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useMizanData } from "@/hooks/useMizanData";
+import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST, EXERCISES } from "@/lib/exercises";
 import { downloadWorkoutPdf } from "@/lib/pdfReport";
 import type { ExerciseId, WorkoutSession } from "@/lib/types";
@@ -38,6 +39,7 @@ type DateRangeFilter = "all" | "today" | "7d";
 
 export function WorkoutHistoryPanel() {
   const { sessions, profile, deleteSession } = useMizanData();
+  const { organization } = useWorkspaceAuth();
 
   const [exerciseFilter, setExerciseFilter] = useState<ExerciseId | "all">(
     "all"
@@ -75,7 +77,13 @@ export function WorkoutHistoryPanel() {
     setPdfError(null);
     setDownloadingId(session.id);
     try {
-      await downloadWorkoutPdf(session, profile);
+      await downloadWorkoutPdf(session, profile, {
+        organizationName: organization?.name,
+        whiteLabelTitle: organization?.whiteLabelTitle,
+        athleteName: session.athleteName,
+        coachNotes: session.coachNotes,
+        kvkkNote: organization?.kvkkVideoPolicyNote,
+      });
     } catch (err) {
       setPdfError(
         err instanceof Error ? err.message : "PDF raporu oluşturulamadı."
