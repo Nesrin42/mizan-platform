@@ -49,11 +49,18 @@ MİZAN; spor kulüpleri, akademiler, fizyoterapi klinikleri, performans stüdyol
    ```bash
    cp .env.example .env.local
    ```
-3. Geliştirme sunucusunu başlatın:
+3. PostgreSQL & Prisma (İsteğe Bağlı Üretim Veritabanı):
+   `DATABASE_URL` tanımlandığında API uç noktaları doğrudan PostgreSQL (`prisma/schema.prisma`) üzerinden çalışır; `DATABASE_URL` yoksa platform otomatik olarak yerel JSON / Demo Sandbox moduna düşer.
+   ```bash
+   npx prisma generate
+   npx prisma db push
+   npx tsx prisma/seed.ts
+   ```
+4. Geliştirme sunucusunu başlatın:
    ```bash
    npm run dev
    ```
-4. Doğrulama ve üretim derlemesi komutları:
+5. Doğrulama ve üretim derlemesi komutları:
    ```bash
    npx eslint .
    npx tsc --noEmit
@@ -63,6 +70,7 @@ MİZAN; spor kulüpleri, akademiler, fizyoterapi klinikleri, performans stüdyol
 ## Ortam Değişkenleri
 
 Tüm değişkenler [`.env.example`](.env.example) dosyasında belgelenmiştir:
+- `DATABASE_URL`: PostgreSQL bağlantı dizesi (tanımlandığında Prisma ORM aktif olur; tanımlı değilse yerel JSON fallback çalışır).
 - `NEXT_PUBLIC_SITE_URL`: Yayınlanan uygulamanın kanonik URL adresi (`sitemap.xml`, `robots.txt`, OpenGraph `metadataBase`).
 - `MIZAN_AUTH_SECRET`: Oturum çerezlerini imzalamak için kullanılan gizli HMAC-SHA256 anahtarı (üretimde mutlaka güçlü rastgele bir değer atanmalıdır).
 - `MIZAN_DATA_DIR` *(opsiyonel)*: Sunucu veri deposu dizini. Belirtilmezse yerel ortamda `./.mizan-data`, Vercel/Netlify serverless ortamında `/tmp/mizan-data` kullanılır.

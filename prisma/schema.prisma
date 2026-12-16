@@ -1,0 +1,196 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id                  String   @id
+  name                String
+  slug                String   @unique
+  sector              String   @default("clubs")
+  planTier            String   @default("club")
+  whiteLabelTitle     String?
+  kvkkVideoPolicyNote String
+  dataRetentionDays   Int      @default(365)
+  createdAt           DateTime @default(now())
+
+  teams            Team[]
+  users            User[]
+  athletes         AthleteProfile[]
+  sessions         WorkoutSession[]
+  trainingPrograms TrainingProgram[]
+  assignments      ProgramAssignment[]
+  auditLogs        AuditLog[]
+}
+
+model User {
+  id             String   @id
+  organizationId String
+  email          String   @unique
+  name           String
+  role           String   @default("COACH")
+  status         String   @default("active")
+  title          String?
+  isDemoAccount  Boolean  @default(false)
+  passwordHash   String
+  createdAt      DateTime @default(now())
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  athletes     AthleteProfile[]
+
+  @@index([organizationId])
+  @@index([organizationId, role])
+}
+
+model Team {
+  id             String @id
+  organizationId String
+  name           String
+  branch         String @default("mixed")
+  season         String @default("2026-2027")
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  athletes     AthleteProfile[]
+
+  @@index([organizationId])
+}
+
+model AthleteProfile {
+  id             String   @id
+  organizationId String
+  teamId         String?
+  userId         String?
+  fullName       String
+  birthYear      Int
+  heightCm       Int
+  weightKg       Int
+  primaryBranch  String
+  level          String   @default("Orta Seviye")
+  injuryNotes    String?
+  status         String   @default("active")
+  createdAt      DateTime @default(now())
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  team         Team?               @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  user         User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sessions     WorkoutSession[]
+  assignments  ProgramAssignment[]
+
+  @@index([organizationId])
+  @@index([organizationId, teamId])
+}
+
+model WorkoutSession {
+  id                 String   @id
+  organizationId     String
+  athleteId          String?
+  athleteName        String?
+  coachId            String?
+  dateIso            String
+  exerciseId         String
+  exerciseLabel      String
+  reps               Int
+  formScore          Int
+  durationSeconds    Int
+  avgPrimaryAngle    Int?
+  notes              String
+  correctReps        Int?
+  incorrectReps      Int?
+  validHoldSeconds   Int?
+  metricsSummaryJson Json?
+  detectedErrorsJson Json?
+  summaryText        String?
+  coachNotes         String?
+  reviewStatus       String?
+  createdAt          DateTime @default(now())
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  athlete      AthleteProfile? @relation(fields: [athleteId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([organizationId, athleteId])
+  @@index([organizationId, exerciseId])
+}
+
+model TrainingProgram {
+  id                 String   @id
+  organizationId     String
+  name               String
+  branch             String   @default("mixed")
+  level              String   @default("Orta Seviye")
+  description        String?
+  weeklyScheduleJson Json
+  createdById        String?
+  createdAt          DateTime @default(now())
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assignments  ProgramAssignment[]
+
+  @@index([organizationId])
+}
+
+model ProgramAssignment {
+  id             String   @id
+  organizationId String
+  programId      String?
+  athleteId      String
+  athleteName    String
+  assignedById   String
+  assignedByName String
+  exerciseId     String
+  exerciseLabel  String
+  title          String
+  sets           Int
+  repsOrDuration String
+  targetNotes    String?
+  dueDateIso     String?
+  status         String   @default("assigned")
+  completedAtIso String?
+  createdAt      DateTime @default(now())
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  program      TrainingProgram? @relation(fields: [programId], references: [id], onDelete: SetNull)
+  athlete      AthleteProfile   @relation(fields: [athleteId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([organizationId, athleteId])
+}
+
+model DemoRequest {
+  id                  String   @id
+  createdAt           DateTime @default(now())
+  fullName            String
+  email               String
+  phone               String   @default("")
+  organization        String
+  sector              String
+  plan                String
+  athleteScale        String
+  selectedModulesJson Json
+  notes               String   @default("")
+  status              String   @default("new")
+
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id             String   @id
+  organizationId String
+  actorId        String
+  actorName      String
+  actorRole      String
+  action         String
+  targetType     String
+  targetId       String?
+  summary        String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([organizationId, createdAt])
+}
