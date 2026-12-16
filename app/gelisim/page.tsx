@@ -225,7 +225,7 @@ export default function GelisimPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8 print-full">
       {/* Üst Başlık ve Kurumsal Dışa Aktarım Araçları */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200/90 bg-white p-5 dark:border-zinc-800 dark:bg-[#18181B]">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-zinc-50">
             Gelişim ve Kurumsal Performans Analitiği
@@ -242,7 +242,7 @@ export default function GelisimPage() {
             type="button"
             disabled={orderedDesc.length === 0}
             onClick={() => void downloadProgressPdf(orderedDesc, brandOptions)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-orange-600 disabled:opacity-50 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+            className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-50 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
           >
             <FileText className="h-3.5 w-3.5" />
             <span>İlerleme Raporu PDF</span>
@@ -252,7 +252,7 @@ export default function GelisimPage() {
             type="button"
             disabled={orderedDesc.length === 0}
             onClick={() => downloadSessionsCsv(orderedDesc)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:text-blue-700 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:text-blue-700 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
             <span>CSV İndir</span>
@@ -262,7 +262,7 @@ export default function GelisimPage() {
             type="button"
             disabled={orderedDesc.length === 0}
             onClick={() => downloadSessionsJson(orderedDesc)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:text-blue-700 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:text-blue-700 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
           >
             <FileJson className="h-3.5 w-3.5" />
             <span>JSON İndir</span>
@@ -271,7 +271,7 @@ export default function GelisimPage() {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+            className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
           >
             <Printer className="h-3.5 w-3.5" />
             <span>Yazdır</span>
@@ -281,7 +281,7 @@ export default function GelisimPage() {
             <button
               type="button"
               onClick={clearSessions}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Temizle</span>
@@ -291,15 +291,15 @@ export default function GelisimPage() {
       </div>
 
       {/* Çok Boyutlu Filtre Çubuğu (Branş + Sporcu + Tarih Aralığı) */}
-      <div className="no-print flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 dark:border-zinc-800 dark:bg-[#18181B]">
+      <div className="no-print flex flex-col gap-3 rounded-lg border border-slate-200/90 bg-white p-3.5 dark:border-zinc-800 dark:bg-[#18181B]">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setFilterExercise("all")}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
                 filterExercise === "all"
-                  ? "bg-orange-500 text-white dark:bg-cyan-500 dark:text-zinc-950"
+                  ? "bg-blue-700 text-white dark:bg-blue-600 dark:text-white"
                   : "text-slate-600 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
               }`}
             >
@@ -310,9 +310,9 @@ export default function GelisimPage() {
                 key={ex.id}
                 type="button"
                 onClick={() => setFilterExercise(ex.id)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
                   filterExercise === ex.id
-                    ? "bg-orange-500 text-white dark:bg-cyan-500 dark:text-zinc-950"
+                    ? "bg-blue-700 text-white dark:bg-blue-600 dark:text-white"
                     : "text-slate-600 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
                 }`}
               >
@@ -329,7 +329,7 @@ export default function GelisimPage() {
                   aria-label="Sporcu filtresi"
                   value={athleteFilter}
                   onChange={(e) => setAthleteFilter(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                 >
                   <option value="all">Tüm Sporcular ({athletes.length})</option>
                   {athletes.map((a) => (
@@ -341,7 +341,7 @@ export default function GelisimPage() {
               </label>
             )}
 
-            <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-900">
               {(
                 [
                   ["all", "Tüm Tarihler"],
@@ -355,7 +355,7 @@ export default function GelisimPage() {
                   onClick={() => setDateWindow(key)}
                   className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                     dateWindow === key
-                      ? "bg-blue-700 text-white dark:bg-cyan-500 dark:text-zinc-950"
+                      ? "bg-blue-700 text-white dark:bg-blue-600 dark:text-white"
                       : "text-slate-600 dark:text-zinc-400"
                   }`}
                 >
@@ -369,7 +369,7 @@ export default function GelisimPage() {
 
       {/* Özet Metrik Kartları */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
           <span className="text-xs text-slate-500 dark:text-zinc-400">
             Kayıtlı Oturum
           </span>
@@ -377,23 +377,23 @@ export default function GelisimPage() {
             {summary.count}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
           <span className="text-xs text-slate-500 dark:text-zinc-400">
             Ortalama Form Puanı
           </span>
-          <p className="mt-1.5 font-mono text-2xl font-bold text-orange-600 dark:text-cyan-400">
+          <p className="mt-1.5 font-mono text-2xl font-bold text-blue-700 dark:text-blue-400">
             {summary.avgScore !== null ? `${summary.avgScore} / 100` : "--"}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
           <span className="text-xs text-slate-500 dark:text-zinc-400">
             Toplam Tekrar / Set
           </span>
-          <p className="mt-1.5 font-mono text-2xl font-bold text-blue-700 dark:text-amber-400">
+          <p className="mt-1.5 font-mono text-2xl font-bold text-blue-700 dark:text-blue-400">
             {summary.totalReps}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
           <span className="text-xs text-slate-500 dark:text-zinc-400">
             Toplam Çalışma Süresi
           </span>
@@ -405,10 +405,10 @@ export default function GelisimPage() {
 
       {/* Grafikler: Form Eğilimi & Branş Karşılaştırması */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-5 dark:border-zinc-800 dark:bg-[#18181B]">
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-orange-500 dark:text-cyan-400" />
+              <TrendingUp className="h-4 w-4 text-blue-700 dark:text-blue-400" />
               <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
                 Form Doğruluk Puanı Trendi
               </h2>
@@ -459,7 +459,7 @@ export default function GelisimPage() {
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     points={polylinePoints}
-                    className="stroke-orange-500 dark:stroke-cyan-400"
+                    className="stroke-blue-700 dark:stroke-blue-400"
                   />
                 )}
 
@@ -475,7 +475,7 @@ export default function GelisimPage() {
                       cy={pt.y}
                       r={hoveredIdx === idx ? 6.5 : 4.5}
                       strokeWidth="2.5"
-                      className="fill-white stroke-orange-500 dark:fill-zinc-950 dark:stroke-cyan-400"
+                      className="fill-white stroke-blue-700 dark:fill-zinc-950 dark:stroke-blue-400"
                     />
                     <text
                       x={pt.x}
@@ -490,12 +490,12 @@ export default function GelisimPage() {
               </svg>
 
               {hoveredIdx !== null && linePoints[hoveredIdx] && (
-                <div className="mt-2 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-zinc-800 dark:bg-[#121216]">
+                <div className="mt-2 flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-zinc-800 dark:bg-[#121216]">
                   <span className="font-medium text-slate-800 dark:text-zinc-200">
                     {linePoints[hoveredIdx].session.exerciseLabel} •{" "}
                     {formatShortDate(linePoints[hoveredIdx].session.dateIso)}
                   </span>
-                  <span className="font-mono font-bold text-orange-600 dark:text-cyan-400">
+                  <span className="font-mono font-bold text-blue-700 dark:text-blue-400">
                     {linePoints[hoveredIdx].session.formScore} puan
                   </span>
                 </div>
@@ -504,10 +504,10 @@ export default function GelisimPage() {
           )}
         </div>
 
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-5 dark:border-zinc-800 dark:bg-[#18181B]">
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <BarChart3 className="h-4 w-4 text-blue-700 dark:text-amber-400" />
+              <BarChart3 className="h-4 w-4 text-blue-700 dark:text-blue-400" />
               <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
                 Branş Bazlı Form Karşılaştırması
               </h2>
@@ -528,14 +528,14 @@ export default function GelisimPage() {
                     <span className="text-slate-500 dark:text-zinc-400">
                       {item.count} oturum • {item.totalReps} tekrar
                     </span>
-                    <span className="font-bold text-blue-700 dark:text-amber-400">
+                    <span className="font-bold text-blue-700 dark:text-blue-400">
                       {item.count > 0 ? `${item.avgScore} p` : "--"}
                     </span>
                   </div>
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-zinc-800">
                   <div
-                    className="h-full rounded-full bg-blue-700 transition-all duration-300 dark:bg-amber-400"
+                    className="h-full rounded-full bg-blue-700 transition-all duration-300 dark:bg-blue-500"
                     style={{ width: `${item.avgScore}%` }}
                   />
                 </div>
@@ -548,9 +548,9 @@ export default function GelisimPage() {
       {/* İki Oturum Kıyaslama & Hata Dağılımı */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         {/* Yan Yana Oturum Karşılaştırma */}
-        <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs xl:col-span-7 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="space-y-4 rounded-lg border border-slate-200/90 bg-white p-5 xl:col-span-7 dark:border-zinc-800 dark:bg-[#18181B]">
           <div className="flex items-center gap-2">
-            <ArrowLeftRight className="h-4 w-4 text-orange-500 dark:text-cyan-400" />
+            <ArrowLeftRight className="h-4 w-4 text-blue-700 dark:text-blue-400" />
             <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
               İki Oturum Yan Yana Karşılaştırma (A vs B)
             </h2>
@@ -571,7 +571,7 @@ export default function GelisimPage() {
                     aria-label="Karşılaştırma oturum A"
                     value={sessionA.id}
                     onChange={(e) => setCompareAId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                   >
                     {orderedDesc.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -589,7 +589,7 @@ export default function GelisimPage() {
                     aria-label="Karşılaştırma oturum B"
                     value={sessionB.id}
                     onChange={(e) => setCompareBId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                   >
                     {orderedDesc.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -617,7 +617,7 @@ export default function GelisimPage() {
                       </td>
                       <td className="py-2 pr-3">{sessionA.formScore}</td>
                       <td className="py-2 pr-3">{sessionB.formScore}</td>
-                      <td className="py-2 text-right font-bold text-orange-600 dark:text-cyan-400">
+                      <td className="py-2 text-right font-bold text-blue-700 dark:text-blue-400">
                         {formatDelta(sessionB.formScore - sessionA.formScore, " p")}
                       </td>
                     </tr>
@@ -680,7 +680,7 @@ export default function GelisimPage() {
         </div>
 
         {/* En Sık Tespit Edilen Hatalar */}
-        <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs xl:col-span-5 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="space-y-4 rounded-lg border border-slate-200/90 bg-white p-5 xl:col-span-5 dark:border-zinc-800 dark:bg-[#18181B]">
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-amber-500" />
             <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
@@ -689,7 +689,7 @@ export default function GelisimPage() {
           </div>
 
           {errorPareto.length === 0 ? (
-            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-4 text-xs leading-relaxed text-slate-500 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-400">
+            <div className="rounded-md border border-slate-100 bg-slate-50/80 p-4 text-xs leading-relaxed text-slate-500 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-400">
               Seçili oturumlarda kaydedilmiş biyomekanik hata bulunmuyor. Canlı
               analiz sırasında sistemin tespit ettiği uyarılar burada otomatik
               sınıflandırılır.
@@ -702,7 +702,7 @@ export default function GelisimPage() {
                     <span className="truncate font-medium text-slate-800 dark:text-zinc-200">
                       {item.label}
                     </span>
-                    <span className="shrink-0 font-mono text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                    <span className="shrink-0 font-mono text-[11px] font-bold text-amber-700 dark:text-blue-400">
                       {item.hits} oturum
                     </span>
                   </div>
@@ -720,7 +720,7 @@ export default function GelisimPage() {
       </div>
 
       {/* Geçmiş Antrenman Kayıtları Tablosu */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+      <div className="overflow-hidden rounded-lg border border-slate-200/90 bg-white dark:border-zinc-800 dark:bg-[#18181B]">
         <div className="border-b border-slate-200/80 px-5 py-3.5 dark:border-zinc-800">
           <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
             Geçmiş Antrenman Kayıtları ({orderedDesc.length})
@@ -773,7 +773,7 @@ export default function GelisimPage() {
                         : "--"}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
-                      <span className="inline-flex rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-0.5 font-mono text-xs font-bold text-orange-700 dark:border-cyan-500/40 dark:bg-cyan-500/10 dark:text-cyan-300">
+                      <span className="inline-flex rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-0.5 font-mono text-xs font-bold text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
                         {row.formScore}
                       </span>
                     </td>
@@ -795,7 +795,7 @@ export default function GelisimPage() {
                             kvkkNote: organization?.kvkkVideoPolicyNote,
                           })
                         }
-                        className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+                        className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
                       >
                         <Download className="h-3 w-3" />
                         <span>PDF İndir</span>

@@ -116,8 +116,8 @@ export function B2BSolutionsSection() {
     <section id="cozumler" className="scroll-mt-24 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-blue-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-300">
-            <Users className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+            <Users className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
             Kurumsal Kullanım Senaryoları
           </span>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
@@ -127,7 +127,7 @@ export function B2BSolutionsSection() {
 
         <Link
           href="/demo"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-600 hover:underline dark:text-cyan-400"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
         >
           <span>Kurumunuz için pilot görüşme planlayın</span>
           <ArrowRight className="h-3.5 w-3.5" />
@@ -150,10 +150,10 @@ export function B2BSolutionsSection() {
               role="tab"
               aria-selected={isActive}
               onClick={() => setActiveId(item.id)}
-              className={`flex items-center gap-2.5 rounded-2xl border px-4 py-3 text-left text-xs font-semibold transition-all ${
+              className={`flex items-center gap-2.5 rounded-lg border px-4 py-3 text-left text-xs font-semibold transition-colors ${
                 isActive
-                  ? "border-orange-400 bg-orange-50/90 text-orange-700 shadow-xs dark:border-cyan-500/60 dark:bg-cyan-500/10 dark:text-cyan-300"
-                  : "border-slate-200/90 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-zinc-800 dark:bg-[#18181B] dark:text-zinc-300 dark:hover:border-zinc-700"
+                  ? "border-blue-600 bg-blue-50 text-blue-800 dark:border-blue-500 dark:bg-blue-950/50 dark:text-blue-300"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-zinc-800 dark:bg-[#18181B] dark:text-zinc-300 dark:hover:border-zinc-700"
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -164,10 +164,10 @@ export function B2BSolutionsSection() {
       </div>
 
       {/* Aktif Sekme Detay Paneli */}
-      <div className="grid grid-cols-1 gap-6 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs lg:grid-cols-12 lg:p-8 dark:border-zinc-800 dark:bg-[#18181B]">
+      <div className="grid grid-cols-1 gap-6 rounded-lg border border-slate-200 bg-white p-6 lg:grid-cols-12 lg:p-8 dark:border-zinc-800 dark:bg-[#18181B]">
         <div className="space-y-4 lg:col-span-7">
-          <div className="inline-flex items-center gap-2 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-zinc-900 dark:text-zinc-300">
-            <ActiveIcon className="h-3.5 w-3.5 text-orange-500 dark:text-cyan-400" />
+          <div className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+            <ActiveIcon className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
             <span>{current.badge}</span>
           </div>
 
@@ -182,21 +182,21 @@ export function B2BSolutionsSection() {
           <div className="flex flex-wrap items-center gap-2.5 pt-2">
             <Link
               href={`/demo?sektor=${current.id}`}
-              className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+              className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
             >
               <span>Bu Çözüm İçin Demo İste</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
             <Link
               href="/branslar"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-cyan-500/50 dark:hover:text-cyan-300"
+              className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-600 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-blue-500 dark:hover:text-blue-400"
             >
               <span>Açı Rehberlerini İncele</span>
             </Link>
           </div>
         </div>
 
-        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-5 lg:col-span-5 dark:border-zinc-800 dark:bg-[#121216]">
+        <div className="flex flex-col justify-between gap-4 rounded-lg border border-slate-200 bg-slate-50 p-5 lg:col-span-5 dark:border-zinc-800 dark:bg-[#121216]">
           <div className="space-y-3">
             <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
               {current.workflowTitle}
@@ -214,7 +214,7 @@ export function B2BSolutionsSection() {
             </ul>
           </div>
 
-          <div className="border-t border-slate-200/80 pt-3.5 dark:border-zinc-800">
+          <div className="border-t border-slate-200 pt-3.5 dark:border-zinc-800">
             <p className="mb-2 text-[11px] font-semibold text-slate-500 dark:text-zinc-400">
               Öne Çıkan Hazır Modüller
             </p>
@@ -223,7 +223,7 @@ export function B2BSolutionsSection() {
                 <Link
                   key={mod.id}
                   href={`/analiz?brans=${mod.id}`}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:border-orange-300 hover:text-orange-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-cyan-500/50 dark:hover:text-cyan-300"
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:border-blue-600 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-blue-500 dark:hover:text-blue-400"
                 >
                   <span>{mod.label}</span>
                   <ArrowRight className="h-3 w-3" />

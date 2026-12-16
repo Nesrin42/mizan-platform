@@ -20,11 +20,11 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
   title: {
-    default: "MİZAN | Kurumsal Yapay Zeka Biyomekanik ve Performans Platformu",
+    default: "MİZAN | Video ve Kamera Tabanlı Hareket Analizi",
     template: "%s | MİZAN",
   },
   description:
-    "Spor kulüpleri, akademiler ve fizyoterapi klinikleri için sensörsüz 2B/3B hareket analizi, eklem açısı ölçümü, Türkçe sesli koçluk ve kurumsal PDF raporlama.",
+    "Spor kulüpleri, akademiler ve fizyoterapi klinikleri için ek sensör gerektirmeden eklem açısı ve teknik analizi, 2B/3B iskelet ölçümü ve Türkçe PDF raporlama.",
   keywords: [
     "MİZAN",
     "biyomekanik analiz",
@@ -38,16 +38,16 @@ export const metadata: Metadata = {
     type: "website",
     locale: "tr_TR",
     siteName: "MİZAN",
-    title: "MİZAN | Kurumsal Yapay Zeka Biyomekanik ve Performans Platformu",
+    title: "MİZAN | Video ve Kamera Tabanlı Hareket Analizi",
     description:
-      "Standart kameradan 33 eklem noktası takibi, eşzamanlı 2B/3B iskelet görselleştirme, Türkçe sesli koçluk ve kurumsal PDF raporlama.",
+      "Ek sensör gerektirmeden eklem açısı ve teknik analizi. Standart kamera veya video dosyasından 33 eklem noktası ölçümü, 2B/3B iskelet görünümü ve PDF raporlama.",
     url: "/",
   },
   twitter: {
     card: "summary_large_image",
-    title: "MİZAN | Kurumsal Biyomekanik ve Hareket Zekası Platformu",
+    title: "MİZAN | Video ve Kamera Tabanlı Hareket Analizi",
     description:
-      "Kulüpler, klinikler ve performans merkezleri için sensörsüz kamera tabanlı hareket ve eklem açısı analizi.",
+      "Kulüpler, klinikler ve performans merkezleri için ek sensör gerektirmeden eklem açısı ve teknik analizi.",
   },
 };
 
@@ -63,7 +63,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="flex min-h-screen flex-col">
             <Suspense
               fallback={
-                <header className="no-print sticky top-0 z-40 h-16 border-b border-slate-200/80 bg-white/80 dark:border-zinc-800/90 dark:bg-[#09090B]/85" />
+                <header className="no-print sticky top-0 z-40 h-16 border-b border-slate-200 bg-white dark:border-zinc-800 dark:bg-[#09090B]" />
               }
             >
               <Navbar />

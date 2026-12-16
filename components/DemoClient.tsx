@@ -64,7 +64,7 @@ const SECTOR_OPTIONS = [
 
 const PLAN_OPTIONS = [
   { id: "studio", label: "Stüdyo & Uzman" },
-  { id: "club", label: "Kulüp & Klinik Pro" },
+  { id: "club", label: "Kulüp & Klinik" },
   { id: "enterprise", label: "Kurumsal & Çok Şubeli" },
 ];
 
@@ -186,9 +186,9 @@ export function DemoClient() {
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
       {/* Üst Başlık */}
-      <div className="border-b border-slate-200/90 pb-6 dark:border-zinc-800">
-        <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-300">
-          <Building2 className="h-3.5 w-3.5" />
+      <div className="border-b border-slate-200 pb-6 dark:border-zinc-800">
+        <div className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+          <Building2 className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
           <span>Kurumsal Demo & Pilot Kurulum</span>
         </div>
         <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
@@ -204,8 +204,8 @@ export function DemoClient() {
         {/* Sol: Form veya Başarı Kartı */}
         <div className="lg:col-span-8">
           {submitted ? (
-            <div className="rounded-3xl border border-emerald-200 bg-white p-6 shadow-xs sm:p-8 dark:border-emerald-500/30 dark:bg-[#18181B]">
-              <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+            <div className="rounded-lg border border-emerald-200 bg-white p-6 sm:p-8 dark:border-emerald-500/30 dark:bg-[#18181B]">
+              <div className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
                 <CheckCircle2 className="h-6 w-6" />
               </div>
 
@@ -213,11 +213,11 @@ export function DemoClient() {
                 Kurumsal demo talebiniz kaydedildi
               </h2>
               <p className="mt-1.5 text-sm text-slate-600 dark:text-zinc-400">
-                Talebinizin özeti aşağıdadır. Dilerseniz hemen canlı analiz
+                Talebinizin özeti aşağıdadır. Dilerseniz hemen analiz
                 stüdyosunu test etmeye geçebilirsiniz.
               </p>
 
-              <dl className="mt-6 grid grid-cols-1 gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 text-xs sm:grid-cols-2 dark:border-zinc-800 dark:bg-[#121216]">
+              <dl className="mt-6 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-2 dark:border-zinc-800 dark:bg-[#121216]">
                 <div>
                   <dt className="text-slate-500 dark:text-zinc-400">Kurum</dt>
                   <dd className="mt-0.5 font-semibold text-slate-900 dark:text-zinc-100">
@@ -253,15 +253,15 @@ export function DemoClient() {
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Link
                   href="/analiz"
-                  className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+                  className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
                 >
-                  <span>Canlı Analiz Stüdyosunu Test Et</span>
+                  <span>Analiz Stüdyosunu Test Et</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <button
                   type="button"
                   onClick={() => setSubmitted(null)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                  className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                 >
                   Yeni Talep Oluştur
                 </button>
@@ -271,12 +271,12 @@ export function DemoClient() {
             <form
               onSubmit={handleSubmit}
               noValidate
-              className="space-y-6 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-8 dark:border-zinc-800 dark:bg-[#18181B]"
+              className="space-y-6 rounded-lg border border-slate-200 bg-white p-6 sm:p-8 dark:border-zinc-800 dark:bg-[#18181B]"
             >
               {errorMsg && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300"
+                  className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300"
                 >
                   {errorMsg}
                 </div>
@@ -293,7 +293,7 @@ export function DemoClient() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Örn. Ahmet Kaya"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                   />
                 </label>
 
@@ -307,7 +307,7 @@ export function DemoClient() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="ad@kurumunuz.com"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                   />
                 </label>
 
@@ -321,7 +321,7 @@ export function DemoClient() {
                     value={organization}
                     onChange={(e) => setOrganization(e.target.value)}
                     placeholder="Örn. Anadolu Performans Akademisi"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                   />
                 </label>
 
@@ -334,7 +334,7 @@ export function DemoClient() {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="05XX XXX XX XX"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                   />
                 </label>
               </div>
@@ -347,7 +347,7 @@ export function DemoClient() {
                   <select
                     value={sector}
                     onChange={(e) => setSector(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-medium text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-medium text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                   >
                     {SECTOR_OPTIONS.map((opt) => (
                       <option key={opt.id} value={opt.id}>
@@ -364,7 +364,7 @@ export function DemoClient() {
                   <select
                     value={plan}
                     onChange={(e) => setPlan(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-medium text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-medium text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                   >
                     {PLAN_OPTIONS.map((opt) => (
                       <option key={opt.id} value={opt.id}>
@@ -381,7 +381,7 @@ export function DemoClient() {
                   <select
                     value={athleteScale}
                     onChange={(e) => setAthleteScale(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-medium text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-medium text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                   >
                     {SCALE_OPTIONS.map((scale) => (
                       <option key={scale} value={scale}>
@@ -404,9 +404,9 @@ export function DemoClient() {
                         key={ex.id}
                         type="button"
                         onClick={() => toggleModule(ex.id)}
-                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
                           checked
-                            ? "border-orange-400 bg-orange-50 text-orange-700 dark:border-cyan-500/60 dark:bg-cyan-500/15 dark:text-cyan-300"
+                            ? "border-blue-600 bg-blue-50 text-blue-800 dark:border-blue-500 dark:bg-blue-950/50 dark:text-blue-300"
                             : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
                         }`}
                       >
@@ -426,7 +426,7 @@ export function DemoClient() {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Pilot tarih hedefiniz, cihaz düzeniniz veya özel beklentileriniz..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                  className="w-full rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                 />
               </label>
 
@@ -435,13 +435,13 @@ export function DemoClient() {
                   type="checkbox"
                   checked={kvkkAccepted}
                   onChange={(e) => setKvkkAccepted(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-orange-500 dark:accent-cyan-500"
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-blue-700 dark:accent-blue-500"
                 />
                 <span>
                   Demo görüşmesi planlanması amacıyla iletişim bilgilerimin{" "}
                   <Link
                     href="/gizlilik"
-                    className="font-semibold text-blue-700 underline dark:text-cyan-400"
+                    className="font-semibold text-blue-700 underline dark:text-blue-400"
                   >
                     KVKK ve Veri Güvenliği
                   </Link>{" "}
@@ -452,7 +452,7 @@ export function DemoClient() {
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+                  className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
                 >
                   <span>Kurumsal Demo Talebi Gönder</span>
                   <ArrowRight className="h-4 w-4" />
@@ -470,19 +470,19 @@ export function DemoClient() {
 
         {/* Sağ: Kurumsal Güven & Süreç Özeti */}
         <aside className="space-y-4 lg:col-span-4">
-          <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+          <div className="rounded-lg border border-slate-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
             <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
               Demo Oturumunda Neler Gösterilir?
             </h2>
             <ul className="mt-4 space-y-3 text-xs text-slate-600 dark:text-zinc-400">
               <li className="flex items-start gap-2.5">
-                <ClipboardCheck className="mt-0.5 h-4 w-4 shrink-0 text-orange-500 dark:text-cyan-400" />
+                <ClipboardCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-700 dark:text-blue-400" />
                 <span>
                   Kurumunuzun branşına göre canlı şınav, mekik, plank veya atış/servis ölçüm demosu
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
-                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-blue-700 dark:text-amber-400" />
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-blue-700 dark:text-blue-400" />
                 <span>
                   Eşzamanlı 2B + 3B iskelet takibi ve Türkçe sesli geri bildirim akışı
                 </span>
@@ -496,20 +496,20 @@ export function DemoClient() {
             </ul>
           </div>
 
-          <div className="rounded-3xl border border-slate-200/90 bg-slate-50/90 p-6 dark:border-zinc-800 dark:bg-[#121216]">
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-6 dark:border-zinc-800 dark:bg-[#121216]">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-zinc-100">
               <Lock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               <span>Ön İnceleme İçin Kurulum Gerekmez</span>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
-              Görüşme öncesinde kendi kameranızla Canlı Analiz Stüdyosu&apos;nu
+              Görüşme öncesinde kendi kameranızla Analiz Stüdyosu&apos;nu
               açıp mevcut 6 modülü hemen test edebilirsiniz.
             </p>
             <Link
               href="/analiz"
-              className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-orange-600 hover:underline dark:text-cyan-400"
+              className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
             >
-              <span>Canlı Stüdyoyu Aç</span>
+              <span>Analiz Stüdyosunu Aç</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>

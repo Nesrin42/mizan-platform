@@ -8,6 +8,8 @@ export type ExerciseId =
   | "tennis_serve"
   | "dart_throw";
 
+export type AnalysisSourceMode = "camera" | "video";
+
 export type CameraStatus =
   | "ready"
   | "standby"

@@ -30,11 +30,11 @@ function ProfileEditorForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-6 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]"
+      className="space-y-6 rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-zinc-800">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-500 text-white dark:bg-cyan-500 dark:text-zinc-950">
+          <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-blue-700 text-white dark:bg-blue-600 dark:text-white">
             <User className="h-5 w-5" />
           </div>
           <div>
@@ -64,7 +64,7 @@ function ProfileEditorForm({
             required
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-cyan-400"
+            className="mt-1.5 w-full rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-blue-500"
           />
         </div>
 
@@ -81,7 +81,7 @@ function ProfileEditorForm({
             onChange={(e) =>
               setForm({ ...form, level: e.target.value as AthleteLevel })
             }
-            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-cyan-400"
+            className="mt-1.5 w-full rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-blue-500"
           >
             {LEVELS.map((lvl) => (
               <option key={lvl} value={lvl}>
@@ -104,7 +104,7 @@ function ProfileEditorForm({
             onChange={(e) =>
               setForm({ ...form, primaryBranch: e.target.value as ExerciseId })
             }
-            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-cyan-400"
+            className="mt-1.5 w-full rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-blue-500"
           >
             {EXERCISE_LIST.map((ex) => (
               <option key={ex.id} value={ex.id}>
@@ -131,7 +131,7 @@ function ProfileEditorForm({
               onChange={(e) =>
                 setForm({ ...form, age: Number(e.target.value) || 18 })
               }
-              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-cyan-400"
+              className="mt-1.5 w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-blue-500"
             />
           </div>
           <div>
@@ -150,7 +150,7 @@ function ProfileEditorForm({
               onChange={(e) =>
                 setForm({ ...form, heightCm: Number(e.target.value) || 175 })
               }
-              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-cyan-400"
+              className="mt-1.5 w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-blue-500"
             />
           </div>
           <div>
@@ -169,14 +169,14 @@ function ProfileEditorForm({
               onChange={(e) =>
                 setForm({ ...form, weightKg: Number(e.target.value) || 70 })
               }
-              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-orange-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-cyan-400"
+              className="mt-1.5 w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-[#121216] dark:text-zinc-100 dark:focus:border-blue-500"
             />
           </div>
         </div>
       </div>
 
       {/* Haftalık Hedef Halkası Ayarları */}
-      <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:grid-cols-2 dark:border-zinc-800 dark:bg-[#121216]">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200/80 bg-slate-50/70 p-4 sm:grid-cols-2 dark:border-zinc-800 dark:bg-[#121216]">
         <div>
           <label
             htmlFor="goal-sessions"
@@ -196,7 +196,7 @@ function ProfileEditorForm({
                 weeklySessionGoal: Math.max(1, Number(e.target.value) || 1),
               })
             }
-            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+            className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
           />
         </div>
         <div>
@@ -218,13 +218,13 @@ function ProfileEditorForm({
                 weeklyRepsGoal: Math.max(10, Number(e.target.value) || 10),
               })
             }
-            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+            className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
           />
         </div>
       </div>
 
       {/* Görünüm, Ses ve Kamera Tercihleri */}
-      <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-[#121216]">
+      <div className="space-y-4 rounded-lg border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-[#121216]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
@@ -234,13 +234,13 @@ function ProfileEditorForm({
               Gün Işığı Spor Stüdyosu veya Gece Performans Laboratuvarı
             </p>
           </div>
-          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900">
             <button
               type="button"
               onClick={() => setTheme("light")}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                 theme === "light"
-                  ? "bg-orange-500 text-white"
+                  ? "bg-blue-700 text-white"
                   : "text-slate-600 dark:text-zinc-400"
               }`}
             >
@@ -252,7 +252,7 @@ function ProfileEditorForm({
               onClick={() => setTheme("dark")}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                 theme === "dark"
-                  ? "bg-cyan-500 text-zinc-950"
+                  ? "bg-blue-700 text-white"
                   : "text-slate-600 dark:text-zinc-400"
               }`}
             >
@@ -280,7 +280,7 @@ function ProfileEditorForm({
             onChange={(e) =>
               setForm({ ...form, speechRate: Number(e.target.value) })
             }
-            className="w-40 accent-orange-500 dark:accent-cyan-400"
+            className="w-40 accent-blue-700 dark:accent-blue-500"
             aria-label="Sesli koçluk hızı"
           />
         </div>
@@ -300,7 +300,7 @@ function ProfileEditorForm({
             onChange={(e) =>
               setForm({ ...form, mirrorCamera: e.target.checked })
             }
-            className="h-4 w-4 rounded accent-orange-500 dark:accent-cyan-400"
+            className="h-4 w-4 rounded accent-blue-700 dark:accent-blue-500"
           />
         </label>
       </div>
@@ -308,7 +308,7 @@ function ProfileEditorForm({
       <div className="flex items-center justify-between pt-1">
         <div>
           {savedNotice && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-cyan-400">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400">
               <Check className="h-4 w-4" />
               Profil ve cihaz ayarları kaydedildi.
             </span>
@@ -317,7 +317,7 @@ function ProfileEditorForm({
 
         <button
           type="submit"
-          className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+          className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
         >
           <Save className="h-4 w-4" />
           <span>Ayarları Kaydet</span>

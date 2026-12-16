@@ -163,12 +163,12 @@ function AthleteDetailContent() {
   if (errorMsg || !athlete) {
     return (
       <div className="mx-auto max-w-4xl space-y-4 px-4 py-12">
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300">
+        <div className="rounded-lg border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300">
           {errorMsg || "Sporcu bulunamadı veya görüntüleme yetkiniz yok."}
         </div>
         <Link
           href="/sporcular"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline dark:text-cyan-400"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Sporcu Kadrosuna Dön</span>
@@ -195,7 +195,7 @@ function AthleteDetailContent() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Link
           href="/sporcular"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-cyan-400"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-blue-700 dark:text-zinc-400 dark:hover:text-blue-400"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Sporcu Kadrosuna Dön</span>
@@ -213,7 +213,7 @@ function AthleteDetailContent() {
                   kvkkNote: organization?.kvkkVideoPolicyNote,
                 })
               }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
             >
               <Download className="h-3.5 w-3.5" />
               <span>İlerleme Raporu PDF</span>
@@ -221,7 +221,7 @@ function AthleteDetailContent() {
           )}
           <Link
             href={`/analiz?athleteId=${athlete.id}&brans=${athlete.primaryBranch}`}
-            className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+            className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
           >
             <Play className="h-3.5 w-3.5 fill-current" />
             <span>Bu Sporcu İçin Analiz Başlat</span>
@@ -230,13 +230,13 @@ function AthleteDetailContent() {
       </div>
 
       {/* Sporcu Künyesi & KPI */}
-      <div className="grid grid-cols-1 gap-5 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs lg:grid-cols-12 dark:border-zinc-800 dark:bg-[#18181B]">
+      <div className="grid grid-cols-1 gap-5 rounded-lg border border-slate-200/90 bg-white p-6 lg:grid-cols-12 dark:border-zinc-800 dark:bg-[#18181B]">
         <div className="space-y-2 lg:col-span-7">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-orange-50 px-3 py-0.5 text-xs font-semibold text-orange-700 dark:bg-cyan-500/15 dark:text-cyan-300">
+            <span className="rounded-md bg-blue-50 px-3 py-0.5 text-xs font-semibold text-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
               {EXERCISES[athlete.primaryBranch].label}
             </span>
-            <span className="rounded-full bg-slate-100 px-3 py-0.5 text-xs font-semibold text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
+            <span className="rounded-md bg-slate-100 px-3 py-0.5 text-xs font-semibold text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
               {team ? team.name : "Bireysel"} • {athlete.level}
             </span>
           </div>
@@ -248,14 +248,14 @@ function AthleteDetailContent() {
             {athlete.weightKg} kg
           </p>
           {athlete.injuryNotes && (
-            <p className="mt-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+            <p className="mt-2 rounded-md border border-amber-200/80 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
               <strong>Klinik / Sakatlık Notu:</strong> {athlete.injuryNotes}
             </p>
           )}
         </div>
 
         <div className="grid grid-cols-3 gap-3 lg:col-span-5">
-          <div className="rounded-2xl bg-slate-50 p-4 dark:bg-[#121216]">
+          <div className="rounded-lg bg-slate-50 p-4 dark:bg-[#121216]">
             <span className="text-[11px] text-slate-500 dark:text-zinc-400">
               Toplam Seans
             </span>
@@ -263,15 +263,15 @@ function AthleteDetailContent() {
               {stats.count}
             </p>
           </div>
-          <div className="rounded-2xl bg-slate-50 p-4 dark:bg-[#121216]">
+          <div className="rounded-lg bg-slate-50 p-4 dark:bg-[#121216]">
             <span className="text-[11px] text-slate-500 dark:text-zinc-400">
               Ort. Form Puanı
             </span>
-            <p className="mt-1 font-mono text-xl font-bold text-orange-600 dark:text-cyan-400">
+            <p className="mt-1 font-mono text-xl font-bold text-blue-700 dark:text-blue-400">
               {stats.avgScore !== null ? `${stats.avgScore}` : "--"}
             </p>
           </div>
-          <div className="rounded-2xl bg-slate-50 p-4 dark:bg-[#121216]">
+          <div className="rounded-lg bg-slate-50 p-4 dark:bg-[#121216]">
             <span className="text-[11px] text-slate-500 dark:text-zinc-400">
               Toplam Tekrar
             </span>
@@ -283,7 +283,7 @@ function AthleteDetailContent() {
       </div>
 
       {statusMsg && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300">
+        <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{statusMsg}</span>
         </div>
@@ -291,7 +291,7 @@ function AthleteDetailContent() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Sol: Program Atamaları */}
-        <div className="space-y-4 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs lg:col-span-5 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="space-y-4 rounded-lg border border-slate-200/90 bg-white p-6 lg:col-span-5 dark:border-zinc-800 dark:bg-[#18181B]">
           <h2 className="text-base font-bold text-slate-900 dark:text-zinc-50">
             Atanan Antrenman Görevleri ({assignments.length})
           </h2>
@@ -299,7 +299,7 @@ function AthleteDetailContent() {
           {isStaff && (
             <form
               onSubmit={handleAssignTask}
-              className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3.5 dark:border-zinc-800 dark:bg-[#121216]"
+              className="space-y-2.5 rounded-lg border border-slate-200/80 bg-slate-50/80 p-3.5 dark:border-zinc-800 dark:bg-[#121216]"
             >
               <input
                 type="text"
@@ -307,13 +307,13 @@ function AthleteDetailContent() {
                 value={asgTitle}
                 onChange={(e) => setAsgTitle(e.target.value)}
                 placeholder="Görev başlığı (Örn. Haftalık Şınav Değerlendirmesi)"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               />
               <div className="grid grid-cols-3 gap-2">
                 <select
                   value={asgExercise}
                   onChange={(e) => setAsgExercise(e.target.value as ExerciseId)}
-                  className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                 >
                   {EXERCISE_LIST.map((ex) => (
                     <option key={ex.id} value={ex.id}>
@@ -327,19 +327,19 @@ function AthleteDetailContent() {
                   max={20}
                   value={asgSets}
                   onChange={(e) => setAsgSets(Number(e.target.value))}
-                  className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                 />
                 <input
                   type="text"
                   required
                   value={asgReps}
                   onChange={(e) => setAsgReps(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                 />
               </div>
               <button
                 type="submit"
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-cyan-500 dark:text-zinc-950"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:text-white"
               >
                 <CalendarPlus className="h-3.5 w-3.5" />
                 <span>Sporcuya Görev Ata</span>
@@ -356,7 +356,7 @@ function AthleteDetailContent() {
               assignments.map((asg) => (
                 <div
                   key={asg.id}
-                  className="flex items-start justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-zinc-800 dark:bg-[#121216]"
+                  className="flex items-start justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-zinc-800 dark:bg-[#121216]"
                 >
                   <div>
                     <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">
@@ -367,7 +367,7 @@ function AthleteDetailContent() {
                     </p>
                     <Link
                       href={`/analiz?athleteId=${athlete.id}&brans=${asg.exerciseId}`}
-                      className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-orange-600 hover:underline dark:text-cyan-400"
+                      className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
                     >
                       Stüdyoda Uygula →
                     </Link>
@@ -376,7 +376,7 @@ function AthleteDetailContent() {
                     type="button"
                     onClick={() => void handleToggleAssignment(asg)}
                     aria-label={`${asg.title} durumunu değiştir`}
-                    className="shrink-0 text-slate-500 hover:text-emerald-600 dark:text-zinc-400 dark:hover:text-cyan-400"
+                    className="shrink-0 text-slate-500 hover:text-emerald-600 dark:text-zinc-400 dark:hover:text-blue-400"
                   >
                     {asg.status === "completed" ? (
                       <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
@@ -391,7 +391,7 @@ function AthleteDetailContent() {
         </div>
 
         {/* Sağ: Oturumlar, Antrenör Notları & PDF */}
-        <div className="space-y-4 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs lg:col-span-7 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="space-y-4 rounded-lg border border-slate-200/90 bg-white p-6 lg:col-span-7 dark:border-zinc-800 dark:bg-[#18181B]">
           <h2 className="text-base font-bold text-slate-900 dark:text-zinc-50">
             Sporcu Analiz Oturumları & Antrenör Değerlendirmeleri ({sessions.length})
           </h2>
@@ -410,7 +410,7 @@ function AthleteDetailContent() {
                 .map((s) => (
                   <div
                     key={s.id}
-                    className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-[#121216]"
+                    className="space-y-2.5 rounded-lg border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-[#121216]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -424,7 +424,7 @@ function AthleteDetailContent() {
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <span className="rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 font-mono text-xs font-bold text-orange-700 dark:border-cyan-500/40 dark:bg-cyan-500/10 dark:text-cyan-300">
+                        <span className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 font-mono text-xs font-bold text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
                           {s.formScore} p
                         </span>
                         <button
@@ -451,7 +451,7 @@ function AthleteDetailContent() {
                     </p>
 
                     {s.coachNotes && editingNoteId !== s.id && (
-                      <p className="rounded-xl border border-blue-200/80 bg-blue-50/70 px-3 py-2 text-xs text-blue-900 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-200">
+                      <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
                         <FileText className="mr-1.5 inline h-3.5 w-3.5" />
                         <strong>Antrenör Notu:</strong> {s.coachNotes}
                       </p>
@@ -465,12 +465,12 @@ function AthleteDetailContent() {
                             value={noteDraft}
                             onChange={(e) => setNoteDraft(e.target.value)}
                             placeholder="Teknik veya klinik inceleme notu ekleyin..."
-                            className="min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                            className="min-w-[200px] flex-1 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                           />
                           <button
                             type="button"
                             onClick={() => void handleSaveCoachNote(s.id)}
-                            className="inline-flex items-center gap-1 rounded-xl bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white dark:bg-cyan-500 dark:text-zinc-950"
+                            className="inline-flex items-center gap-1 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white dark:bg-blue-600 dark:text-white"
                           >
                             <Save className="h-3 w-3" />
                             <span>Kaydet</span>
@@ -483,7 +483,7 @@ function AthleteDetailContent() {
                             setEditingNoteId(s.id);
                             setNoteDraft(s.coachNotes ?? "");
                           }}
-                          className="text-[11px] font-semibold text-blue-700 hover:underline dark:text-cyan-400"
+                          className="text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
                         >
                           {s.coachNotes ? "Antrenör Notunu Düzenle" : "+ Antrenör Notu Ekle"}
                         </button>

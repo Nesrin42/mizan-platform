@@ -11,6 +11,7 @@ import {
 import type { LiveSkeleton3DPayload } from "@/components/Skeleton3DViewer";
 import { EXERCISES } from "@/lib/exercises";
 import type {
+  AnalysisSourceMode,
   CameraStatus,
   CoachingLogEntry,
   ExerciseId,
@@ -101,6 +102,14 @@ export function usePoseAnalysis({
     useState<CameraStatus | null>(null);
   const cameraStatus = runtimeCameraStatus ?? hardwareStatus;
 
+  const [sourceMode, setSourceMode] = useState<AnalysisSourceMode>("camera");
+  const [videoObjectUrl, setVideoObjectUrl] = useState<string | null>(null);
+  const [videoFileName, setVideoFileName] = useState<string | null>(null);
+  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+  const [videoCurrentTime, setVideoCurrentTime] = useState(0);
+  const [videoDuration, setVideoDuration] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState<0.5 | 1>(1);
+
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isModelLoading, setIsModelLoading] = useState(false);
   const [poseDetected, setPoseDetected] = useState(false);
@@ -119,7 +128,7 @@ export function usePoseAnalysis({
       id: "init-1",
       timestamp: "--:--:--",
       message:
-        "Stüdyo beklemede. Canlı kamera ve MediaPipe iskelet analizini başlatabilirsiniz.",
+        "Stüdyo beklemede. Canlı kamera veya video yükleme modundan MediaPipe iskelet analizini başlatabilirsiniz.",
       severity: "info",
     },
   ]);
@@ -139,6 +148,13 @@ export function usePoseAnalysis({
   const sessionTelemetryRef = useRef<SessionTelemetryAccumulator>(
     createEmptyTelemetry()
   );
+
+  const sourceModeRef = useRef<AnalysisSourceMode>("camera");
+  const videoObjectUrlRef = useRef<string | null>(null);
+  const playbackRateRef = useRef<0.5 | 1>(1);
+  const activeVideoDurationMsRef = useRef<number>(0);
+  const evalClockMsRef = useRef<number>(1000);
+  const videoLoadTokenRef = useRef<number>(0);
 
   const onVoiceCueRef = useRef(onVoiceCue);
   const themeRef = useRef(theme);
@@ -217,13 +233,30 @@ export function usePoseAnalysis({
     [emitLivePose, pushLog]
   );
 
-  const stopMediaTracks = useCallback(() => {
+  const revokeVideoObjectUrl = useCallback(() => {
+    if (videoObjectUrlRef.current) {
+      URL.revokeObjectURL(videoObjectUrlRef.current);
+      videoObjectUrlRef.current = null;
+    }
+    setVideoObjectUrl(null);
+    setVideoFileName(null);
+    setVideoCurrentTime(0);
+    setVideoDuration(0);
+    setIsVideoPlaying(false);
+  }, []);
+
+  const stopMediaTracks = useCallback((clearVideoSrc = false) => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
     if (videoRef.current) {
+      videoRef.current.pause();
       videoRef.current.srcObject = null;
+      if (clearVideoSrc) {
+        videoRef.current.removeAttribute("src");
+        videoRef.current.load();
+      }
     }
     const canvas = canvasRef.current;
     if (canvas) {
@@ -234,15 +267,23 @@ export function usePoseAnalysis({
 
   const stopAnalysis = useCallback(
     (saveIfMeaningful = true) => {
+      videoLoadTokenRef.current += 1;
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
-      stopMediaTracks();
+      stopMediaTracks(false);
 
-      const durationSec = startTimeRef.current
-        ? Math.max(1, Math.round((performance.now() - startTimeRef.current) / 1000))
-        : 0;
+      const durationSec =
+        sourceModeRef.current === "video"
+          ? Math.max(
+              1,
+              Math.round(activeVideoDurationMsRef.current / 1000) ||
+                Math.round(videoRef.current?.currentTime || 0)
+            )
+          : startTimeRef.current
+          ? Math.max(1, Math.round((performance.now() - startTimeRef.current) / 1000))
+          : 0;
 
       const isPlankHold = EXERCISES[exerciseId].isStaticHold;
       const validPlankSec = Math.floor(poseContextRef.current.holdValidSeconds);
@@ -357,8 +398,10 @@ export function usePoseAnalysis({
       hasValidPoseRef.current = false;
       lastPoseDetectedAtRef.current = 0;
       sessionTelemetryRef.current = createEmptyTelemetry();
+      activeVideoDurationMsRef.current = 0;
       setIsAnalyzing(false);
       setIsModelLoading(false);
+      setIsVideoPlaying(false);
       setPoseDetected(false);
       emitLivePose(null);
       setFps(null);
@@ -371,23 +414,273 @@ export function usePoseAnalysis({
 
   useEffect(() => {
     return () => {
+      videoLoadTokenRef.current += 1;
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-      stopMediaTracks();
+      stopMediaTracks(true);
+      if (videoObjectUrlRef.current) {
+        URL.revokeObjectURL(videoObjectUrlRef.current);
+        videoObjectUrlRef.current = null;
+      }
     };
   }, [stopMediaTracks]);
 
-  const startAnalysis = useCallback(async () => {
+  const startPoseLoop = useCallback(() => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
-    stopMediaTracks();
-    setErrorMessage(null);
+
+    startTimeRef.current = performance.now();
+    lastUiSyncRef.current = 0;
+    fpsWindowStartRef.current = performance.now();
+    frameCountRef.current = 0;
+
+    const loop = (now: number) => {
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      const landmarker = landmarkerRef.current;
+
+      if (!video || !canvas || !landmarker) {
+        rafRef.current = requestAnimationFrame(loop);
+        return;
+      }
+
+      const isVideoMode = sourceModeRef.current === "video";
+      const canProcessFrame =
+        video.readyState >= 2 &&
+        video.videoWidth > 0 &&
+        video.videoHeight > 0 &&
+        (!isVideoMode || !video.seeking) &&
+        video.currentTime !== lastVideoTimeRef.current;
+
+      if (canProcessFrame) {
+        const prevVideoTime = lastVideoTimeRef.current;
+        lastVideoTimeRef.current = video.currentTime;
+
+        let evalTimestampMs = now;
+        if (isVideoMode) {
+          const rawDeltaSec =
+            prevVideoTime >= 0 ? video.currentTime - prevVideoTime : 0;
+          const isNormalForwardStep = rawDeltaSec > 0 && rawDeltaSec <= 0.5;
+          const stepMs = isNormalForwardStep
+            ? Math.max(1, Math.round(rawDeltaSec * 1000))
+            : 16;
+          evalClockMsRef.current += stepMs;
+          if (isNormalForwardStep) {
+            activeVideoDurationMsRef.current += stepMs;
+          }
+          evalTimestampMs = evalClockMsRef.current;
+        }
+
+        // Canvas boyutunu gerçek video çözünürlüğüyle birebir eşitle
+        if (
+          canvas.width !== video.videoWidth ||
+          canvas.height !== video.videoHeight
+        ) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+        }
+
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+          let result;
+          try {
+            result = detectPoseForVideo(landmarker, video, now);
+          } catch {
+            if (rafRef.current !== null) {
+              cancelAnimationFrame(rafRef.current);
+              rafRef.current = null;
+            }
+            if (isVideoMode) {
+              video.pause();
+            }
+            setIsAnalyzing(false);
+            setIsVideoPlaying(false);
+            setErrorMessage(
+              "Video karesi çözümlenemedi. Lütfen uyumlu bir MP4, WebM veya MOV dosyası deneyin."
+            );
+            pushLog("Video karesi MediaPipe ile işlenemedi.", "warning");
+            return;
+          }
+
+          const landmarks = result.landmarks?.[0];
+          const effectiveMirror = isVideoMode ? false : mirrorRef.current;
+
+          if (landmarks && landmarks.length > 0) {
+            const evalResult = evaluatePoseFrame(
+              exerciseId,
+              landmarks,
+              poseContextRef.current,
+              evalTimestampMs
+            );
+            poseContextRef.current = evalResult.nextContext;
+
+            if (evalResult.repIncremented) {
+              repCountRef.current += 1;
+              setRepCount(repCountRef.current);
+            }
+
+            const telemetry = sessionTelemetryRef.current;
+            if (evalResult.incompleteRepDetected) {
+              telemetry.incompleteReps += 1;
+            }
+            for (const m of evalResult.metrics) {
+              if (m.angle === null) continue;
+              const prev = telemetry.metricStats[m.id];
+              if (!prev) {
+                telemetry.metricStats[m.id] = {
+                  sum: m.angle,
+                  count: 1,
+                  min: m.angle,
+                  max: m.angle,
+                };
+              } else {
+                prev.sum += m.angle;
+                prev.count += 1;
+                if (m.angle < prev.min) prev.min = m.angle;
+                if (m.angle > prev.max) prev.max = m.angle;
+              }
+            }
+            if (!EXERCISES[exerciseId].isStaticHold) {
+              const dtSec =
+                telemetry.lastPoseFrameMs !== null
+                  ? Math.max(
+                      0,
+                      Math.min(
+                        0.25,
+                        (evalTimestampMs - telemetry.lastPoseFrameMs) / 1000
+                      )
+                    )
+                  : 0;
+              const noMetricWarning = evalResult.metrics.every(
+                (m) => m.status !== "warning"
+              );
+              if (evalResult.instantScore >= 75 && noMetricWarning) {
+                telemetry.validFormSeconds += dtSec;
+              }
+            }
+            telemetry.lastPoseFrameMs = evalTimestampMs;
+            hasValidPoseRef.current = true;
+            lastPoseDetectedAtRef.current = now;
+
+            if (evalResult.instantScore > 0) {
+              scoreAccumulatorRef.current.push(evalResult.instantScore);
+            }
+            if (evalResult.metrics[0]?.angle !== null) {
+              primaryAngleAccumulatorRef.current.push(
+                evalResult.metrics[0].angle
+              );
+            }
+
+            drawSkeletonOverlay(
+              ctx,
+              canvas.width,
+              canvas.height,
+              landmarks,
+              evalResult.metrics,
+              evalResult.activeSide,
+              effectiveMirror,
+              themeRef.current
+            );
+
+            const livePayload = live3DPayloadRef.current;
+            livePayload.landmarks = landmarks;
+            livePayload.worldLandmarks = result.worldLandmarks?.[0];
+            livePayload.mirror = effectiveMirror;
+            livePayload.activeSide = evalResult.activeSide;
+            livePayload.hasWarning = evalResult.metrics.some(
+              (m) => m.status === "warning"
+            );
+            emitLivePose(livePayload);
+
+            if (
+              evalResult.cue &&
+              (evalResult.repIncremented ||
+                evalResult.incompleteRepDetected ||
+                now - lastLogTimeRef.current > 2400)
+            ) {
+              lastLogTimeRef.current = now;
+              pushLog(evalResult.cue.message, evalResult.cue.severity);
+              onVoiceCueRef.current?.(evalResult.cue.message);
+              if (evalResult.cue.severity === "warning") {
+                sessionTelemetryRef.current.errorCounts[evalResult.cue.message] =
+                  (sessionTelemetryRef.current.errorCounts[
+                    evalResult.cue.message
+                  ] ?? 0) + 1;
+              }
+            }
+
+            if (now - lastUiSyncRef.current > 90) {
+              lastUiSyncRef.current = now;
+              setPoseDetected(true);
+              setActiveSide(evalResult.activeSide);
+              setMetrics(evalResult.metrics);
+              setValidHoldSeconds(
+                Math.floor(evalResult.nextContext.holdValidSeconds)
+              );
+              setElapsedSeconds(
+                isVideoMode
+                  ? Math.floor(activeVideoDurationMsRef.current / 1000)
+                  : Math.floor((now - startTimeRef.current) / 1000)
+              );
+              if (isVideoMode && Number.isFinite(video.currentTime)) {
+                setVideoCurrentTime(video.currentTime);
+              }
+              if (scoreAccumulatorRef.current.length > 0) {
+                const avg = Math.round(
+                  scoreAccumulatorRef.current.reduce((a, b) => a + b, 0) /
+                    scoreAccumulatorRef.current.length
+                );
+                setFormScore(avg);
+              }
+            }
+          } else {
+            // Son geçerli MediaPipe pozunu koru: kişi sabit durduğunda veya kısa süre algılanamadığında 3D iskeleti silme
+            sessionTelemetryRef.current.lastPoseFrameMs = null;
+            if (now - lastUiSyncRef.current > 200) {
+              lastUiSyncRef.current = now;
+              const missingMs =
+                lastPoseDetectedAtRef.current > 0
+                  ? now - lastPoseDetectedAtRef.current
+                  : 9999;
+              if (!hasValidPoseRef.current || missingMs >= 900) {
+                setPoseDetected(false);
+              }
+              setElapsedSeconds(
+                isVideoMode
+                  ? Math.floor(activeVideoDurationMsRef.current / 1000)
+                  : Math.floor((now - startTimeRef.current) / 1000)
+              );
+              if (isVideoMode && Number.isFinite(video.currentTime)) {
+                setVideoCurrentTime(video.currentTime);
+              }
+            }
+          }
+        }
+
+        frameCountRef.current += 1;
+        if (now - fpsWindowStartRef.current >= 1000) {
+          setFps(frameCountRef.current);
+          frameCountRef.current = 0;
+          fpsWindowStartRef.current = now;
+        }
+      }
+
+      rafRef.current = requestAnimationFrame(loop);
+    };
+
+    rafRef.current = requestAnimationFrame(loop);
+  }, [emitLivePose, exerciseId, pushLog]);
+
+  const resetSessionMetrics = useCallback(() => {
     poseContextRef.current = createInitialPoseContext();
     repCountRef.current = 0;
     scoreAccumulatorRef.current = [];
     primaryAngleAccumulatorRef.current = [];
     lastVideoTimeRef.current = -1;
+    activeVideoDurationMsRef.current = 0;
     hasValidPoseRef.current = false;
     lastPoseDetectedAtRef.current = 0;
     sessionTelemetryRef.current = createEmptyTelemetry();
@@ -396,6 +689,155 @@ export function usePoseAnalysis({
     setFormScore(null);
     setElapsedSeconds(0);
     setPoseDetected(false);
+    emitLivePose(null);
+    setMetrics(buildIdleMetrics(exerciseId));
+  }, [emitLivePose, exerciseId]);
+
+  const waitForVideoReady = useCallback(
+    (video: HTMLVideoElement, token: number): Promise<void> => {
+      if (video.error) {
+        return Promise.reject(new Error("VIDEO_PLAYBACK_ERROR"));
+      }
+      if (video.readyState >= 2 && video.videoWidth > 0) {
+        return Promise.resolve();
+      }
+      return new Promise<void>((resolve, reject) => {
+        const cleanup = () => {
+          video.removeEventListener("loadeddata", handleLoaded);
+          video.removeEventListener("canplay", handleLoaded);
+          video.removeEventListener("error", handleError);
+        };
+        const handleLoaded = () => {
+          if (videoLoadTokenRef.current !== token) {
+            cleanup();
+            reject(new Error("VIDEO_LOAD_ABORTED"));
+            return;
+          }
+          if (video.videoWidth > 0) {
+            cleanup();
+            resolve();
+          }
+        };
+        const handleError = () => {
+          cleanup();
+          reject(new Error("VIDEO_PLAYBACK_ERROR"));
+        };
+        video.addEventListener("loadeddata", handleLoaded);
+        video.addEventListener("canplay", handleLoaded);
+        video.addEventListener("error", handleError);
+      });
+    },
+    []
+  );
+
+  const startVideoAnalysis = useCallback(
+    async (restartFromBeginning = true) => {
+      const url = videoObjectUrlRef.current;
+      const video = videoRef.current;
+      if (!url || !video) {
+        setErrorMessage("Lütfen önce analiz edilecek bir video dosyası seçin.");
+        return;
+      }
+
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+
+      const token = ++videoLoadTokenRef.current;
+      setErrorMessage(null);
+      resetSessionMetrics();
+
+      if (video.src !== url) {
+        video.srcObject = null;
+        video.src = url;
+        video.playbackRate = playbackRateRef.current;
+        video.load();
+      } else if (restartFromBeginning) {
+        video.pause();
+        video.currentTime = 0;
+        setVideoCurrentTime(0);
+      }
+
+      setIsModelLoading(true);
+      pushLog(
+        "MediaPipe PoseLandmarker modeli video analizi için hazırlanıyor...",
+        "info"
+      );
+
+      try {
+        await waitForVideoReady(video, token);
+        const landmarker = await getPoseLandmarker();
+        if (videoLoadTokenRef.current !== token) {
+          return;
+        }
+        landmarkerRef.current = landmarker;
+      } catch (err) {
+        if (videoLoadTokenRef.current !== token) {
+          return;
+        }
+        setIsModelLoading(false);
+        setIsAnalyzing(false);
+        setIsVideoPlaying(false);
+        if (err instanceof Error && err.message === "VIDEO_PLAYBACK_ERROR") {
+          setErrorMessage(
+            "Video dosyası tarayıcıda oynatılamadı. Desteklenen bir biçim/kodek (MP4 H.264, WebM veya uyumlu MOV) seçin."
+          );
+          pushLog("Video dosyası oynatma veya kodek hatası.", "warning");
+        } else {
+          setErrorMessage(
+            "MediaPipe PoseLandmarker modeli yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin."
+          );
+          pushLog("PoseLandmarker modeli yüklenemedi.", "warning");
+        }
+        return;
+      }
+
+      video.playbackRate = playbackRateRef.current;
+      if (Number.isFinite(video.duration)) {
+        setVideoDuration(video.duration);
+      }
+
+      setIsModelLoading(false);
+      setIsAnalyzing(true);
+      pushLog(
+        `${EXERCISES[exerciseId].label} için video iskelet analizi başlatıldı.`,
+        "success"
+      );
+      onVoiceCueRef.current?.(
+        `${EXERCISES[exerciseId].label} video analizi başlatıldı.`
+      );
+
+      startPoseLoop();
+
+      try {
+        await video.play();
+        setIsVideoPlaying(true);
+      } catch {
+        setIsVideoPlaying(false);
+        pushLog(
+          "Video oynatma bekleniyor. Oynat düğmesiyle analize devam edebilirsiniz.",
+          "info"
+        );
+      }
+    },
+    [exerciseId, pushLog, resetSessionMetrics, startPoseLoop, waitForVideoReady]
+  );
+
+  const startAnalysis = useCallback(async () => {
+    if (sourceModeRef.current === "video") {
+      await startVideoAnalysis(true);
+      return;
+    }
+
+    videoLoadTokenRef.current += 1;
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    stopMediaTracks(true);
+    setErrorMessage(null);
+    resetSessionMetrics();
 
     if (
       typeof navigator === "undefined" ||
@@ -434,14 +876,14 @@ export function usePoseAnalysis({
 
     setIsModelLoading(true);
     pushLog(
-      "MediaPipe PoseLandmarker yapay zeka modeli yükleniyor...",
+      "MediaPipe PoseLandmarker poz algılama modeli yükleniyor...",
       "info"
     );
 
     try {
       landmarkerRef.current = await getPoseLandmarker();
     } catch {
-      stopMediaTracks();
+      stopMediaTracks(true);
       setIsModelLoading(false);
       setRuntimeCameraStatus("ready");
       setErrorMessage(
@@ -461,214 +903,208 @@ export function usePoseAnalysis({
       `${EXERCISES[exerciseId].label} analizi başlatıldı. Kadraja yerleşebilirsiniz.`
     );
 
-    startTimeRef.current = performance.now();
-    lastUiSyncRef.current = 0;
-    fpsWindowStartRef.current = performance.now();
-    frameCountRef.current = 0;
+    startPoseLoop();
+  }, [
+    exerciseId,
+    pushLog,
+    resetSessionMetrics,
+    startPoseLoop,
+    startVideoAnalysis,
+    stopMediaTracks,
+  ]);
 
-    const loop = (now: number) => {
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-      const landmarker = landmarkerRef.current;
+  const switchSourceMode = useCallback(
+    (nextMode: AnalysisSourceMode) => {
+      if (sourceModeRef.current === nextMode) return;
+      videoLoadTokenRef.current += 1;
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      stopMediaTracks(true);
+      revokeVideoObjectUrl();
+      resetSessionMetrics();
+      setIsAnalyzing(false);
+      setIsModelLoading(false);
+      setFps(null);
+      setErrorMessage(null);
+      setRuntimeCameraStatus((prev) =>
+        prev === "denied" || prev === "unsupported" ? prev : null
+      );
+      sourceModeRef.current = nextMode;
+      setSourceMode(nextMode);
+      pushLog(
+        nextMode === "video"
+          ? "Video yükleme modu seçildi. Yerel MP4, WebM veya MOV dosyası seçebilirsiniz."
+          : "Canlı kamera moduna geçildi.",
+        "info"
+      );
+    },
+    [pushLog, resetSessionMetrics, revokeVideoObjectUrl, stopMediaTracks]
+  );
 
-      if (!video || !canvas || !landmarker) {
-        rafRef.current = requestAnimationFrame(loop);
-        return;
+  const selectVideoFile = useCallback(
+    (file: File | null) => {
+      if (!file) return;
+      videoLoadTokenRef.current += 1;
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      stopMediaTracks(true);
+      revokeVideoObjectUrl();
+      resetSessionMetrics();
+      setIsAnalyzing(false);
+      setIsModelLoading(false);
+      setFps(null);
+      setErrorMessage(null);
+
+      sourceModeRef.current = "video";
+      setSourceMode("video");
+
+      const nextUrl = URL.createObjectURL(file);
+      videoObjectUrlRef.current = nextUrl;
+      setVideoObjectUrl(nextUrl);
+      setVideoFileName(file.name);
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+        videoRef.current.src = nextUrl;
+        videoRef.current.playbackRate = playbackRateRef.current;
+        videoRef.current.load();
       }
 
-      if (
-        video.readyState >= 2 &&
-        video.videoWidth > 0 &&
-        video.videoHeight > 0 &&
-        video.currentTime !== lastVideoTimeRef.current
-      ) {
-        lastVideoTimeRef.current = video.currentTime;
+      pushLog(`Video seçildi: ${file.name}`, "info");
+      void startVideoAnalysis(true);
+    },
+    [pushLog, resetSessionMetrics, revokeVideoObjectUrl, startVideoAnalysis, stopMediaTracks]
+  );
 
-        // Canvas boyutunu gerçek video çözünürlüğüyle birebir eşitle
-        if (
-          canvas.width !== video.videoWidth ||
-          canvas.height !== video.videoHeight
-        ) {
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-        }
-
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-          const result = detectPoseForVideo(landmarker, video, now);
-          const landmarks = result.landmarks?.[0];
-
-          if (landmarks && landmarks.length > 0) {
-            const evalResult = evaluatePoseFrame(
-              exerciseId,
-              landmarks,
-              poseContextRef.current,
-              now
-            );
-            poseContextRef.current = evalResult.nextContext;
-
-            if (evalResult.repIncremented) {
-              repCountRef.current += 1;
-              setRepCount(repCountRef.current);
-            }
-
-            const telemetry = sessionTelemetryRef.current;
-            if (evalResult.incompleteRepDetected) {
-              telemetry.incompleteReps += 1;
-            }
-            for (const m of evalResult.metrics) {
-              if (m.angle === null) continue;
-              const prev = telemetry.metricStats[m.id];
-              if (!prev) {
-                telemetry.metricStats[m.id] = {
-                  sum: m.angle,
-                  count: 1,
-                  min: m.angle,
-                  max: m.angle,
-                };
-              } else {
-                prev.sum += m.angle;
-                prev.count += 1;
-                if (m.angle < prev.min) prev.min = m.angle;
-                if (m.angle > prev.max) prev.max = m.angle;
-              }
-            }
-            if (!EXERCISES[exerciseId].isStaticHold) {
-              const dtSec =
-                telemetry.lastPoseFrameMs !== null
-                  ? Math.max(
-                      0,
-                      Math.min(0.25, (now - telemetry.lastPoseFrameMs) / 1000)
-                    )
-                  : 0;
-              const noMetricWarning = evalResult.metrics.every(
-                (m) => m.status !== "warning"
-              );
-              if (evalResult.instantScore >= 75 && noMetricWarning) {
-                telemetry.validFormSeconds += dtSec;
-              }
-            }
-            telemetry.lastPoseFrameMs = now;
-            hasValidPoseRef.current = true;
-            lastPoseDetectedAtRef.current = now;
-
-            if (evalResult.instantScore > 0) {
-              scoreAccumulatorRef.current.push(evalResult.instantScore);
-            }
-            if (evalResult.metrics[0]?.angle !== null) {
-              primaryAngleAccumulatorRef.current.push(
-                evalResult.metrics[0].angle
-              );
-            }
-
-            drawSkeletonOverlay(
-              ctx,
-              canvas.width,
-              canvas.height,
-              landmarks,
-              evalResult.metrics,
-              evalResult.activeSide,
-              mirrorRef.current,
-              themeRef.current
-            );
-
-            const livePayload = live3DPayloadRef.current;
-            livePayload.landmarks = landmarks;
-            livePayload.worldLandmarks = result.worldLandmarks?.[0];
-            livePayload.mirror = mirrorRef.current;
-            livePayload.activeSide = evalResult.activeSide;
-            livePayload.hasWarning = evalResult.metrics.some(
-              (m) => m.status === "warning"
-            );
-            emitLivePose(livePayload);
-
-            if (
-              evalResult.cue &&
-              (evalResult.repIncremented ||
-                evalResult.incompleteRepDetected ||
-                now - lastLogTimeRef.current > 2400)
-            ) {
-              lastLogTimeRef.current = now;
-              pushLog(evalResult.cue.message, evalResult.cue.severity);
-              onVoiceCueRef.current?.(evalResult.cue.message);
-              if (evalResult.cue.severity === "warning") {
-                sessionTelemetryRef.current.errorCounts[evalResult.cue.message] =
-                  (sessionTelemetryRef.current.errorCounts[
-                    evalResult.cue.message
-                  ] ?? 0) + 1;
-              }
-            }
-
-            if (now - lastUiSyncRef.current > 90) {
-              lastUiSyncRef.current = now;
-              setPoseDetected(true);
-              setActiveSide(evalResult.activeSide);
-              setMetrics(evalResult.metrics);
-              setValidHoldSeconds(
-                Math.floor(evalResult.nextContext.holdValidSeconds)
-              );
-              setElapsedSeconds(Math.floor((now - startTimeRef.current) / 1000));
-              if (scoreAccumulatorRef.current.length > 0) {
-                const avg = Math.round(
-                  scoreAccumulatorRef.current.reduce((a, b) => a + b, 0) /
-                    scoreAccumulatorRef.current.length
-                );
-                setFormScore(avg);
-              }
-            }
-          } else {
-            // Son geçerli MediaPipe pozunu koru: kişi sabit durduğunda veya kısa süre algılanamadığında 3D iskeleti silme
-            sessionTelemetryRef.current.lastPoseFrameMs = null;
-            if (now - lastUiSyncRef.current > 200) {
-              lastUiSyncRef.current = now;
-              const missingMs =
-                lastPoseDetectedAtRef.current > 0
-                  ? now - lastPoseDetectedAtRef.current
-                  : 9999;
-              if (!hasValidPoseRef.current || missingMs >= 900) {
-                setPoseDetected(false);
-              }
-              setElapsedSeconds(Math.floor((now - startTimeRef.current) / 1000));
-            }
-          }
-        }
-
-        frameCountRef.current += 1;
-        if (now - fpsWindowStartRef.current >= 1000) {
-          setFps(frameCountRef.current);
-          frameCountRef.current = 0;
-          fpsWindowStartRef.current = now;
-        }
+  const toggleVideoPlayPause = useCallback(async () => {
+    const video = videoRef.current;
+    if (sourceModeRef.current !== "video" || !video || !videoObjectUrlRef.current) {
+      return;
+    }
+    if (!isAnalyzing) {
+      await startVideoAnalysis(false);
+      return;
+    }
+    if (video.paused || video.ended) {
+      if (video.ended || (Number.isFinite(video.duration) && video.currentTime >= video.duration)) {
+        video.currentTime = 0;
+        setVideoCurrentTime(0);
       }
+      video.playbackRate = playbackRateRef.current;
+      try {
+        await video.play();
+        setIsVideoPlaying(true);
+      } catch {
+        setErrorMessage(
+          "Video oynatılamadı. Desteklenen bir biçim/kodek (MP4, WebM, MOV) seçtiğinizden emin olun."
+        );
+      }
+    } else {
+      video.pause();
+      setIsVideoPlaying(false);
+    }
+  }, [isAnalyzing, startVideoAnalysis]);
 
-      rafRef.current = requestAnimationFrame(loop);
-    };
+  const seekVideo = useCallback((nextTimeSeconds: number) => {
+    const video = videoRef.current;
+    if (sourceModeRef.current !== "video" || !video || !videoObjectUrlRef.current) {
+      return;
+    }
+    const maxDuration = Number.isFinite(video.duration) ? video.duration : 0;
+    const clamped = Math.max(0, Math.min(nextTimeSeconds, maxDuration));
+    video.currentTime = clamped;
+    setVideoCurrentTime(clamped);
+  }, []);
 
-    rafRef.current = requestAnimationFrame(loop);
-  }, [emitLivePose, exerciseId, pushLog, stopMediaTracks]);
+  const setVideoPlaybackRate = useCallback((rate: 0.5 | 1) => {
+    playbackRateRef.current = rate;
+    setPlaybackRate(rate);
+    if (videoRef.current) {
+      videoRef.current.playbackRate = rate;
+    }
+  }, []);
+
+  const handleVideoLoadedMetadata = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || sourceModeRef.current !== "video") return;
+    setVideoDuration(Number.isFinite(video.duration) ? video.duration : 0);
+    video.playbackRate = playbackRateRef.current;
+  }, []);
+
+  const handleVideoTimeUpdate = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || sourceModeRef.current !== "video") return;
+    if (Number.isFinite(video.currentTime)) {
+      setVideoCurrentTime(video.currentTime);
+    }
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      setVideoDuration(video.duration);
+    }
+  }, []);
+
+  const handleVideoPlay = useCallback(() => {
+    if (sourceModeRef.current !== "video") return;
+    setIsVideoPlaying(true);
+  }, []);
+
+  const handleVideoPause = useCallback(() => {
+    if (sourceModeRef.current !== "video") return;
+    setIsVideoPlaying(false);
+  }, []);
+
+  const handleVideoEnded = useCallback(() => {
+    if (sourceModeRef.current !== "video") return;
+    setIsVideoPlaying(false);
+    pushLog(
+      "Video tamamlandı. Tekrar oynatabilir veya 'Durdur ve Kaydet' ile raporu kaydedebilirsiniz.",
+      "info"
+    );
+  }, [pushLog]);
+
+  const handleVideoError = useCallback(() => {
+    if (sourceModeRef.current !== "video" || !videoObjectUrlRef.current) return;
+    videoLoadTokenRef.current += 1;
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    const code = videoRef.current?.error?.code;
+    const message =
+      code === 3
+        ? "Video akışı çözümlenemedi. Dosya bozuk veya desteklenmeyen bir kodek içeriyor olabilir."
+        : code === 4
+        ? "Bu video biçimi veya kodeği tarayıcı tarafından desteklenmiyor (MP4 H.264, WebM veya uyumlu MOV deneyin)."
+        : "Video dosyası oynatılamadı. Lütfen geçerli bir MP4, WebM veya MOV dosyası seçin.";
+    setIsModelLoading(false);
+    setIsAnalyzing(false);
+    setIsVideoPlaying(false);
+    setErrorMessage(message);
+    pushLog(message, "warning");
+  }, [pushLog]);
 
   const resetSession = useCallback(() => {
-    poseContextRef.current = createInitialPoseContext();
-    repCountRef.current = 0;
-    scoreAccumulatorRef.current = [];
-    primaryAngleAccumulatorRef.current = [];
-    hasValidPoseRef.current = false;
-    lastPoseDetectedAtRef.current = 0;
-    sessionTelemetryRef.current = createEmptyTelemetry();
-    setRepCount(0);
-    setValidHoldSeconds(0);
-    setFormScore(null);
-    setElapsedSeconds(0);
-    emitLivePose(null);
-    setMetrics(buildIdleMetrics(exerciseId));
+    resetSessionMetrics();
+    if (sourceModeRef.current === "video" && videoRef.current && videoObjectUrlRef.current) {
+      videoRef.current.currentTime = 0;
+      setVideoCurrentTime(0);
+    }
     pushLog("Sayaç ve oturum metrikleri sıfırlandı.", "info");
-  }, [emitLivePose, exerciseId, pushLog]);
+  }, [pushLog, resetSessionMetrics]);
 
   return {
     videoRef,
     canvasRef,
+    sourceMode,
+    videoObjectUrl,
+    videoFileName,
+    isVideoPlaying,
+    videoCurrentTime,
+    videoDuration,
+    playbackRate,
     cameraStatus,
     isAnalyzing,
     isModelLoading,
@@ -687,5 +1123,16 @@ export function usePoseAnalysis({
     resetSession,
     resetForExercise,
     subscribeLivePose,
+    switchSourceMode,
+    selectVideoFile,
+    toggleVideoPlayPause,
+    seekVideo,
+    setVideoPlaybackRate,
+    handleVideoLoadedMetadata,
+    handleVideoTimeUpdate,
+    handleVideoPlay,
+    handleVideoPause,
+    handleVideoEnded,
+    handleVideoError,
   };
 }

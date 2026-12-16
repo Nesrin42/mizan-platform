@@ -182,8 +182,8 @@ export default function SporcularPage() {
   if (!authenticated || !user || !organization) {
     return (
       <div className="mx-auto max-w-4xl space-y-6 px-4 py-12 sm:px-6 lg:px-8">
-        <div className="rounded-3xl border border-slate-200/90 bg-white p-8 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
-          <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-50 text-orange-600 dark:bg-cyan-500/15 dark:text-cyan-400">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-8 dark:border-zinc-800 dark:bg-[#18181B]">
+          <div className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-400">
             <Lock className="h-5 w-5" />
           </div>
           <h1 className="mt-4 text-2xl font-bold text-slate-900 dark:text-zinc-50">
@@ -196,7 +196,7 @@ export default function SporcularPage() {
           <div className="mt-5 flex flex-wrap gap-3">
             <Link
               href="/giris"
-              className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-xs font-semibold text-white hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+              className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
             >
               <span>Kurumsal Giriş Yap</span>
               <ArrowRight className="h-4 w-4" />
@@ -209,12 +209,12 @@ export default function SporcularPage() {
                   key={acc.id}
                   type="button"
                   onClick={() => void switchDemoAccount(acc.id)}
-                  className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-xs transition-colors hover:border-orange-300 dark:border-zinc-800 dark:bg-[#121216] dark:hover:border-cyan-500/50"
+                  className="rounded-md border border-slate-200 bg-slate-50 p-3 text-left text-xs transition-colors hover:border-blue-600 dark:border-zinc-800 dark:bg-[#121216] dark:hover:border-blue-500"
                 >
                   <span className="font-bold text-slate-900 dark:text-zinc-100">
                     {acc.name}
                   </span>{" "}
-                  <span className="font-mono text-[10px] text-blue-700 dark:text-cyan-400">
+                  <span className="font-mono text-[10px] text-blue-700 dark:text-blue-400">
                     ({acc.role})
                   </span>
                   <p className="mt-0.5 text-[11px] text-slate-500 dark:text-zinc-400">
@@ -236,7 +236,7 @@ export default function SporcularPage() {
       {/* Üst Başlık */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200/90 pb-6 dark:border-zinc-800">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-300">
+          <div className="inline-flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
             <Users className="h-3.5 w-3.5" />
             <span>{organization.name} • Sporcu & Danışan Kadrosu</span>
           </div>
@@ -258,7 +258,7 @@ export default function SporcularPage() {
                 setShowAddTeam((p) => !p);
                 setShowAddAthlete(false);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
             >
               <FolderPlus className="h-3.5 w-3.5" />
               <span>Yeni Takım</span>
@@ -269,7 +269,7 @@ export default function SporcularPage() {
                 setShowAddAthlete((p) => !p);
                 setShowAddTeam(false);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+              className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
             >
               <UserPlus className="h-3.5 w-3.5" />
               <span>Yeni Sporcu Ekle</span>
@@ -281,14 +281,14 @@ export default function SporcularPage() {
       {errorMsg && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300"
+          className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300"
         >
           {errorMsg}
         </div>
       )}
 
       {statusMsg && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300">
+        <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{statusMsg}</span>
         </div>
@@ -298,7 +298,7 @@ export default function SporcularPage() {
       {isStaff && showAddTeam && (
         <form
           onSubmit={handleCreateTeam}
-          className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs sm:grid-cols-12 dark:border-zinc-800 dark:bg-[#18181B]"
+          className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200/90 bg-white p-5 sm:grid-cols-12 dark:border-zinc-800 dark:bg-[#18181B]"
         >
           <input
             type="text"
@@ -306,12 +306,12 @@ export default function SporcularPage() {
             placeholder="Takım / Grup Adı (Örn. A Takım Kadın Voleybol)"
             value={teamName}
             onChange={(e) => setTeamName(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 sm:col-span-5 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 sm:col-span-5 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           />
           <select
             value={teamBranch}
             onChange={(e) => setTeamBranch(e.target.value as ExerciseId | "mixed")}
-            className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 sm:col-span-3 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 sm:col-span-3 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           >
             <option value="mixed">Karma / Genel Kondisyon</option>
             {EXERCISE_LIST.map((ex) => (
@@ -325,11 +325,11 @@ export default function SporcularPage() {
             placeholder="Sezon (2026-2027)"
             value={teamSeason}
             onChange={(e) => setTeamSeason(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 sm:col-span-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 sm:col-span-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           />
           <button
             type="submit"
-            className="rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 sm:col-span-2 dark:bg-cyan-500 dark:text-zinc-950"
+            className="rounded-md bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 sm:col-span-2 dark:bg-blue-600 dark:text-white"
           >
             Takımı Kaydet
           </button>
@@ -340,7 +340,7 @@ export default function SporcularPage() {
       {isStaff && showAddAthlete && (
         <form
           onSubmit={handleCreateAthlete}
-          className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]"
+          className="space-y-4 rounded-lg border border-slate-200/90 bg-white p-5 dark:border-zinc-800 dark:bg-[#18181B]"
         >
           <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
             Yeni Sporcu / Danışan Kaydı
@@ -356,7 +356,7 @@ export default function SporcularPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Örn. Mert Arslan"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               />
             </label>
             <label className="space-y-1 text-xs">
@@ -366,7 +366,7 @@ export default function SporcularPage() {
               <select
                 value={primaryBranch}
                 onChange={(e) => setPrimaryBranch(e.target.value as ExerciseId)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               >
                 {EXERCISE_LIST.map((ex) => (
                   <option key={ex.id} value={ex.id}>
@@ -382,7 +382,7 @@ export default function SporcularPage() {
               <select
                 value={level}
                 onChange={(e) => setLevel(e.target.value as AthleteLevel)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               >
                 <option value="Başlangıç">Başlangıç</option>
                 <option value="Orta Seviye">Orta Seviye</option>
@@ -396,7 +396,7 @@ export default function SporcularPage() {
               <select
                 value={teamId}
                 onChange={(e) => setTeamId(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               >
                 <option value="">Takımsız / Bireysel</option>
                 {teams.map((t) => (
@@ -414,7 +414,7 @@ export default function SporcularPage() {
                 type="number"
                 value={birthYear}
                 onChange={(e) => setBirthYear(Number(e.target.value))}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-mono text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-mono text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               />
             </label>
             <label className="space-y-1 text-xs">
@@ -425,7 +425,7 @@ export default function SporcularPage() {
                 type="number"
                 value={heightCm}
                 onChange={(e) => setHeightCm(Number(e.target.value))}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-mono text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-mono text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               />
             </label>
             <label className="space-y-1 text-xs">
@@ -436,7 +436,7 @@ export default function SporcularPage() {
                 type="number"
                 value={weightKg}
                 onChange={(e) => setWeightKg(Number(e.target.value))}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-mono text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-mono text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               />
             </label>
             <label className="space-y-1 text-xs">
@@ -448,21 +448,21 @@ export default function SporcularPage() {
                 value={injuryNotes}
                 onChange={(e) => setInjuryNotes(e.target.value)}
                 placeholder="Örn. Sol diz stabilizasyon takibi"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               />
             </label>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="submit"
-              className="rounded-xl bg-orange-500 px-5 py-2 text-xs font-semibold text-white hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950"
+              className="rounded-md bg-blue-700 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:text-white"
             >
               Sporcuyu Kaydet
             </button>
             <button
               type="button"
               onClick={() => setShowAddAthlete(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 dark:border-zinc-700 dark:text-zinc-300"
+              className="rounded-md border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 dark:border-zinc-700 dark:text-zinc-300"
             >
               Vazgeç
             </button>
@@ -471,8 +471,8 @@ export default function SporcularPage() {
       )}
 
       {/* Filtre Şeridi */}
-      <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-4 dark:border-zinc-800 dark:bg-[#18181B]">
-        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 focus-within:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900">
+      <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200/90 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 focus-within:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900">
           <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
           <input
             type="search"
@@ -487,7 +487,7 @@ export default function SporcularPage() {
           aria-label="Takım filtresi"
           value={teamFilter}
           onChange={(e) => setTeamFilter(e.target.value)}
-          className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
         >
           <option value="all">Tüm Takımlar ({teams.length})</option>
           {teams.map((t) => (
@@ -501,7 +501,7 @@ export default function SporcularPage() {
           aria-label="Branş filtresi"
           value={branchFilter}
           onChange={(e) => setBranchFilter(e.target.value as ExerciseId | "all")}
-          className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
         >
           <option value="all">Tüm Branşlar</option>
           {EXERCISE_LIST.map((ex) => (
@@ -517,7 +517,7 @@ export default function SporcularPage() {
           onChange={(e) =>
             setStatusFilter(e.target.value as "active" | "archived" | "all")
           }
-          className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
         >
           <option value="active">Aktif Sporcular</option>
           <option value="archived">Arşivlenenler</option>
@@ -531,7 +531,7 @@ export default function SporcularPage() {
           Kadro verileri getiriliyor...
         </p>
       ) : filteredAthletes.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-8 text-center text-xs text-slate-500 dark:border-zinc-800 dark:bg-[#18181B] dark:text-zinc-400">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-8 text-center text-xs text-slate-500 dark:border-zinc-800 dark:bg-[#18181B] dark:text-zinc-400">
           Seçili filtrelere uygun sporcu / danışan bulunamadı.
         </div>
       ) : (
@@ -542,7 +542,7 @@ export default function SporcularPage() {
             return (
               <article
                 key={athlete.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:border-orange-300 dark:border-zinc-800 dark:bg-[#18181B] dark:hover:border-cyan-500/50"
+                className="flex flex-col justify-between rounded-lg border border-slate-200/90 bg-white p-5 transition-all hover:border-blue-600 dark:border-zinc-800 dark:bg-[#18181B] dark:hover:border-blue-500"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -554,12 +554,12 @@ export default function SporcularPage() {
                         {team ? team.name : "Bireysel"} • {athlete.level}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
+                    <span className="shrink-0 rounded-md bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
                       {EXERCISES[athlete.primaryBranch].label}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50/90 p-2.5 text-center text-[11px] dark:bg-[#121216]">
+                  <div className="grid grid-cols-3 gap-2 rounded-md bg-slate-50/90 p-2.5 text-center text-[11px] dark:bg-[#121216]">
                     <div>
                       <span className="text-slate-500 dark:text-zinc-400">Boy/Kilo</span>
                       <p className="font-mono font-semibold text-slate-900 dark:text-zinc-100">
@@ -574,7 +574,7 @@ export default function SporcularPage() {
                     </div>
                     <div>
                       <span className="text-slate-500 dark:text-zinc-400">Ort. Form</span>
-                      <p className="font-mono font-semibold text-orange-600 dark:text-cyan-400">
+                      <p className="font-mono font-semibold text-blue-700 dark:text-blue-400">
                         {stat?.avgScore !== null && stat?.avgScore !== undefined
                           ? `${stat.avgScore} p`
                           : "--"}
@@ -583,7 +583,7 @@ export default function SporcularPage() {
                   </div>
 
                   {athlete.injuryNotes && (
-                    <p className="rounded-xl border border-amber-200/70 bg-amber-50/60 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                    <p className="rounded-md border border-amber-200/70 bg-amber-50/60 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
                       {athlete.injuryNotes}
                     </p>
                   )}
@@ -592,14 +592,14 @@ export default function SporcularPage() {
                 <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3.5 dark:border-zinc-800">
                   <Link
                     href={`/analiz?athleteId=${athlete.id}&brans=${athlete.primaryBranch}`}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-orange-500 px-3 py-2 text-xs font-semibold text-white hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
                   >
                     <Play className="h-3.5 w-3.5 fill-current" />
                     <span>Analiz Başlat</span>
                   </Link>
                   <Link
                     href={`/sporcular/${athlete.id}`}
-                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                    className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                   >
                     <Activity className="h-3.5 w-3.5" />
                     <span>Detay</span>

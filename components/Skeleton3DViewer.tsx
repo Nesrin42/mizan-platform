@@ -452,10 +452,10 @@ function Skeleton3DViewerImpl({
   const exerciseLabel = EXERCISES[exerciseId].label;
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200/80 bg-slate-50/80 px-4 py-3 dark:border-zinc-800 dark:bg-[#121216]">
+    <section className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-zinc-800 dark:bg-[#18181B]">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-zinc-800 dark:bg-[#121216]">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-500/10 text-orange-600 dark:bg-cyan-500/15 dark:text-cyan-400">
+          <div className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-white text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-blue-400">
             <Box className="h-4 w-4" />
           </div>
           <div>
@@ -463,28 +463,28 @@ function Skeleton3DViewerImpl({
               <h2 className="text-xs font-bold text-slate-900 sm:text-sm dark:text-zinc-100">
                 3B Canlı İskelet Modeli (33 Nokta)
               </h2>
-              <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+              <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
                 {exerciseLabel}
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-              Sürükleyerek döndürün, kaydırarak yakınlaşın; kamera verisiyle eş zamanlı güncellenir.
+              Sürükleyerek döndürün, kaydırarak yakınlaşın; kamera veya video verisiyle eş zamanlı güncellenir.
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
               isAnalyzing && poseDetected
-                ? "border-blue-200 bg-blue-50 text-blue-700 dark:border-cyan-500/40 dark:bg-cyan-500/10 dark:text-cyan-300"
+                ? "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300"
                 : "border-slate-200 bg-white text-slate-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400"
             }`}
           >
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 isAnalyzing && poseDetected
-                  ? "bg-orange-500 dark:bg-cyan-400 animate-pulse"
+                  ? "bg-blue-700 dark:bg-blue-400"
                   : "bg-slate-400"
               }`}
             />
@@ -500,7 +500,7 @@ function Skeleton3DViewerImpl({
           <button
             type="button"
             onClick={resetCamera}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Açıyı Sıfırla</span>
@@ -513,23 +513,23 @@ function Skeleton3DViewerImpl({
 
         {webglError && (
           <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-xs text-slate-600 dark:text-zinc-300">
-            Bu tarayıcıda 3B WebGL görünümü başlatılamadı; 2B kamera iskeleti çalışmaya devam ediyor.
+            Bu tarayıcıda 3B WebGL görünümü başlatılamadı; 2B iskelet çizimi çalışmaya devam ediyor.
           </div>
         )}
 
         {!webglError && isAnalyzing && !poseDetected && hasSnapshot && (
-          <div className="pointer-events-none absolute top-3 left-3 z-10 rounded-xl border border-amber-300/90 bg-amber-50/95 px-3 py-1.5 text-[11px] font-medium text-amber-900 shadow-xs dark:border-amber-500/40 dark:bg-zinc-900/90 dark:text-amber-300">
-            Kamera karşısında kişi algılanmadı — son geçerli poz korunuyor.
+          <div className="pointer-events-none absolute top-3 left-3 z-10 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-amber-900 dark:border-amber-500/40 dark:bg-zinc-900 dark:text-amber-300">
+            Kişi algılanmadı — son geçerli poz korunuyor.
           </div>
         )}
 
         {!webglError && !hasSnapshot && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-            <span className="rounded-full border border-orange-200 bg-white/90 px-3 py-1 font-mono text-[11px] font-bold text-orange-600 shadow-2xs dark:border-cyan-500/30 dark:bg-zinc-900/90 dark:text-cyan-400">
+            <span className="rounded-md border border-slate-200 bg-white px-3 py-1 font-mono text-[11px] font-bold text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-blue-400">
               3B İSKELET HAZIR
             </span>
             <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
-              Kamerayı başlattığınızda MediaPipe tarafından algılanan 33 eklem noktası burada
+              Analizi başlattığınızda MediaPipe tarafından algılanan 33 eklem noktası burada
               gerçek zamanlı 3 boyutlu olarak çizilir.
             </p>
           </div>

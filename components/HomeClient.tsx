@@ -49,7 +49,7 @@ function GoalRing({
   const offset = circumference - (clamped / 100) * circumference;
 
   return (
-    <div className="flex h-full flex-col items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-2.5 text-center shadow-xs sm:p-3.5 dark:border-zinc-800 dark:bg-[#121216]">
+    <div className="flex h-full flex-col items-center justify-between rounded-lg border border-slate-200 bg-white p-2.5 text-center sm:p-3.5 dark:border-zinc-800 dark:bg-[#121216]">
       <div className="relative flex h-16 w-16 items-center justify-center sm:h-20 sm:w-20">
         <svg className="h-16 w-16 -rotate-90 sm:h-20 sm:w-20" viewBox="0 0 88 88">
           <circle
@@ -71,8 +71,8 @@ function GoalRing({
             strokeDashoffset={offset}
             className={
               tone === "primary"
-                ? "stroke-orange-500 transition-all duration-500 dark:stroke-cyan-400"
-                : "stroke-blue-700 transition-all duration-500 dark:stroke-amber-400"
+                ? "stroke-blue-700 transition-all duration-500 dark:stroke-blue-500"
+                : "stroke-slate-700 transition-all duration-500 dark:stroke-zinc-400"
             }
           />
         </svg>
@@ -181,33 +181,32 @@ export function HomeClient() {
   return (
     <div className="mx-auto max-w-7xl space-y-14 px-4 py-8 sm:px-6 lg:px-8">
       {/* 1. Kurumsal B2B Hero & Aktif Stüdyo Özeti */}
-      <section className="bg-tech-grid relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm sm:p-10 dark:border-zinc-800 dark:bg-[#18181B]">
+      <section className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-6 sm:p-10 dark:border-zinc-800 dark:bg-[#18181B]">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
           <div className="space-y-5 lg:col-span-7">
-            <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-orange-200 bg-orange-50 px-3.5 py-1 text-xs font-semibold text-orange-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-300">
-              <Building2 className="h-3.5 w-3.5 shrink-0" />
-              <span>Kulüpler, Klinikler ve Performans Merkezleri İçin Biyomekanik AI</span>
+            <div className="inline-flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+              <Building2 className="h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-blue-400" />
+              <span>Kulüpler, Klinikler ve Performans Merkezleri İçin Hareket Analizi</span>
             </div>
 
             <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12] dark:text-zinc-50">
-              Standart kameradan{" "}
-              <span className="text-orange-500 dark:text-cyan-400">
-                kurumsal hareket zekası
-              </span>{" "}
-              ve ölçülebilir gelişim.
+              Video ve Kamera Tabanlı{" "}
+              <span className="text-blue-700 dark:text-blue-400">
+                Hareket ve Eklem Açısı Analizi
+              </span>
             </h1>
 
             <p className="max-w-2xl text-sm sm:text-base leading-relaxed text-slate-600 dark:text-zinc-400">
-              MİZAN; giyilebilir sensör veya özel laboratuvar kamerası
-              gerektirmeden 33 eklem noktasını gerçek zamanlı izler, 2B/3B
-              iskelet modeli üzerinde eklem açılarını doğrular, Türkçe sesli
-              koçluk sunar ve her seansı PDF rapora dönüştürür.
+              Ek sensör gerektirmeden eklem açısı ve teknik analizi. Standart
+              kamera veya yüklenen video üzerinden 33 eklem noktasını ölçer,
+              2B/3B iskelet modelinde eklem açılarını doğrular, Türkçe sesli
+              geri bildirim verir ve seansları PDF rapora dönüştürür.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 href="/demo"
-                className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+                className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
               >
                 <Building2 className="h-4 w-4" />
                 <span>Kurumsal Demo Planla</span>
@@ -215,43 +214,43 @@ export function HomeClient() {
 
               <Link
                 href="/analiz"
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 shadow-2xs transition-colors hover:border-orange-300 hover:text-orange-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-cyan-500/60 dark:hover:text-cyan-300"
+                className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:border-blue-600 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-blue-500 dark:hover:text-blue-400"
               >
                 <Play className="h-4 w-4 fill-current" />
-                <span>Canlı Stüdyoyu Dene</span>
+                <span>Analiz Stüdyosunu Aç</span>
               </Link>
 
               <Link
                 href="/branslar"
-                className="inline-flex items-center gap-1.5 px-2 py-2 text-xs font-semibold text-blue-700 hover:underline dark:text-amber-400"
+                className="inline-flex items-center gap-1.5 px-2 py-2 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
               >
                 <Compass className="h-4 w-4" />
                 <span>6 Modülü İncele</span>
               </Link>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200/80 pt-4 text-[11px] font-medium text-slate-600 dark:border-zinc-800 dark:text-zinc-400">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200 pt-4 text-[11px] font-medium text-slate-600 dark:border-zinc-800 dark:text-zinc-400">
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                 Tarayıcı İçi İşleme (Video Yüklenmez)
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <Box className="h-3.5 w-3.5 text-blue-700 dark:text-cyan-400" />
+                <Box className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
                 Eşzamanlı 2B + 3B İskelet
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <FileText className="h-3.5 w-3.5 text-orange-500 dark:text-amber-400" />
+                <FileText className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
                 Türkçe PDF Rapor Çıktısı
               </span>
             </div>
           </div>
 
           {/* Sağ: Kurumsal Telemetri Önizleme ve Haftalık Hedef Halkaları */}
-          <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-slate-50/90 p-4 sm:p-5 lg:col-span-5 dark:border-zinc-800 dark:bg-[#121216]">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 pb-3 dark:border-zinc-800">
+          <div className="space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:p-5 lg:col-span-5 dark:border-zinc-800 dark:bg-[#121216]">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-zinc-800">
               <div>
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                  <Target className="h-3.5 w-3.5 shrink-0 text-orange-500 dark:text-cyan-400" />
+                  <Target className="h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-blue-400" />
                   Aktif Çalışma Alanı • {profile.name}
                 </span>
                 <p className="mt-0.5 text-[11px] text-slate-500 dark:text-zinc-400">
@@ -260,7 +259,7 @@ export function HomeClient() {
               </div>
               <Link
                 href="/profil"
-                className="shrink-0 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-900 dark:text-amber-400"
+                className="shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-blue-400"
               >
                 Hedefleri Düzenle
               </Link>
@@ -290,7 +289,7 @@ export function HomeClient() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-[11px] dark:border-zinc-800 dark:bg-[#18181B]">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3.5 py-2.5 text-[11px] dark:border-zinc-800 dark:bg-[#18181B]">
               <span className="font-semibold text-slate-700 dark:text-zinc-200">
                 Hazır Modül Kapsamı:
               </span>
@@ -309,9 +308,9 @@ export function HomeClient() {
           return (
             <div
               key={card.title}
-              className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]"
+              className="rounded-lg border border-slate-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#18181B]"
             >
-              <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-orange-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-cyan-400">
+              <div className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-blue-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-blue-400">
                 <Icon className="h-4 w-4" />
               </div>
               <h2 className="mt-3 text-sm font-bold text-slate-900 dark:text-zinc-50">
@@ -329,7 +328,7 @@ export function HomeClient() {
       <section id="teknoloji" className="scroll-mt-24 space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-cyan-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
               Biyomekanik İşlem Hattı
             </span>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-zinc-50">
@@ -338,7 +337,7 @@ export function HomeClient() {
           </div>
           <Link
             href="/gizlilik"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline dark:text-cyan-400"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
           >
             <ShieldCheck className="h-3.5 w-3.5" />
             <span>KVKK ve cihaz içi güvenlik mimarisi</span>
@@ -351,11 +350,11 @@ export function HomeClient() {
             return (
               <div
                 key={item.step}
-                className="relative flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]"
+                className="relative flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#18181B]"
               >
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-orange-600 dark:text-cyan-400">
+                    <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-400">
                       ADIM {item.step}
                     </span>
                     <Icon className="h-4 w-4 text-slate-400 dark:text-zinc-500" />
@@ -389,7 +388,7 @@ export function HomeClient() {
           </div>
           <Link
             href="/branslar"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-cyan-400"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
           >
             <span>Tüm açı rehberlerini gör</span>
             <ChevronRight className="h-4 w-4" />
@@ -401,23 +400,23 @@ export function HomeClient() {
             <Link
               key={ex.id}
               href={`/analiz?brans=${ex.id}`}
-              className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-md dark:border-zinc-800 dark:bg-[#18181B] dark:hover:border-cyan-500/60"
+              className="group flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 transition-colors hover:border-blue-600 dark:border-zinc-800 dark:bg-[#18181B] dark:hover:border-blue-500"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
+                  <span className="rounded-md bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
                     {ex.category}
                   </span>
-                  <span className="font-mono text-[11px] font-semibold text-blue-700 dark:text-amber-400">
+                  <span className="font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-400">
                     {ex.metrics[0].targetMin}°–{ex.metrics[0].targetMax}°
                   </span>
                 </div>
 
-                <div className="my-3 rounded-xl bg-slate-50/90 p-2 dark:bg-[#121216]">
+                <div className="my-3 rounded-md bg-slate-50 p-2 dark:bg-[#121216]">
                   <ExerciseIllustration exerciseId={ex.id} className="h-28 w-full" />
                 </div>
 
-                <h3 className="text-base font-bold text-slate-900 group-hover:text-orange-600 dark:text-zinc-50 dark:group-hover:text-cyan-400">
+                <h3 className="text-base font-bold text-slate-900 group-hover:text-blue-700 dark:text-zinc-50 dark:group-hover:text-blue-400">
                   {ex.label}
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
@@ -425,7 +424,7 @@ export function HomeClient() {
                 </p>
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-semibold text-orange-600 dark:border-zinc-800 dark:text-cyan-400">
+              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-semibold text-blue-700 dark:border-zinc-800 dark:text-blue-400">
                 <span>Stüdyoda Başlat</span>
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </div>
@@ -436,17 +435,17 @@ export function HomeClient() {
 
       {/* 6. Son Antrenman Özeti & Haftalık Program Geçişi */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs lg:col-span-7 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded-lg border border-slate-200 bg-white p-6 lg:col-span-7 dark:border-zinc-800 dark:bg-[#18181B]">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3.5 dark:border-zinc-800">
             <div className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-orange-500 dark:text-cyan-400" />
+              <TrendingUp className="h-4 w-4 text-blue-700 dark:text-blue-400" />
               <h2 className="text-base font-bold text-slate-900 dark:text-zinc-50">
                 Son Antrenman Özeti
               </h2>
             </div>
             <Link
               href="/gelisim"
-              className="text-xs font-semibold text-blue-700 hover:underline dark:text-cyan-400"
+              className="text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
             >
               Tüm Geçmiş ve PDF
             </Link>
@@ -469,13 +468,13 @@ export function HomeClient() {
                   </p>
                 </div>
 
-                <span className="rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 font-mono text-sm font-bold text-orange-700 dark:border-cyan-500/40 dark:bg-cyan-500/10 dark:text-cyan-300">
+                <span className="rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 font-mono text-sm font-bold text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
                   {summary.latest.formScore} / 100 Puan
                 </span>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#121216]">
+                <div className="rounded-md bg-slate-50 p-3 dark:bg-[#121216]">
                   <span className="text-[11px] text-slate-500 dark:text-zinc-400">
                     Tekrar / Set
                   </span>
@@ -483,7 +482,7 @@ export function HomeClient() {
                     {summary.latest.reps}
                   </p>
                 </div>
-                <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#121216]">
+                <div className="rounded-md bg-slate-50 p-3 dark:bg-[#121216]">
                   <span className="text-[11px] text-slate-500 dark:text-zinc-400">
                     Ortalama Açı
                   </span>
@@ -493,7 +492,7 @@ export function HomeClient() {
                       : "--"}
                   </p>
                 </div>
-                <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#121216]">
+                <div className="rounded-md bg-slate-50 p-3 dark:bg-[#121216]">
                   <span className="text-[11px] text-slate-500 dark:text-zinc-400">
                     Süre
                   </span>
@@ -507,7 +506,7 @@ export function HomeClient() {
                 </div>
               </div>
 
-              <p className="rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-600 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-300">
+              <p className="rounded-md border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-300">
                 {summary.latest.notes}
               </p>
             </div>
@@ -519,9 +518,9 @@ export function HomeClient() {
           )}
         </div>
 
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs lg:col-span-5 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-6 lg:col-span-5 dark:border-zinc-800 dark:bg-[#18181B]">
           <div>
-            <div className="flex items-center gap-2 text-blue-700 dark:text-amber-400">
+            <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400">
               <CalendarDays className="h-4 w-4" />
               <span className="text-xs font-semibold uppercase tracking-wider">
                 Haftalık Plan • {profile.level}
@@ -537,9 +536,9 @@ export function HomeClient() {
           </div>
 
           <div className="mt-5 space-y-3">
-            <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs dark:bg-[#121216]">
+            <div className="flex items-center justify-between rounded-md bg-slate-50 px-3.5 py-2.5 text-xs dark:bg-[#121216]">
               <span className="inline-flex items-center gap-2 text-slate-700 dark:text-zinc-300">
-                <Clock className="h-3.5 w-3.5 text-orange-500 dark:text-cyan-400" />
+                <Clock className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
                 Günlük ortalama çalışma süresi
               </span>
               <span className="font-mono font-semibold text-slate-900 dark:text-zinc-100">
@@ -549,7 +548,7 @@ export function HomeClient() {
 
             <Link
               href="/program"
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-amber-500 dark:text-zinc-950 dark:hover:bg-amber-400"
+              className="flex w-full items-center justify-center gap-2 rounded-md bg-blue-700 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
             >
               <span>Haftalık Programı Aç</span>
               <ArrowRight className="h-4 w-4" />
@@ -565,10 +564,10 @@ export function HomeClient() {
       <FaqSection />
 
       {/* 9. Kapanış Kurumsal Demo CTA */}
-      <section className="rounded-3xl border border-orange-200/90 bg-gradient-to-br from-orange-50 via-white to-blue-50/70 p-6 shadow-xs sm:p-10 dark:border-cyan-500/30 dark:from-[#121820] dark:via-[#18181B] dark:to-[#121216]">
+      <section className="rounded-lg border border-slate-200 bg-slate-50 p-6 sm:p-10 dark:border-zinc-800 dark:bg-[#121216]">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="max-w-2xl space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-orange-600 dark:text-cyan-400">
+            <p className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
               Pilot Kurulum & Kurumsal Demo
             </p>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
@@ -583,16 +582,16 @@ export function HomeClient() {
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <Link
               href="/demo"
-              className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+              className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
             >
               <Building2 className="h-4 w-4" />
               <span>Demo Talebi Oluştur</span>
             </Link>
             <Link
               href="/analiz"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition-colors hover:border-blue-300 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-cyan-500/50 dark:hover:text-cyan-300"
+              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:border-blue-600 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-blue-500 dark:hover:text-blue-400"
             >
-              <span>Canlı Stüdyoyu Aç</span>
+              <span>Analiz Stüdyosunu Aç</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

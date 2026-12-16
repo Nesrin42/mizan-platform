@@ -36,7 +36,7 @@ interface OrgOverviewPayload {
 
 const PLAN_LABELS: Record<PlanTier, string> = {
   studio: "Stüdyo",
-  club: "Kulüp Pro",
+  club: "Kulüp",
   enterprise: "Kurumsal",
 };
 
@@ -198,8 +198,8 @@ export default function KurumPage() {
   if (!authenticated || !user || !organization) {
     return (
       <div className="mx-auto max-w-4xl space-y-6 px-4 py-12 sm:px-6 lg:px-8">
-        <div className="rounded-3xl border border-slate-200/90 bg-white p-8 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
-          <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-50 text-orange-600 dark:bg-cyan-500/15 dark:text-cyan-400">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-8 dark:border-zinc-800 dark:bg-[#18181B]">
+          <div className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-400">
             <Lock className="h-5 w-5" />
           </div>
           <h1 className="mt-4 text-2xl font-bold text-slate-900 dark:text-zinc-50">
@@ -214,7 +214,7 @@ export default function KurumPage() {
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
               href="/giris"
-              className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-xs font-semibold text-white hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+              className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
             >
               <span>Giriş / Yeni Kurum Sayfasına Git</span>
               <ArrowRight className="h-4 w-4" />
@@ -232,12 +232,12 @@ export default function KurumPage() {
                     key={acc.id}
                     type="button"
                     onClick={() => void switchDemoAccount(acc.id)}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-xs transition-colors hover:border-orange-300 dark:border-zinc-800 dark:bg-[#121216] dark:hover:border-cyan-500/50"
+                    className="rounded-md border border-slate-200 bg-slate-50 p-3 text-left text-xs transition-colors hover:border-blue-600 dark:border-zinc-800 dark:bg-[#121216] dark:hover:border-blue-500"
                   >
                     <span className="font-bold text-slate-900 dark:text-zinc-100">
                       {acc.name}
                     </span>{" "}
-                    <span className="font-mono text-[10px] text-blue-700 dark:text-cyan-400">
+                    <span className="font-mono text-[10px] text-blue-700 dark:text-blue-400">
                       ({acc.role})
                     </span>
                     <p className="mt-0.5 text-[11px] text-slate-500 dark:text-zinc-400">
@@ -261,7 +261,7 @@ export default function KurumPage() {
       {/* Üst Başlık ve Aktif Rol */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200/90 pb-6 dark:border-zinc-800">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-300">
+          <div className="inline-flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
             <Building2 className="h-3.5 w-3.5" />
             <span>{organization.name}</span>
           </div>
@@ -274,7 +274,7 @@ export default function KurumPage() {
               {user.name}
             </strong>{" "}
             • Rol:{" "}
-            <span className="font-mono font-semibold text-blue-700 dark:text-cyan-400">
+            <span className="font-mono font-semibold text-blue-700 dark:text-blue-400">
               {user.role}
             </span>
           </p>
@@ -283,13 +283,13 @@ export default function KurumPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/giris"
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:border-orange-300 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+            className="rounded-md border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
           >
             Rol / Kurum Değiştir
           </Link>
           <Link
             href="/analiz"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+            className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
           >
             <Activity className="h-3.5 w-3.5" />
             <span>Canlı Analizi Başlat</span>
@@ -300,14 +300,14 @@ export default function KurumPage() {
       {errorMsg && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300"
+          className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300"
         >
           {errorMsg}
         </div>
       )}
 
       {statusMsg && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300">
+        <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{statusMsg}</span>
         </div>
@@ -315,7 +315,7 @@ export default function KurumPage() {
 
       {/* Özet Metrik Kartları */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
           <span className="text-[11px] font-semibold uppercase text-slate-500 dark:text-zinc-400">
             Lisans Paketi
           </span>
@@ -323,7 +323,7 @@ export default function KurumPage() {
             {PLAN_LABELS[organization.planTier]}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
           <span className="text-[11px] font-semibold uppercase text-slate-500 dark:text-zinc-400">
             Takım / Grup
           </span>
@@ -331,7 +331,7 @@ export default function KurumPage() {
             {overview?.teams.length ?? 0}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
           <span className="text-[11px] font-semibold uppercase text-slate-500 dark:text-zinc-400">
             Aktif Sporcu / Danışan
           </span>
@@ -339,7 +339,7 @@ export default function KurumPage() {
             {overview?.athletesCount ?? 0}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
           <span className="text-[11px] font-semibold uppercase text-slate-500 dark:text-zinc-400">
             Kurum Analiz Oturumu
           </span>
@@ -350,7 +350,7 @@ export default function KurumPage() {
       </div>
 
       {!isStaff ? (
-        <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-zinc-50">
             <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             <span>Sporcu / Danışan Hesabı Yetki Sınırı</span>
@@ -360,7 +360,7 @@ export default function KurumPage() {
             stüdyosuna ve kişisel PDF raporlarına erişebilir. Diğer ekip
             üyelerinin bilgileri ve kurum ayarları gizlilik gereği kapalıdır.
           </p>
-          <p className="mt-3 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:bg-[#121216] dark:text-zinc-300">
+          <p className="mt-3 rounded-md bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:bg-[#121216] dark:text-zinc-300">
             <strong>Kurum KVKK Politikası:</strong>{" "}
             {organization.kvkkVideoPolicyNote}
           </p>
@@ -371,14 +371,14 @@ export default function KurumPage() {
           <div className="space-y-6 lg:col-span-5">
             <form
               onSubmit={handleSaveOrg}
-              className="space-y-4 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]"
+              className="space-y-4 rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]"
             >
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-bold text-slate-900 dark:text-zinc-50">
                   Kurum ve KVKK Ayarları
                 </h2>
                 {!isAdmin && (
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-zinc-800 dark:text-zinc-400">
+                  <span className="rounded-md bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-zinc-800 dark:text-zinc-400">
                     Salt Okunur ({user.role})
                   </span>
                 )}
@@ -393,7 +393,7 @@ export default function KurumPage() {
                   disabled={!isAdmin}
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-sm text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-sm text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                 />
               </label>
 
@@ -410,7 +410,7 @@ export default function KurumPage() {
                         e.target.value as "clubs" | "clinics" | "studios" | "labs"
                       )
                     }
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-2.5 py-2 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                   >
                     <option value="clubs">Kulüp / Akademi</option>
                     <option value="clinics">Fizyoterapi Kliniği</option>
@@ -430,7 +430,7 @@ export default function KurumPage() {
                     max={3650}
                     value={retentionDays}
                     onChange={(e) => setRetentionDays(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-mono text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-mono text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                   />
                 </label>
               </div>
@@ -444,7 +444,7 @@ export default function KurumPage() {
                   disabled={!isAdmin}
                   value={whiteLabelTitle}
                   onChange={(e) => setWhiteLabelTitle(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                 />
               </label>
 
@@ -457,14 +457,14 @@ export default function KurumPage() {
                   disabled={!isAdmin}
                   value={kvkkNote}
                   onChange={(e) => setKvkkNote(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                 />
               </label>
 
               {isAdmin ? (
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-orange-500 px-4 py-2.5 text-xs font-semibold text-white hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+                  className="w-full rounded-md bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
                 >
                   Kurum Ayarlarını Kaydet
                 </button>
@@ -477,9 +477,9 @@ export default function KurumPage() {
 
             {/* Denetim Günlüğü (Yalnızca ORG_ADMIN) */}
             {isAdmin && overview && (
-              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+              <div className="rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
                 <div className="flex items-center gap-2">
-                  <ClipboardList className="h-4 w-4 text-blue-700 dark:text-amber-400" />
+                  <ClipboardList className="h-4 w-4 text-blue-700 dark:text-blue-400" />
                   <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
                     Son Denetim Kayıtları (Audit Log)
                   </h2>
@@ -488,7 +488,7 @@ export default function KurumPage() {
                   {overview.auditLogs.map((log) => (
                     <div
                       key={log.id}
-                      className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2 text-[11px] dark:border-zinc-800 dark:bg-[#121216]"
+                      className="rounded-md border border-slate-100 bg-slate-50/80 px-3 py-2 text-[11px] dark:border-zinc-800 dark:bg-[#121216]"
                     >
                       <p className="font-semibold text-slate-800 dark:text-zinc-200">
                         {log.summary}
@@ -506,10 +506,10 @@ export default function KurumPage() {
 
           {/* Sağ: Ekip & Rol Yönetimi + Demo Talepleri */}
           <div className="space-y-6 lg:col-span-7">
-            <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+            <div className="rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Users className="h-4 w-4 text-orange-500 dark:text-cyan-400" />
+                  <Users className="h-4 w-4 text-blue-700 dark:text-blue-400" />
                   <h2 className="text-base font-bold text-slate-900 dark:text-zinc-50">
                     Kurum Ekibi ve Rol Yetkileri ({overview?.members.length ?? 0})
                   </h2>
@@ -519,7 +519,7 @@ export default function KurumPage() {
               {isAdmin && (
                 <form
                   onSubmit={handleInviteMember}
-                  className="mt-4 grid grid-cols-1 gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 sm:grid-cols-12 dark:border-zinc-800 dark:bg-[#121216]"
+                  className="mt-4 grid grid-cols-1 gap-2.5 rounded-lg border border-slate-200/80 bg-slate-50/80 p-4 sm:grid-cols-12 dark:border-zinc-800 dark:bg-[#121216]"
                 >
                   <input
                     type="text"
@@ -527,7 +527,7 @@ export default function KurumPage() {
                     placeholder="Ad Soyad"
                     value={inviteName}
                     onChange={(e) => setInviteName(e.target.value)}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-3 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-3 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                   />
                   <input
                     type="email"
@@ -535,12 +535,12 @@ export default function KurumPage() {
                     placeholder="ekip@kurum.com"
                     value={inviteEmail}
                     onChange={(e) => setInviteEmail(e.target.value)}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-4 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-4 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                   />
                   <select
                     value={inviteRole}
                     onChange={(e) => setInviteRole(e.target.value as UserRole)}
-                    className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 sm:col-span-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 sm:col-span-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                   >
                     <option value="COACH">Antrenör</option>
                     <option value="ORG_ADMIN">Yönetici</option>
@@ -548,7 +548,7 @@ export default function KurumPage() {
                   </select>
                   <button
                     type="submit"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 sm:col-span-3 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 sm:col-span-3 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
                   >
                     <UserPlus className="h-3.5 w-3.5" />
                     <span>Üye Ekle</span>
@@ -560,7 +560,7 @@ export default function KurumPage() {
                 {(overview?.members ?? []).map((member) => (
                   <div
                     key={member.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/50 px-4 py-3 dark:border-zinc-800 dark:bg-[#121216]"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-slate-50/50 px-4 py-3 dark:border-zinc-800 dark:bg-[#121216]"
                   >
                     <div>
                       <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">
@@ -610,7 +610,7 @@ export default function KurumPage() {
                           </select>
                         </>
                       ) : (
-                        <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 font-mono text-[10px] font-bold text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-cyan-300">
+                        <span className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-mono text-[10px] font-bold text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-blue-300">
                           {member.role} • {member.status}
                         </span>
                       )}
@@ -621,7 +621,7 @@ export default function KurumPage() {
             </div>
 
             {isAdmin && (
-              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+              <div className="rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
                   Sunucuda Kayıtlı Kurumsal Demo Talepleri ({demoRequests.length})
                 </h2>
@@ -630,7 +630,7 @@ export default function KurumPage() {
                     Henüz sunucuya gönderilmiş demo talebi yok.{" "}
                     <Link
                       href="/demo"
-                      className="font-semibold text-orange-600 hover:underline dark:text-cyan-400"
+                      className="font-semibold text-blue-700 hover:underline dark:text-blue-400"
                     >
                       /demo
                     </Link>{" "}
@@ -641,13 +641,13 @@ export default function KurumPage() {
                     {demoRequests.slice(0, 5).map((req) => (
                       <div
                         key={req.id}
-                        className="rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5 text-xs dark:border-zinc-800 dark:bg-[#121216]"
+                        className="rounded-md border border-slate-100 bg-slate-50/80 px-3.5 py-2.5 text-xs dark:border-zinc-800 dark:bg-[#121216]"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-slate-900 dark:text-zinc-100">
                             {req.organization}
                           </span>
-                          <span className="font-mono text-[10px] uppercase text-blue-700 dark:text-cyan-400">
+                          <span className="font-mono text-[10px] uppercase text-blue-700 dark:text-blue-400">
                             {req.plan} • {req.sector}
                           </span>
                         </div>

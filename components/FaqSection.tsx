@@ -37,8 +37,8 @@ export function FaqSection() {
   return (
     <section id="sss" className="scroll-mt-24 space-y-5">
       <div className="space-y-1.5">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:border-zinc-800 dark:bg-[#18181B] dark:text-zinc-300">
-          <HelpCircle className="h-3.5 w-3.5 text-orange-500 dark:text-cyan-400" />
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:border-zinc-800 dark:bg-[#18181B] dark:text-zinc-300">
+          <HelpCircle className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
           Sıkça Sorulan Sorular
         </span>
         <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-zinc-50">
@@ -46,7 +46,7 @@ export function FaqSection() {
         </h2>
       </div>
 
-      <div className="divide-y divide-slate-200/80 overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-[#18181B]">
+      <div className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-[#18181B]">
         {FAQ_ITEMS.map((item, idx) => {
           const isOpen = openIndex === idx;
           return (
@@ -55,14 +55,14 @@ export function FaqSection() {
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => setOpenIndex(isOpen ? null : idx)}
-                className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition-colors hover:bg-slate-50/80 dark:hover:bg-zinc-900/50"
+                className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition-colors hover:bg-slate-50 dark:hover:bg-zinc-900/50"
               >
                 <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                   {item.q}
                 </span>
                 <ChevronDown
                   className={`h-4 w-4 shrink-0 text-slate-500 transition-transform dark:text-zinc-400 ${
-                    isOpen ? "rotate-180 text-orange-500 dark:text-cyan-400" : ""
+                    isOpen ? "rotate-180 text-blue-700 dark:text-blue-400" : ""
                   }`}
                 />
               </button>

@@ -53,7 +53,7 @@ export default function PrivacyPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
       <div className="space-y-3 border-b border-slate-200/90 pb-6 dark:border-zinc-800">
-        <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+        <div className="inline-flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
           <ShieldCheck className="h-3.5 w-3.5" />
           <span>KVKK ve Kurumsal Veri Güvenliği</span>
         </div>
@@ -73,9 +73,9 @@ export default function PrivacyPage() {
           return (
             <article
               key={pillar.title}
-              className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]"
+              className="rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]"
             >
-              <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-orange-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-cyan-400">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-blue-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-blue-400">
                 <Icon className="h-5 w-5" />
               </div>
               <h2 className="mt-4 text-base font-bold text-slate-900 dark:text-zinc-50">
@@ -89,7 +89,7 @@ export default function PrivacyPage() {
         })}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200/90 bg-slate-50/90 p-6 dark:border-zinc-800 dark:bg-[#121216]">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200/90 bg-slate-50/90 p-6 dark:border-zinc-800 dark:bg-[#121216]">
         <div>
           <h2 className="text-base font-bold text-slate-900 dark:text-zinc-50">
             Kurumunuz için güvenlik ve pilot değerlendirme mi planlıyorsunuz?
@@ -100,7 +100,7 @@ export default function PrivacyPage() {
         </div>
         <Link
           href="/demo"
-          className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+          className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
         >
           <span>Kurumsal Demo Talep Et</span>
           <ArrowRight className="h-4 w-4" />

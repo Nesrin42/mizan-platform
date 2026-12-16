@@ -106,7 +106,7 @@ export default function GirisPage() {
       {/* Üst Başlık */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200/90 pb-6 dark:border-zinc-800">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-300">
+          <div className="inline-flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
             <KeyRound className="h-3.5 w-3.5" />
             <span>Çok Kiracılı B2B Oturum & Rol Yönetimi</span>
           </div>
@@ -120,14 +120,14 @@ export default function GirisPage() {
         </div>
 
         {authenticated && user && organization && (
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-xs dark:border-emerald-500/30 dark:bg-emerald-500/10">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-xs dark:border-emerald-500/30 dark:bg-emerald-500/10">
             <UserCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             <span className="font-semibold text-slate-900 dark:text-zinc-100">
               {user.name} ({ROLE_LABELS[user.role]}) — {organization.name}
             </span>
             <Link
               href="/kurum"
-              className="ml-1 font-bold text-orange-600 hover:underline dark:text-cyan-400"
+              className="ml-1 font-bold text-blue-700 hover:underline dark:text-blue-400"
             >
               Kurum Paneli →
             </Link>
@@ -146,8 +146,8 @@ export default function GirisPage() {
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Sol: Giriş / Yeni Kurum Sekmeleri */}
         <div className="lg:col-span-7">
-          <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-8 dark:border-zinc-800 dark:bg-[#18181B]">
-            <div className="mb-6 inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="rounded-lg border border-slate-200/90 bg-white p-6 sm:p-8 dark:border-zinc-800 dark:bg-[#18181B]">
+            <div className="mb-6 inline-flex rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-zinc-800 dark:bg-zinc-900">
               <button
                 type="button"
                 onClick={() => {
@@ -156,7 +156,7 @@ export default function GirisPage() {
                 }}
                 className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
                   mode === "login"
-                    ? "bg-white text-orange-600 shadow-2xs dark:bg-zinc-800 dark:text-cyan-400"
+                    ? "bg-white text-blue-700 dark:bg-zinc-800 dark:text-blue-400"
                     : "text-slate-600 dark:text-zinc-400"
                 }`}
               >
@@ -170,7 +170,7 @@ export default function GirisPage() {
                 }}
                 className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
                   mode === "register"
-                    ? "bg-white text-orange-600 shadow-2xs dark:bg-zinc-800 dark:text-cyan-400"
+                    ? "bg-white text-blue-700 dark:bg-zinc-800 dark:text-blue-400"
                     : "text-slate-600 dark:text-zinc-400"
                 }`}
               >
@@ -181,14 +181,14 @@ export default function GirisPage() {
             {errorMsg && (
               <div
                 role="alert"
-                className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300"
+                className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300"
               >
                 {errorMsg}
               </div>
             )}
 
             {successMsg && (
-              <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300">
+              <div className="mb-4 flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span>{successMsg}</span>
               </div>
@@ -205,7 +205,7 @@ export default function GirisPage() {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                   />
                 </label>
 
@@ -218,7 +218,7 @@ export default function GirisPage() {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                   />
                 </label>
 
@@ -232,7 +232,7 @@ export default function GirisPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-orange-600 disabled:opacity-60 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+                  className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
                 >
                   <span>{submitting ? "Doğrulanıyor..." : "Giriş Yap"}</span>
                   <ArrowRight className="h-4 w-4" />
@@ -251,7 +251,7 @@ export default function GirisPage() {
                       value={orgName}
                       onChange={(e) => setOrgName(e.target.value)}
                       placeholder="Örn. Marmara Spor Akademisi"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                      className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                     />
                   </label>
 
@@ -265,7 +265,7 @@ export default function GirisPage() {
                       value={adminName}
                       onChange={(e) => setAdminName(e.target.value)}
                       placeholder="Örn. Burak Çetin"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                      className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                     />
                   </label>
 
@@ -280,7 +280,7 @@ export default function GirisPage() {
                           e.target.value as "clubs" | "clinics" | "studios" | "labs"
                         )
                       }
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-medium text-slate-900 outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                      className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-medium text-slate-900 outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                     >
                       <option value="clubs">Spor Kulübü / Akademi</option>
                       <option value="clinics">Fizyoterapi Kliniği</option>
@@ -296,10 +296,10 @@ export default function GirisPage() {
                     <select
                       value={planTier}
                       onChange={(e) => setPlanTier(e.target.value as PlanTier)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-medium text-slate-900 outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                      className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-medium text-slate-900 outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                     >
                       <option value="studio">Stüdyo & Uzman</option>
-                      <option value="club">Kulüp & Klinik Pro</option>
+                      <option value="club">Kulüp & Klinik</option>
                       <option value="enterprise">Kurumsal & Çok Şubeli</option>
                     </select>
                   </label>
@@ -314,7 +314,7 @@ export default function GirisPage() {
                       value={regEmail}
                       onChange={(e) => setRegEmail(e.target.value)}
                       placeholder="yonetici@kurum.com"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                      className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                     />
                   </label>
 
@@ -327,7 +327,7 @@ export default function GirisPage() {
                       required
                       value={regPassword}
                       onChange={(e) => setRegPassword(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-orange-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-cyan-400"
+                      className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                     />
                   </label>
                 </div>
@@ -335,7 +335,7 @@ export default function GirisPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-orange-600 disabled:opacity-60 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+                  className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
                 >
                   <Building2 className="h-4 w-4" />
                   <span>
@@ -351,9 +351,9 @@ export default function GirisPage() {
 
         {/* Sağ: Demo Sandbox Tek Tıkla Rol & Tenant Geçişi */}
         <aside className="space-y-4 lg:col-span-5">
-          <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+          <div className="rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
             <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-orange-500 dark:text-cyan-400" />
+              <Users className="h-4 w-4 text-blue-700 dark:text-blue-400" />
               <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
                 Tek Tıkla B2B Rol ve Kurum Geçişi (Sandbox)
               </h2>
@@ -377,17 +377,17 @@ export default function GirisPage() {
                       type="button"
                       disabled={submitting}
                       onClick={() => void handleDemoSwitch(acc.id)}
-                      className={`w-full rounded-2xl border p-3.5 text-left transition-all ${
+                      className={`w-full rounded-lg border p-3.5 text-left transition-all ${
                         isCurrent
-                          ? "border-orange-400 bg-orange-50/90 dark:border-cyan-500/60 dark:bg-cyan-500/10"
-                          : "border-slate-200/90 bg-slate-50/70 hover:border-orange-300 dark:border-zinc-800 dark:bg-[#121216] dark:hover:border-cyan-500/40"
+                          ? "border-blue-600 bg-blue-50 dark:border-blue-500 dark:bg-blue-950/40"
+                          : "border-slate-200/90 bg-slate-50/70 hover:border-blue-600 dark:border-zinc-800 dark:bg-[#121216] dark:hover:border-blue-500"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-slate-900 dark:text-zinc-100">
                           {acc.name}
                         </span>
-                        <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-blue-700 shadow-2xs dark:bg-zinc-900 dark:text-cyan-300">
+                        <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-blue-700 dark:bg-zinc-900 dark:text-blue-300">
                           {acc.role}
                         </span>
                       </div>
@@ -404,7 +404,7 @@ export default function GirisPage() {
               )}
             </div>
 
-            <div className="mt-4 flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 text-[11px] text-slate-600 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-400">
+            <div className="mt-4 flex items-center gap-2 rounded-md border border-slate-100 bg-slate-50 px-3 py-2.5 text-[11px] text-slate-600 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-400">
               <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <span>
                 Her kurumun sporcu ve antrenman kayıtları sunucu tarafında{" "}

@@ -1,18 +1,21 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
   Building2,
   Camera,
   CheckCircle2,
+  FileVideo,
   Info,
   Loader2,
+  Pause,
   Play,
   RotateCcw,
   Square,
+  Upload,
   Users,
   Video,
   Volume2,
@@ -101,6 +104,13 @@ export function AnalysisStudioClient() {
   const {
     videoRef,
     canvasRef,
+    sourceMode,
+    videoObjectUrl,
+    videoFileName,
+    isVideoPlaying,
+    videoCurrentTime,
+    videoDuration,
+    playbackRate,
     cameraStatus,
     isAnalyzing,
     isModelLoading,
@@ -119,6 +129,17 @@ export function AnalysisStudioClient() {
     resetSession,
     resetForExercise,
     subscribeLivePose,
+    switchSourceMode,
+    selectVideoFile,
+    toggleVideoPlayPause,
+    seekVideo,
+    setVideoPlaybackRate,
+    handleVideoLoadedMetadata,
+    handleVideoTimeUpdate,
+    handleVideoPlay,
+    handleVideoPause,
+    handleVideoEnded,
+    handleVideoError,
   } = usePoseAnalysis({
     exerciseId: selectedExercise,
     mirrorCamera: profile.mirrorCamera,
@@ -126,6 +147,19 @@ export function AnalysisStudioClient() {
     onVoiceCue: (msg) => announce(msg),
     onSessionComplete: handleSessionComplete,
   });
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleVideoFileInputChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0] ?? null;
+      e.target.value = "";
+      if (file) {
+        selectVideoFile(file);
+      }
+    },
+    [selectVideoFile]
+  );
 
   const handleSelectExercise = useCallback(
     (nextId: ExerciseId) => {
@@ -138,14 +172,61 @@ export function AnalysisStudioClient() {
 
   const exerciseDef = EXERCISES[selectedExercise];
   const isBusy = isAnalyzing || isModelLoading;
+  const hasPlayableVideo =
+    sourceMode === "video" && Boolean(videoObjectUrl) && !errorMessage;
+  const showStageMedia =
+    (sourceMode === "camera" && isBusy) || hasPlayableVideo;
+  const showStandbyOverlay =
+    !isModelLoading &&
+    (sourceMode === "camera" ? !isBusy : !hasPlayableVideo);
+
+  const statusDotClass = isModelLoading
+    ? "bg-blue-700 dark:bg-blue-400"
+    : sourceMode === "video"
+    ? isAnalyzing
+      ? isVideoPlaying
+        ? "bg-emerald-600 dark:bg-emerald-400"
+        : "bg-blue-700 dark:bg-blue-400"
+      : videoObjectUrl && !errorMessage
+      ? "bg-blue-700 dark:bg-blue-400"
+      : "bg-slate-400"
+    : cameraStatus === "active"
+    ? "bg-emerald-600 dark:bg-emerald-400"
+    : cameraStatus === "ready"
+    ? "bg-blue-700 dark:bg-blue-400"
+    : "bg-slate-400";
+
+  const statusLabel = isModelLoading
+    ? "Model Yükleniyor..."
+    : sourceMode === "video"
+    ? errorMessage
+      ? "Video Hatası"
+      : isAnalyzing
+      ? poseDetected
+        ? `İskelet Takibi Aktif (${activeSide === "left" ? "Sol" : "Sağ"} Taraf)`
+        : isVideoPlaying
+        ? "Video Oynatılıyor • Kişi Bekleniyor"
+        : "Video Duraklatıldı"
+      : videoObjectUrl
+      ? "Video Hazır"
+      : "Video Bekleniyor"
+    : cameraStatus === "active"
+    ? poseDetected
+      ? `İskelet Takibi Aktif (${activeSide === "left" ? "Sol" : "Sağ"} Taraf)`
+      : "Kamera Açık • Kişi Bekleniyor"
+    : cameraStatus === "ready"
+    ? "Kamera Hazır"
+    : cameraStatus === "denied"
+    ? "İzin Bekliyor"
+    : "Beklemede";
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 sm:px-6 lg:px-8">
       {/* Kurumsal Stüdyo Bağlam Çubuğu & Kamera Yerleşim İpucu */}
       {authenticated && organization && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-2.5 shadow-2xs dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5 dark:border-zinc-800 dark:bg-[#18181B]">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-700 dark:bg-cyan-500/15 dark:text-cyan-300">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
               <Building2 className="h-3.5 w-3.5" />
               <span>{organization.name}</span>
             </span>
@@ -161,7 +242,7 @@ export function AnalysisStudioClient() {
                   disabled={isBusy}
                   value={selectedAthleteId}
                   onChange={(e) => setSelectedAthleteId(e.target.value)}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                 >
                   {rosterAthletes.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -178,30 +259,88 @@ export function AnalysisStudioClient() {
               value={sessionTag}
               onChange={(e) => setSessionTag(e.target.value)}
               placeholder="Seans etiketi / antrenör notu (opsiyonel)"
-              className="w-56 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              className="w-56 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
             />
           </div>
 
           <button
             type="button"
             onClick={() => setShowCameraTip((p) => !p)}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
           >
-            <Camera className="h-3.5 w-3.5 text-blue-700 dark:text-amber-400" />
+            <Camera className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
             <span>Kamera Açısı Rehberi</span>
           </button>
         </div>
       )}
 
       {showCameraTip && (
-        <div className="rounded-2xl border border-blue-200/80 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-900 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-200">
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
           <strong>{exerciseDef.label} İdeal Kurulum:</strong>{" "}
           {exerciseDef.cameraPlacement} — {exerciseDef.shortDesc}
         </div>
       )}
 
-      {/* Üst Branş Seçici Şerit */}
-      <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-xs xl:flex-row xl:items-center xl:justify-between dark:border-zinc-800 dark:bg-[#18181B]">
+      {/* Üst Kaynak & Branş Seçici Şerit */}
+      <div className="flex flex-col gap-2.5 rounded-lg border border-slate-200 bg-white p-3 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 pb-2.5 dark:border-zinc-800">
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+              role="tablist"
+              aria-label="Analiz kaynağı seçici"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sourceMode === "camera"}
+                disabled={isModelLoading}
+                onClick={() => switchSourceMode("camera")}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  sourceMode === "camera"
+                    ? "bg-white text-slate-900 border border-slate-200 dark:bg-zinc-800 dark:text-zinc-50 dark:border-zinc-700"
+                    : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                } ${isModelLoading ? "opacity-50 cursor-not-allowed" : ""}`}
+              >
+                <Camera className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+                <span>Canlı Kamera</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sourceMode === "video"}
+                disabled={isModelLoading}
+                onClick={() => switchSourceMode("video")}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  sourceMode === "video"
+                    ? "bg-white text-slate-900 border border-slate-200 dark:bg-zinc-800 dark:text-zinc-50 dark:border-zinc-700"
+                    : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                } ${isModelLoading ? "opacity-50 cursor-not-allowed" : ""}`}
+              >
+                <Upload className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+                <span>Video Yükle</span>
+              </button>
+            </div>
+
+            {sourceMode === "video" && videoFileName && (
+              <div className="inline-flex max-w-[260px] items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+                <FileVideo className="h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-blue-400" />
+                <span className="truncate font-medium" title={videoFileName}>
+                  {videoFileName}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2 px-1.5 text-xs font-medium whitespace-nowrap">
+            <span className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass}`} />
+            <span className="text-slate-600 dark:text-zinc-300">
+              {statusLabel}
+            </span>
+          </div>
+        </div>
+
         <div
           className="flex flex-wrap items-center gap-1.5"
           role="tablist"
@@ -217,9 +356,9 @@ export function AnalysisStudioClient() {
                 aria-selected={active}
                 disabled={isBusy}
                 onClick={() => handleSelectExercise(item.id)}
-                className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
                   active
-                    ? "bg-orange-500 text-white shadow-xs dark:bg-cyan-500 dark:text-zinc-950"
+                    ? "bg-blue-700 text-white dark:bg-blue-600"
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                 } ${isBusy && !active ? "opacity-45 cursor-not-allowed" : ""}`}
               >
@@ -228,74 +367,69 @@ export function AnalysisStudioClient() {
             );
           })}
         </div>
-
-        <div className="flex shrink-0 items-center gap-2 px-1.5 text-xs font-medium whitespace-nowrap">
-          <span
-            className={`h-2 w-2 shrink-0 rounded-full ${
-              cameraStatus === "active"
-                ? "bg-orange-500 dark:bg-cyan-400 animate-pulse"
-                : cameraStatus === "ready"
-                ? "bg-blue-700 dark:bg-amber-400"
-                : "bg-slate-400"
-            }`}
-          />
-          <span className="text-slate-600 dark:text-zinc-300">
-            {isModelLoading
-              ? "Model Yükleniyor..."
-              : cameraStatus === "active"
-              ? poseDetected
-                ? `İskelet Takibi Aktif (${activeSide === "left" ? "Sol" : "Sağ"} Taraf)`
-                : "Kamera Açık • Kişi Bekleniyor"
-              : cameraStatus === "ready"
-              ? "Kamera Hazır"
-              : cameraStatus === "denied"
-              ? "İzin Bekliyor"
-              : "Beklemede"}
-          </span>
-        </div>
       </div>
 
       {/* Ana İki Sütunlu Stüdyo Düzeni: Sol Kamera + Kontrol, Sağ Telemetri Paneli */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-        {/* Sol Sütun: Kamera Sahnesi ve Alt Kontrol Çubuğu */}
-        <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs lg:col-span-8 dark:border-zinc-800 dark:bg-[#18181B]">
+        {/* Sol Sütun: Kamera / Video Sahnesi ve Alt Kontrol Çubuğu */}
+        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white lg:col-span-8 dark:border-zinc-800 dark:bg-[#18181B]">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="video/mp4,video/webm,video/quicktime"
+            className="hidden"
+            onChange={handleVideoFileInputChange}
+          />
+
           <div
             className={`relative w-full overflow-hidden transition-colors ${
-              isBusy
+              showStageMedia || isModelLoading
                 ? "aspect-video bg-zinc-950"
                 : "min-h-[340px] sm:aspect-video bg-slate-100 dark:bg-[#121216]"
             }`}
           >
-            {/* Kamera ve Birebir Video Çözünürlüklü İskelet Tuvali */}
+            {/* Kamera veya Yerel Video ve Birebir Çözünürlüklü İskelet Tuvali */}
             <video
               ref={videoRef}
               playsInline
               muted
-              className={`absolute inset-0 h-full w-full object-cover ${
-                profile.mirrorCamera ? "-scale-x-100" : ""
-              } ${isBusy ? "opacity-100" : "opacity-0 pointer-events-none"}`}
+              onLoadedMetadata={handleVideoLoadedMetadata}
+              onTimeUpdate={handleVideoTimeUpdate}
+              onPlay={handleVideoPlay}
+              onPause={handleVideoPause}
+              onEnded={handleVideoEnded}
+              onError={handleVideoError}
+              className={`absolute inset-0 h-full w-full ${
+                sourceMode === "video" ? "object-contain" : "object-cover"
+              } ${
+                sourceMode === "camera" && profile.mirrorCamera ? "-scale-x-100" : ""
+              } ${showStageMedia ? "opacity-100" : "opacity-0 pointer-events-none"}`}
             />
 
             <canvas
               ref={canvasRef}
-              className={`pointer-events-none absolute inset-0 h-full w-full object-cover ${
-                isAnalyzing ? "opacity-100" : "opacity-0"
-              }`}
+              className={`pointer-events-none absolute inset-0 h-full w-full ${
+                sourceMode === "video" ? "object-contain" : "object-cover"
+              } ${isAnalyzing ? "opacity-100" : "opacity-0"}`}
             />
 
             {/* Üst Yüzen Durum Etiketleri */}
             <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs shadow-xs dark:border-zinc-700/80 dark:bg-zinc-900/90">
+              <div className="inline-flex max-w-full items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900">
                 <span className="font-bold text-slate-900 dark:text-zinc-100">
                   {exerciseDef.label}
                 </span>
                 <span className="text-slate-300 dark:text-zinc-600">•</span>
-                <span className="text-slate-600 dark:text-zinc-300">
-                  {exerciseDef.cameraPlacement}
+                <span className="truncate text-slate-600 dark:text-zinc-300">
+                  {sourceMode === "video"
+                    ? videoFileName
+                      ? `Yerel Video: ${videoFileName}`
+                      : "Tarayıcı İçi Video Analizi"
+                    : exerciseDef.cameraPlacement}
                 </span>
               </div>
 
-              <div className="inline-flex items-center gap-2.5 rounded-xl border border-slate-200/90 bg-white/95 px-3 py-1.5 font-mono text-xs text-slate-700 shadow-xs dark:border-zinc-700/80 dark:bg-zinc-900/90 dark:text-zinc-200">
+              <div className="inline-flex items-center gap-2.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
                 <span>Süre: {formatDuration(elapsedSeconds)}</span>
                 <span className="text-slate-300 dark:text-zinc-600">|</span>
                 <span>{fps !== null ? `${fps} ks` : "-- ks"}</span>
@@ -305,59 +439,165 @@ export function AnalysisStudioClient() {
             {/* Model Yükleniyor Katmanı */}
             {isModelLoading && (
               <div className="relative z-10 flex h-full min-h-[340px] flex-col items-center justify-center p-6 text-center">
-                <div className="flex items-center gap-3 rounded-2xl border border-zinc-700 bg-zinc-900/95 px-5 py-4 text-sm font-semibold text-white shadow-sm">
-                  <Loader2 className="h-5 w-5 animate-spin text-orange-400 dark:text-cyan-400" />
+                <div className="flex items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-900 px-5 py-4 text-sm font-semibold text-white">
+                  <Loader2 className="h-5 w-5 animate-spin text-blue-400" />
                   <span>MediaPipe PoseLandmarker modeli başlatılıyor...</span>
                 </div>
               </div>
             )}
 
             {/* Bekleme Modu Merkez İçeriği */}
-            {!isBusy && (
+            {showStandbyOverlay && (
               <div className="relative z-10 flex h-full min-h-[340px] flex-col items-center justify-center px-6 pt-24 pb-8 text-center sm:pt-16">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-orange-200 bg-white text-orange-500 shadow-xs dark:border-cyan-500/30 dark:bg-zinc-900 dark:text-cyan-400">
-                  <Video className="h-7 w-7" />
+                <div className="flex h-14 w-14 items-center justify-center rounded-lg border border-slate-200 bg-white text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-blue-400">
+                  {sourceMode === "video" ? (
+                    <FileVideo className="h-7 w-7" />
+                  ) : (
+                    <Video className="h-7 w-7" />
+                  )}
                 </div>
 
                 <h1 className="mt-4 text-xl sm:text-2xl font-bold text-slate-900 dark:text-zinc-50">
-                  {exerciseDef.label} Canlı Analiz Stüdyosu
+                  {sourceMode === "video"
+                    ? `${exerciseDef.label} Video Analiz Stüdyosu`
+                    : `${exerciseDef.label} Canlı Analiz Stüdyosu`}
                 </h1>
                 <p className="mt-2 max-w-md text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-                  {exerciseDef.shortDesc} Vücudunuzun tam kadraj içinde kalması için
-                  kamerayı {exerciseDef.cameraPlacement.toLowerCase()} konumlandırın.
+                  {sourceMode === "video"
+                    ? "MP4, WebM veya MOV antrenman videonuzu seçin. Video sunucuya yüklenmez; yalnızca tarayıcınızda kare kare işlenerek 33 eklem iskeleti ve tekrar analizi üretilir."
+                    : `${exerciseDef.shortDesc} Vücudunuzun tam kadraj içinde kalması için kamerayı ${exerciseDef.cameraPlacement.toLowerCase()} konumlandırın.`}
                 </p>
 
                 {errorMessage && (
-                  <div className="mt-4 max-w-md rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200">
-                    {errorMessage}
+                  <div className="mt-4 flex max-w-md items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-left text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>{errorMessage}</span>
                   </div>
                 )}
 
                 <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-                  <button
-                    type="button"
-                    onClick={startAnalysis}
-                    className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
-                  >
-                    <Camera className="h-4 w-4" />
-                    <span>Kamerayı Aç ve Analizi Başlat</span>
-                  </button>
+                  {sourceMode === "video" ? (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+                    >
+                      <Upload className="h-4 w-4" />
+                      <span>Video Dosyası Seç</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={startAnalysis}
+                      className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+                    >
+                      <Camera className="h-4 w-4" />
+                      <span>Kamerayı Aç ve Analizi Başlat</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
           </div>
 
-          {/* Alt Kontrol Çubuğu (Kamera Alanının Hemen Altında) */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200/80 bg-slate-50/80 px-4 py-3 dark:border-zinc-800 dark:bg-[#121216]">
+          {/* Video Oynatma Kontrolleri (Yalnızca Video Yükle Modunda Geçerli Video Varken) */}
+          {hasPlayableVideo && (
+            <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 bg-white px-4 py-2.5 dark:border-zinc-800 dark:bg-[#16161B]">
+              <button
+                type="button"
+                disabled={isModelLoading}
+                onClick={toggleVideoPlayPause}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+              >
+                {isVideoPlaying ? (
+                  <>
+                    <Pause className="h-3.5 w-3.5" />
+                    <span>Duraklat</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    <span>Oynat</span>
+                  </>
+                )}
+              </button>
+
+              <div className="flex min-w-[160px] flex-1 items-center gap-2.5">
+                <input
+                  type="range"
+                  aria-label="Video ilerleme çubuğu"
+                  min={0}
+                  max={videoDuration > 0 ? videoDuration : 1}
+                  step={0.05}
+                  value={
+                    videoDuration > 0
+                      ? Math.min(videoCurrentTime, videoDuration)
+                      : 0
+                  }
+                  disabled={videoDuration <= 0}
+                  onChange={(e) => seekVideo(Number(e.target.value))}
+                  className="h-1.5 w-full cursor-pointer accent-blue-700 dark:accent-blue-500"
+                />
+                <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-600 dark:text-zinc-300">
+                  {formatDuration(Math.floor(videoCurrentTime))} /{" "}
+                  {formatDuration(Math.floor(videoDuration))}
+                </span>
+              </div>
+
+              <div
+                className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+                role="group"
+                aria-label="Oynatma hızı"
+              >
+                {([0.5, 1] as const).map((rate) => {
+                  const activeRate = playbackRate === rate;
+                  return (
+                    <button
+                      key={rate}
+                      type="button"
+                      aria-pressed={activeRate}
+                      onClick={() => setVideoPlaybackRate(rate)}
+                      className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                        activeRate
+                          ? "bg-blue-700 text-white dark:bg-blue-600"
+                          : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                      }`}
+                    >
+                      {rate}x
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                disabled={isModelLoading}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>Başka Video</span>
+              </button>
+            </div>
+          )}
+
+          {/* Alt Kontrol Çubuğu (Kamera/Video Alanının Hemen Altında) */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3 dark:border-zinc-800 dark:bg-[#121216]">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={isBusy}
-                onClick={startAnalysis}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
+                onClick={() => {
+                  if (sourceMode === "video" && !videoObjectUrl) {
+                    fileInputRef.current?.click();
+                    return;
+                  }
+                  void startAnalysis();
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-xs font-semibold transition-colors ${
                   isBusy
                     ? "bg-slate-200 text-slate-500 cursor-not-allowed dark:bg-zinc-800 dark:text-zinc-500"
-                    : "bg-orange-500 text-white hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+                    : "bg-blue-700 text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
                 }`}
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
@@ -368,10 +608,10 @@ export function AnalysisStudioClient() {
                 type="button"
                 disabled={!isBusy}
                 onClick={() => stopAnalysis(true)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-md border px-4 py-2 text-xs font-semibold transition-colors ${
                   isBusy
                     ? "border-slate-300 bg-white text-slate-900 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
-                    : "border-slate-200 bg-white/60 text-slate-400 cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-600"
+                    : "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-600"
                 }`}
               >
                 <Square className="h-3.5 w-3.5" />
@@ -381,7 +621,7 @@ export function AnalysisStudioClient() {
               <button
                 type="button"
                 onClick={resetSession}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Sıfırla</span>
@@ -391,14 +631,14 @@ export function AnalysisStudioClient() {
             <button
               type="button"
               onClick={toggleVoice}
-              className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
                 voiceEnabled
-                  ? "border-blue-200 bg-blue-50 text-blue-800 dark:border-cyan-500/40 dark:bg-cyan-500/10 dark:text-cyan-300"
+                  ? "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300"
                   : "border-slate-200 bg-white text-slate-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400"
               }`}
             >
               {voiceEnabled ? (
-                <Volume2 className="h-4 w-4 text-blue-700 dark:text-cyan-400" />
+                <Volume2 className="h-4 w-4 text-blue-700 dark:text-blue-400" />
               ) : (
                 <VolumeX className="h-4 w-4" />
               )}
@@ -411,7 +651,7 @@ export function AnalysisStudioClient() {
         <aside className="flex flex-col gap-3 lg:col-span-4">
           {/* Tekrar / Geçerli Duruş Süresi & Form Puanı */}
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+            <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
               <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
                 {exerciseDef.isStaticHold ? "Geçerli Duruş" : "Tekrar / Atış"}
               </span>
@@ -427,12 +667,12 @@ export function AnalysisStudioClient() {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+            <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
               <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
                 Form Puanı
               </span>
               <div className="mt-1 flex items-baseline gap-1">
-                <span className="font-mono text-2xl font-bold text-orange-600 dark:text-cyan-400 tabular-nums">
+                <span className="font-mono text-2xl font-bold text-blue-700 dark:text-blue-400 tabular-nums">
                   {formScore !== null ? formScore : "--"}
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-zinc-400">
@@ -443,10 +683,10 @@ export function AnalysisStudioClient() {
           </div>
 
           {/* Anlık Eklem Açıları */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
-            <div className="flex items-center justify-between border-b border-slate-200/80 pb-2.5 dark:border-zinc-800">
+          <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2.5 dark:border-zinc-800">
               <div className="flex items-center gap-2">
-                <Activity className="h-4 w-4 text-orange-500 dark:text-cyan-400" />
+                <Activity className="h-4 w-4 text-blue-700 dark:text-blue-400" />
                 <span className="text-xs font-bold text-slate-900 dark:text-zinc-100">
                   Eklem Açıları
                 </span>
@@ -484,9 +724,9 @@ export function AnalysisStudioClient() {
                       <span
                         className={`font-mono text-base font-bold tabular-nums ${
                           metric.status === "warning"
-                            ? "text-orange-600 dark:text-amber-400"
+                            ? "text-amber-600 dark:text-amber-400"
                             : metric.status === "optimal"
-                            ? "text-blue-700 dark:text-cyan-400"
+                            ? "text-blue-700 dark:text-blue-400"
                             : "text-slate-400 dark:text-zinc-500"
                         }`}
                       >
@@ -496,9 +736,9 @@ export function AnalysisStudioClient() {
                       </span>
                     </div>
 
-                    <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-zinc-800">
+                    <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-800">
                       <div
-                        className="absolute inset-y-0 bg-blue-200 dark:bg-cyan-500/25"
+                        className="absolute inset-y-0 bg-blue-200 dark:bg-blue-500/25"
                         style={{
                           left: `${targetLeft}%`,
                           width: `${targetWidth}%`,
@@ -508,8 +748,8 @@ export function AnalysisStudioClient() {
                         <div
                           className={`relative h-full rounded-full transition-all duration-100 ${
                             metric.status === "warning"
-                              ? "bg-orange-500 dark:bg-amber-400"
-                              : "bg-blue-700 dark:bg-cyan-400"
+                              ? "bg-amber-500 dark:bg-amber-400"
+                              : "bg-blue-700 dark:bg-blue-500"
                           }`}
                           style={{ width: `${pct}%` }}
                         />
@@ -522,7 +762,7 @@ export function AnalysisStudioClient() {
           </div>
 
           {/* Canlı Türkçe Sesli Koçluk Akışı */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+          <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
             <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
               Türkçe Sesli Koçluk Akışı
             </p>
@@ -537,14 +777,14 @@ export function AnalysisStudioClient() {
                 return (
                   <div
                     key={entry.id}
-                    className="flex items-start gap-2 rounded-xl border border-slate-200/80 bg-slate-50/90 px-2.5 py-2 text-[11px] text-slate-700 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-300"
+                    className="flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] text-slate-700 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-300"
                   >
                     <Icon
                       className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
                         entry.severity === "success"
-                          ? "text-blue-700 dark:text-cyan-400"
+                          ? "text-blue-700 dark:text-blue-400"
                           : entry.severity === "warning"
-                          ? "text-orange-500 dark:text-amber-400"
+                          ? "text-amber-600 dark:text-amber-400"
                           : "text-slate-400 dark:text-zinc-500"
                       }`}
                     />

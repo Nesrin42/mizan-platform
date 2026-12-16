@@ -124,10 +124,10 @@ export default function ProgramPage() {
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       {/* Kurumsal Program Atamaları ve Uyum Takibi */}
       {authenticated && organization && (
-        <section className="space-y-4 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+        <section className="space-y-4 rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-300">
+              <div className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
                 <Building2 className="h-3.5 w-3.5" />
                 <span>{organization.name} • Program Atama & Uyum</span>
               </div>
@@ -141,13 +141,13 @@ export default function ProgramPage() {
           {isStaff && athletes.length > 0 && (
             <form
               onSubmit={handleAssignSubmit}
-              className="grid grid-cols-1 gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 sm:grid-cols-12 dark:border-zinc-800 dark:bg-[#121216]"
+              className="grid grid-cols-1 gap-2.5 rounded-lg border border-slate-200/80 bg-slate-50/80 p-4 sm:grid-cols-12 dark:border-zinc-800 dark:bg-[#121216]"
             >
               <select
                 aria-label="Hedef sporcu"
                 value={asgAthleteId}
                 onChange={(e) => setAsgAthleteId(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-3 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-3 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               >
                 {athletes.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -159,7 +159,7 @@ export default function ProgramPage() {
                 aria-label="Egzersiz"
                 value={asgExerciseId}
                 onChange={(e) => setAsgExerciseId(e.target.value as ExerciseId)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               >
                 {EXERCISE_LIST.map((ex) => (
                   <option key={ex.id} value={ex.id}>
@@ -173,7 +173,7 @@ export default function ProgramPage() {
                 value={asgTitle}
                 onChange={(e) => setAsgTitle(e.target.value)}
                 placeholder="Görev başlığı..."
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-3 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-3 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               />
               <input
                 type="number"
@@ -181,18 +181,18 @@ export default function ProgramPage() {
                 max={20}
                 value={asgSets}
                 onChange={(e) => setAsgSets(Number(e.target.value))}
-                className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 sm:col-span-1 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 sm:col-span-1 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               />
               <input
                 type="text"
                 required
                 value={asgReps}
                 onChange={(e) => setAsgReps(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 sm:col-span-1 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 sm:col-span-1 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               />
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-1 rounded-xl bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 sm:col-span-2 dark:bg-cyan-500 dark:text-zinc-950"
+                className="inline-flex items-center justify-center gap-1 rounded-md bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 sm:col-span-2 dark:bg-blue-600 dark:text-white"
               >
                 <CalendarPlus className="h-3.5 w-3.5" />
                 <span>Görev Ata</span>
@@ -215,11 +215,11 @@ export default function ProgramPage() {
               {assignments.map((asg) => (
                 <div
                   key={asg.id}
-                  className="flex items-start justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-[#121216]"
+                  className="flex items-start justify-between gap-3 rounded-lg border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-[#121216]"
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-white px-2 py-0.5 text-[10px] font-bold text-blue-700 shadow-2xs dark:bg-zinc-900 dark:text-cyan-300">
+                      <span className="rounded bg-white px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-zinc-900 dark:text-blue-300">
                         {asg.athleteName}
                       </span>
                       <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">
@@ -231,7 +231,7 @@ export default function ProgramPage() {
                     </p>
                     <Link
                       href={`/analiz?athleteId=${asg.athleteId}&brans=${asg.exerciseId}`}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-orange-600 hover:underline dark:text-cyan-400"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
                     >
                       <span>Stüdyoda Başlat</span>
                       <ArrowRight className="h-3 w-3" />
@@ -242,7 +242,7 @@ export default function ProgramPage() {
                     type="button"
                     onClick={() => void handleToggleAssignment(asg)}
                     aria-label={`${asg.title} tamamlandı işaretle`}
-                    className="shrink-0 text-slate-400 hover:text-emerald-600 dark:text-zinc-500 dark:hover:text-cyan-400"
+                    className="shrink-0 text-slate-400 hover:text-emerald-600 dark:text-zinc-500 dark:hover:text-blue-400"
                   >
                     {asg.status === "completed" ? (
                       <CheckCircle2 className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
@@ -258,9 +258,9 @@ export default function ProgramPage() {
       )}
 
       {/* Üst Seviye Seçici ve İlerleme */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-300">
+          <div className="inline-flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
             <CalendarDays className="h-3.5 w-3.5" />
             <span>Haftalık Kişisel Antrenman Planı</span>
           </div>
@@ -273,7 +273,7 @@ export default function ProgramPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-zinc-800 dark:bg-zinc-900">
           {LEVELS.map((lvl) => (
             <button
               key={lvl}
@@ -281,7 +281,7 @@ export default function ProgramPage() {
               onClick={() => setSelectedLevel(lvl)}
               className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
                 activeLevel === lvl
-                  ? "bg-orange-500 text-white dark:bg-cyan-500 dark:text-zinc-950"
+                  ? "bg-blue-700 text-white dark:bg-blue-600 dark:text-white"
                   : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100"
               }`}
             >
@@ -292,18 +292,18 @@ export default function ProgramPage() {
       </div>
 
       {/* İlerleme Çubuğu */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-[#18181B]">
+      <div className="rounded-lg border border-slate-200/90 bg-white p-5 dark:border-zinc-800 dark:bg-[#18181B]">
         <div className="flex items-center justify-between text-xs font-semibold">
           <span className="text-slate-700 dark:text-zinc-300">
             Haftalık Program Tamamlama
           </span>
-          <span className="font-mono text-blue-700 dark:text-cyan-400">
+          <span className="font-mono text-blue-700 dark:text-blue-400">
             {completedCount} / {planItems.length} gün (%{progressPct})
           </span>
         </div>
         <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-zinc-800">
           <div
-            className="h-full rounded-full bg-orange-500 transition-all duration-300 dark:bg-cyan-400"
+            className="h-full rounded-full bg-blue-700 transition-all duration-300 dark:bg-blue-500"
             style={{ width: `${progressPct}%` }}
           />
         </div>
@@ -316,16 +316,16 @@ export default function ProgramPage() {
           return (
             <article
               key={item.id}
-              className={`flex flex-col justify-between rounded-2xl border p-5 shadow-xs transition-colors ${
+              className={`flex flex-col justify-between rounded-lg border p-5 transition-colors ${
                 done
-                  ? "border-blue-200 bg-blue-50/40 dark:border-cyan-500/40 dark:bg-cyan-500/5"
+                  ? "border-blue-200 bg-blue-50/40 dark:border-blue-800 dark:bg-blue-950/30"
                   : "border-slate-200/90 bg-white dark:border-zinc-800 dark:bg-[#18181B]"
               }`}
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <span className="inline-block rounded-md bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:bg-zinc-800 dark:text-amber-400">
+                    <span className="inline-block rounded-md bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:bg-zinc-800 dark:text-blue-400">
                       {item.dayName}
                     </span>
                     <h2 className="mt-2 text-base font-bold text-slate-900 dark:text-zinc-50">
@@ -333,7 +333,7 @@ export default function ProgramPage() {
                     </h2>
                     <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-zinc-400">
                       <span className="inline-flex items-center gap-1 font-semibold">
-                        <Layers className="h-3.5 w-3.5 text-orange-500 dark:text-cyan-400" />
+                        <Layers className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
                         {item.sets} set × {item.repsOrDuration}
                       </span>
                       <span className="inline-flex items-center gap-1">
@@ -349,7 +349,7 @@ export default function ProgramPage() {
                     aria-label={`${item.dayName} - ${item.name} tamamlandı olarak işaretle`}
                     className={`rounded-lg p-1.5 transition-colors ${
                       done
-                        ? "text-blue-700 dark:text-cyan-400"
+                        ? "text-blue-700 dark:text-blue-400"
                         : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                     }`}
                   >
@@ -361,7 +361,7 @@ export default function ProgramPage() {
                   </button>
                 </div>
 
-                <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-300">
+                <div className="mt-4 rounded-md border border-slate-100 bg-slate-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-300">
                   <strong className="font-semibold text-slate-900 dark:text-zinc-100">
                     Biyomekanik Odak:
                   </strong>{" "}
@@ -380,7 +380,7 @@ export default function ProgramPage() {
 
                 <Link
                   href={`/analiz?brans=${item.exerciseId}`}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-orange-600 dark:bg-cyan-500 dark:text-zinc-950 dark:hover:bg-cyan-400"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
                 >
                   <span>Stüdyoda Uygula</span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -392,7 +392,7 @@ export default function ProgramPage() {
       </div>
 
       {/* Hafta Sonu Dinlenme Notu */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white px-5 py-4 text-xs text-slate-600 dark:border-zinc-800 dark:bg-[#18181B] dark:text-zinc-400">
+      <div className="rounded-lg border border-slate-200/90 bg-white px-5 py-4 text-xs text-slate-600 dark:border-zinc-800 dark:bg-[#18181B] dark:text-zinc-400">
         <strong className="font-semibold text-slate-900 dark:text-zinc-100">
           Cumartesi ve Pazar (Aktif Toparlanma):
         </strong>{" "}
