@@ -10,24 +10,36 @@ interface FaqItem {
 
 const FAQ_ITEMS: FaqItem[] = [
   {
-    q: "MİZAN için özel bir kamera veya vücut sensörü gerekiyor mu?",
-    a: "Hayır. Güncel bir tarayıcıya sahip dizüstü bilgisayar, masaüstü web kamerası veya tablet kamerası yeterlidir. Vücuda takılan herhangi bir sensör veya ek optik donanım gerekmez.",
+    q: "Kamera görüntüleri nerede işleniyor?",
+    a: "Canlı kamera akışı ve yüklenen yerel video dosyaları (MP4, WebM, MOV) yalnızca kullanıcının kendi tarayıcı belleğinde işlenir; harici sunuculara görüntü veya video kaydı gönderilmez. Kaydedilen sayısal oturum özetleri ise bireysel/demo kullanımda tarayıcının yerel depolamasında, kurumsal oturum açıldığında organizasyon veritabanında tutulur.",
   },
   {
-    q: "Kamera görüntüleri sunucuya yükleniyor mu? KVKK açısından durum nedir?",
-    a: "Canlı analiz sırasında poz tespiti MediaPipe ile doğrudan kullanıcının tarayıcısında (cihaz içi / edge) çalışır. Kamera akışı sunucuya gönderilmez; oturum özetleri yerel olarak saklanır ve PDF raporları cihaz içinde oluşturulur.",
+    q: "Hangi cihazlar destekleniyor?",
+    a: "Kamera veya video oynatma ile WebGL/Canvas destekleyen güncel tarayıcılara (Chrome, Edge, Safari, Firefox) sahip masaüstü bilgisayar, dizüstü bilgisayar, tablet ve mobil cihazlarda çalışır. Kare işleme hızı ve video kodek uyumluluğu (H.264 MP4, VP8/VP9 WebM vb.) cihaz donanımına ve tarayıcı desteğine bağlıdır.",
   },
   {
-    q: "Şu anda hangi egzersiz ve branş modülleri aktif olarak destekleniyor?",
-    a: "Kuvvet & merkez bölge kategorisinde Şınav, Mekik ve Statik Duruş (Plank); branş teknikleri kategorisinde ise Basketbol Serbest Atış, Tenis Servis ve Dart Atışı modülleri aktiftir.",
+    q: "33 eklem noktası nasıl takip ediliyor?",
+    a: "Tarayıcı içinde çalışan @mediapipe/tasks-vision PoseLandmarker (pose_landmarker_lite) modeli VIDEO modunda her video karesi için 33 anatomik eklem noktasının normalize koordinatlarını ve görünürlük değerlerini çıkarır. GPU delegesi desteklenmeyen ortamlarda sistem otomatik olarak CPU delegesine geçer.",
   },
   {
-    q: "Yarım tekrarlar ile tam tekrarlar nasıl ayrıştırılıyor?",
-    a: "Şınav ve mekik modülleri eklem açılarının başlangıç, iniş/kapanış ve tam dönüş fazlarını izler. Hedef açı eşiğine ulaşmadan geri dönülen hareketler eksik tekrar olarak ayrılır ve yalnızca tam tekrarlar geçerli sayılır.",
+    q: "3B model nasıl oluşturuluyor?",
+    a: "MediaPipe'tan gelen 33 noktanın worldLandmarks (desteklenmediğinde normalize landmarks) koordinatları, kalça orta noktası merkez alınarak Three.js sahnesindeki 33 eklem küresi ve bağlantı silindirlerine doğrudan aktarılır. WebGL başlatılamayan cihazlarda 2B tuval iskelet çizimi çalışmaya devam eder.",
   },
   {
-    q: "PDF raporlarında hangi veriler yer alır?",
-    a: "Raporda antrenman tarih-saati, egzersiz türü, tamamlanan tekrar, doğru/hatalı tekrar sayıları, plank/doğru formda kalma süresi, ölçülen eklem açılarının minimum/ortalama/maksimum değerleri, tespit edilen hatalar ve genel özet bulunur. Ölçülmeyen alanlar uydurulmaz.",
+    q: "Hareket açıları nasıl hesaplanıyor?",
+    a: "Her karede seçilen aktif tarafın (sağ veya sol; görünürlük puanı yüksek olan taraf) üç komşu eklem noktası (A–B–C) arasındaki vektörler üzerinden 2B görüntü düzleminde kosinüs bağıntısıyla tepe noktasındaki açı derece cinsinden hesaplanır. Kuvvet modüllerinde ani sıçramaları azaltmak için zaman tabanlı yumuşatma filtresi uygulanır.",
+  },
+  {
+    q: "Sesli geri bildirim nasıl çalışıyor?",
+    a: "Tarayıcının yerleşik Web Speech API (window.speechSynthesis) arayüzü kullanılarak tr-TR dilinde tekrar onayları ve form uyarıları seslendirilir. Üst üste konuşmayı önlemek için mesajlar arası bekleme süresi uygulanır ve stüdyodaki anahtardan istenildiğinde kapatılabilir; ses kalitesi ve erişilebilirlik tarayıcı/işletim sistemi ses desteğine bağlıdır.",
+  },
+  {
+    q: "PDF raporunda hangi veriler bulunuyor?",
+    a: "Tarayıcı içinde pdfmake ile oluşturulan PDF belgesinde yalnızca ilgili oturumda gerçekten ölçülen alanlar yer alır: tarih/saat, egzersiz türü, tamamlanan ve doğru/eksik tekrar sayıları, doğru formda kalma süresi, ölçülen eklem açılarının ortalama/minimum/maksimum değerleri, tespit edilen hatalar ve genel özet. Ölçülmeyen alanlar 'Ölçülmedi' olarak belirtilir.",
+  },
+  {
+    q: "Sistem hangi hareketleri destekliyor?",
+    a: "MİZAN şu anda 6 analiz modülünü destekler: kuvvet ve denge kategorisinde Şınav, Mekik ve Statik Duruş (Plank); branş kategorisinde Basketbol Serbest Atış, Tenis Servisi ve Dart Atışı.",
   },
 ];
 
@@ -42,7 +54,7 @@ export function FaqSection() {
           Sıkça Sorulan Sorular
         </span>
         <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-zinc-50">
-          Kurumsal kurulum ve teknik altyapı hakkında
+          Teknik altyapı ve ölçüm yöntemleri hakkında
         </h2>
       </div>
 

@@ -23,55 +23,56 @@ const PLAN_TIERS: PlanTier[] = [
   {
     id: "studio",
     name: "Stüdyo & Uzman",
-    audience: "Bireysel performans koçları ve küçük stüdyolar",
-    monthlyLabel: "Tek İstasyon",
-    annualLabel: "Yıllık Plan • 2 Ay Avantaj",
+    audience: "Bireysel performans koçları ve tek istasyonlu stüdyolar",
+    monthlyLabel: "Teklif Usulü • Aylık",
+    annualLabel: "Teklif Usulü • Yıllık",
     summary:
-      "Tek noktadan canlı 2B/3B hareket analizi, sesli geri bildirim ve anında PDF seans raporu üretimi.",
+      "Tek çalışma istasyonunda canlı kamera ve yerel video analizi, 2B/3B iskelet izleme ve Türkçe PDF rapor üretimi.",
     features: [
-      "Tüm 6 kuvvet ve branş analiz modülü",
-      "Canlı 2B iskelet + etkileşimli 3B iskelet görüntüleyici",
-      "Türkçe sesli koçluk ve tekrar kalitesi ayrımı",
-      "Seans geçmişi filtreleme ve tek tıkla PDF raporu",
-      "Cihaz içi KVKK uyumlu kamera işleme",
+      "Aktif 6 modül: Şınav, Mekik, Plank, Basketbol, Tenis, Dart",
+      "Canlı kamera veya yerel MP4/WebM/MOV video dosyası analizi",
+      "Eşzamanlı 2B eklem açısı çizimi ve 3B iskelet görüntüleyici",
+      "Türkçe sesli geri bildirim ve tam/eksik tekrar ayrımı",
+      "Seans geçmişi filtreleme ve tek tıkla Türkçe PDF raporu",
+      "Görüntülerin sunucuya gönderilmediği cihaz içi (edge) işleme",
     ],
-    ctaText: "Stüdyo Paketi İçin Teklif Al",
+    ctaText: "Teklif Al (Stüdyo)",
   },
   {
     id: "club",
     name: "Kulüp & Klinik",
     audience: "Spor kulüpleri, akademiler ve fizyoterapi klinikleri",
-    badge: "Standart Kurum Paketi",
-    monthlyLabel: "Çoklu Antrenör",
-    annualLabel: "Yıllık Plan • Kurum İndirimi",
+    badge: "Kurumsal Paket",
+    monthlyLabel: "Teklif Usulü • Aylık",
+    annualLabel: "Teklif Usulü • Yıllık",
     summary:
-      "Çoklu antrenör veya klinisyen ekibiyle standart değerlendirme, takım ölçeğinde raporlama ve pilot destek.",
+      "Çoklu antrenör veya klinisyen ekibiyle sporcu kadrosu yönetimi, branş programlama ve kurumsal oturum arşivi.",
     highlighted: true,
     features: [
-      "Stüdyo & Uzman paketindeki tüm analiz özellikleri",
-      "Çoklu antrenör / fizyoterapist çalışma alanı planlaması",
-      "Sporcu ve branş bazlı gelişim & program kurgusu",
-      "Kuruma özel başlangıç eğitimi ve kalibrasyon desteği",
-      "Öncelikli teknik destek ve sürüm güncellemeleri",
+      "Stüdyo & Uzman paketindeki tüm analiz ve raporlama özellikleri",
+      "Çoklu kullanıcı ve rol tabanlı (Yönetici, Antrenör, Sporcu) erişim",
+      "Sporcu kadrosu, takım atamaları ve haftalık program takibi",
+      "PDF rapor başlığında kurum adı / özel unvan tanımlama",
+      "Gelişim grafikleri, iki oturum karşılaştırma ve CSV/JSON dışa aktarım",
     ],
-    ctaText: "Kulüp / Klinik Demosu Planla",
+    ctaText: "Kurumsal Demo ve Teklif Al",
   },
   {
     id: "enterprise",
     name: "Kurumsal & Çok Şubeli",
-    audience: "Federasyonlar, zincir merkezler ve üniversite laboratuvarları",
-    monthlyLabel: "Özel Ölçeklendirme",
-    annualLabel: "Özel Yıllık Sözleşme",
+    audience: "Federasyonlar, zincir merkezler ve üniversite birimleri",
+    monthlyLabel: "Özel Teklif • Kuruma Özel",
+    annualLabel: "Özel Teklif • Yıllık Sözleşme",
     summary:
-      "Çoklu şube/takım mimarisi, white-label kurumsal PDF rapor şablonu ve özel entegrasyon yol haritası.",
+      "Yüksek sporcu ölçeğine uygun çalışma alanı kurgusu; özel entegrasyon ve kurumsal güvenlik beklentileri için pilot planlama.",
     features: [
-      "Kulüp & Klinik paketindeki tüm özellikler",
-      "Kurum logosu ve unvanıyla white-label PDF çıktı desteği",
-      "Çoklu tesis / şube yönetimi ve rol tabanlı erişim kurgusu",
-      "Mevcut kulüp yazılımı veya LMS entegrasyon danışmanlığı",
-      "Özel güvenlik incelemesi ve SLA seçenekleri",
+      "Kulüp & Klinik paketindeki tüm mevcut özellikler",
+      "PostgreSQL destekli çok kiracılı (multi-tenant) kurum izolasyonu",
+      "Özel logo yükleme ve tam marka özelleştirmesi (talep üzerine planlanır)",
+      "Harici LMS / kulüp yazılımı API entegrasyonu (talep üzerine geliştirilir)",
+      "Kuruma özel SLA ve güvenlik inceleme süreci (görüşme ile belirlenir)",
     ],
-    ctaText: "Kurumsal Ekip ile Görüş",
+    ctaText: "Kurumsal Görüşme Planla",
   },
 ];
 
@@ -87,11 +88,11 @@ export function PricingSection() {
             Kurumsal Paketler
           </span>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
-            Kurum ölçeğinize göre uyarlanan lisans yapısı
+            Kurum ölçeğine göre teklif usulü lisans yapısı
           </h2>
           <p className="max-w-2xl text-xs sm:text-sm text-slate-600 dark:text-zinc-400">
-            Ek sensör veya özel kamera donanımı yatırımı gerektirmeden,
-            aktif sporcu ve şube sayınıza göre ölçeklenen pilot ve yıllık kurumsal planlar.
+            Sabit bir paket fiyatı yerine aktif sporcu, antrenör ve tesis
+            ihtiyacına göre teklif hazırlanır. Ek sensör donanımı gerekmez.
           </p>
         </div>
 
@@ -158,7 +159,7 @@ export function PricingSection() {
                   {billing === "annual" ? tier.annualLabel : tier.monthlyLabel}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-500 dark:text-zinc-400">
-                  Kurum ihtiyaç analizine göre şeffaf tekliflendirme
+                  Fiyatlandırma kurum kapsamına göre teklif ile belirlenir
                 </p>
               </div>
 

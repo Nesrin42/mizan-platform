@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import {
   Activity,
+  AlertTriangle,
   ArrowRight,
   BarChart3,
   Box,
@@ -19,6 +20,7 @@ import {
   Dumbbell,
   FileText,
   Gauge,
+  Info,
   Play,
   ShieldCheck,
   Target,
@@ -38,6 +40,26 @@ import { INITIAL_SESSIONS } from "@/lib/storage";
 import type { ExerciseId } from "@/lib/types";
 
 const DEMO_SEED_IDS = new Set(INITIAL_SESSIONS.map((s) => s.id));
+
+const DEMO_SAMPLE_SESSION = {
+  exerciseLabel: "Şınav (Örnek Oturum)",
+  totalReps: 16,
+  correctReps: 13,
+  incorrectReps: 3,
+  formScore: 81,
+  avgAngleLabel: "88° (Dirsek)",
+  durationSeconds: 185,
+  errorBreakdown: [
+    { label: "Yarım iniş (95° dip eşiğine ulaşılmadı)", count: 2 },
+    { label: "Gövde hizası düşüşü (<158°)", count: 1 },
+  ],
+};
+
+function formatDurationTr(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return m === 0 ? `${s} sn` : `${m} dk ${s.toString().padStart(2, "0")} sn`;
+}
 
 interface GoalRingProps {
   label: string;
@@ -62,7 +84,10 @@ function GoalRing({
   return (
     <div className="flex h-full flex-col items-center justify-between rounded-lg border border-slate-200 bg-white p-3 text-center dark:border-zinc-800 dark:bg-[#121216]">
       <div className="relative flex h-16 w-16 items-center justify-center sm:h-[72px] sm:w-[72px]">
-        <svg className="h-16 w-16 -rotate-90 sm:h-[72px] sm:w-[72px]" viewBox="0 0 84 84">
+        <svg
+          className="h-16 w-16 -rotate-90 sm:h-[72px] sm:w-[72px]"
+          viewBox="0 0 84 84"
+        >
           <circle
             cx="42"
             cy="42"
@@ -123,7 +148,7 @@ const CORE_FEATURES = [
   },
   {
     title: "Türkçe Sesli Geri Bildirim",
-    desc: "Hareket sırasında tekrar onaylarını ve form düzeltme uyarılarını Türkçe sesli koçluk ile anında aktarır.",
+    desc: "Hareket sırasında tekrar onaylarını ve form düzeltme uyarılarını tarayıcı üzerinden Türkçe sesli koçlukla aktarır.",
     icon: Volume2,
   },
   {
@@ -159,12 +184,14 @@ const HOW_IT_WORKS_STEPS = [
   },
 ];
 
-const MODULE_VISUAL_META: Record<
+const MODULE_TECHNICAL_META: Record<
   ExerciseId,
   {
     shortTitle: string;
     focusBadge: string;
     accentPill: string;
+    phaseAngles: string;
+    jointLogic: string;
     icon: typeof Dumbbell;
   }
 > = {
@@ -173,6 +200,9 @@ const MODULE_VISUAL_META: Record<
     focusBadge: "Tam / Eksik Tekrar",
     accentPill:
       "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300",
+    phaseAngles: "Başlangıç ≥148° • Dip ≤95° • Gövde 158°–180°",
+    jointLogic:
+      "Omuz–Dirsek–Bilek açısı (≤95° tam iniş, 96°–127° eksik tekrar) ve Omuz–Kalça–Ayak Bileği düz hat hizası ölçülür.",
     icon: Dumbbell,
   },
   situp: {
@@ -180,6 +210,9 @@ const MODULE_VISUAL_META: Record<
     focusBadge: "Gövde-Kalça Açısı",
     accentPill:
       "border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300",
+    phaseAngles: "Başlangıç ≥102° • Kalkış ≤72° • Diz 60°–130°",
+    jointLogic:
+      "Omuz–Kalça–Diz kapanış açısı (≤72° tam kalkış, 73°–91° eksik tekrar) ve Kalça–Diz–Ayak Bileği sabitliği ölçülür.",
     icon: Activity,
   },
   plank: {
@@ -187,6 +220,9 @@ const MODULE_VISUAL_META: Record<
     focusBadge: "Doğru Form Süresi",
     accentPill:
       "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+    phaseAngles: "Geçerli Hiza 152°–180° • Dirsek 78°–105°",
+    jointLogic:
+      "Omuz–Kalça–Ayak Bileği doğrusal hizası (152°–180° aralığında süre artar; 350 ms sapmada duraklar) ve dirsek desteği ölçülür.",
     icon: Timer,
   },
   basketball_ft: {
@@ -194,6 +230,9 @@ const MODULE_VISUAL_META: Record<
     focusBadge: "Serbest Atış Mekaniği",
     accentPill:
       "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300",
+    phaseAngles: "Yükleme Dirsek 70°–105° / Diz 100°–135° • Bırakış >155°",
+    jointLogic:
+      "Hazırlıkta diz+dirsek yüklemesi sonrası dirsek >155°, diz >142° ve bileğin omuz/burun üstüne çıkışıyla atış sayılır.",
     icon: CircleDot,
   },
   tennis_serve: {
@@ -201,6 +240,9 @@ const MODULE_VISUAL_META: Record<
     focusBadge: "Servis & Uzanım",
     accentPill:
       "border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-300",
+    phaseAngles: "Temas Tepesi >160° • Takip İnişi <145°",
+    jointLogic:
+      "El bileği burun üstündeyken dirsek >160° temas uzanımı ve ardından bilek omuz altına inerken <145° takip fazı izlenir.",
     icon: Target,
   },
   dart_throw: {
@@ -208,6 +250,9 @@ const MODULE_VISUAL_META: Record<
     focusBadge: "Omuz Sabitliği",
     accentPill:
       "border-slate-300 bg-slate-100 text-slate-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200",
+    phaseAngles: "Kurulum 65°–95° • Bırakış >145° • Omuz Δy <0.045",
+    jointLogic:
+      "Omuz–Dirsek–Bilek kurulumundan >145° öne açılımı ile dikey omuz stabilitesi ve Omuz–Kalça–Ayak Bileği dengesi izlenir.",
     icon: Crosshair,
   },
 };
@@ -259,12 +304,17 @@ export function HomeClient() {
       sessionPct,
       repsPct,
     };
-  }, [authenticated, profile.weeklyRepsGoal, profile.weeklySessionGoal, sessions]);
+  }, [
+    authenticated,
+    profile.weeklyRepsGoal,
+    profile.weeklySessionGoal,
+    sessions,
+  ]);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-16 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-12 px-4 py-8 sm:px-6 lg:px-8">
       {/* 1. HERO ALANI & PERFORMANS PANELİ */}
-      <section className="rounded-lg border border-slate-200 bg-white p-6 sm:p-10 dark:border-zinc-800 dark:bg-[#18181B]">
+      <section className="rounded-lg border border-slate-200 bg-white p-6 sm:p-8 lg:p-10 dark:border-zinc-800 dark:bg-[#18181B]">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
           {/* Sol: Başlık, Açıklama, CTA Butonları */}
           <div className="space-y-5 lg:col-span-7">
@@ -419,7 +469,7 @@ export function HomeClient() {
       </section>
 
       {/* 2. ÖZELLİKLER BÖLÜMÜ (6 Temel Yetenek) */}
-      <section id="ozellikler" className="scroll-mt-24 space-y-6">
+      <section id="ozellikler" className="scroll-mt-24 space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
@@ -464,7 +514,7 @@ export function HomeClient() {
         </div>
       </section>
 
-      {/* 3. SPOR VE EGZERSİZ MODÜLLERİ (6 Ayrı Modül Kartı) */}
+      {/* 3. SPOR VE EGZERSİZ MODÜLLERİ (6 Ayrı Modül Kartı + Tutarlı Faz Eşikleri) */}
       <section id="moduller" className="scroll-mt-24 space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div className="space-y-1">
@@ -473,11 +523,11 @@ export function HomeClient() {
               Spor ve Egzersiz Modülleri
             </span>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
-              Aktif analiz modülleri
+              Aktif analiz modülleri ve faz açıları
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-400">
-              Her modül kendi eklem açısı eşikleri ve form algoritmasıyla
-              doğrudan analiz stüdyosunda açılır.
+              Aşağıdaki eşikler analiz motorunun hareket aşamalarını ayırmak
+              için kullandığı gerçek yazılım kalibrasyon aralıklarıdır.
             </p>
           </div>
           <Link
@@ -491,7 +541,7 @@ export function HomeClient() {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {EXERCISE_LIST.map((ex) => {
-            const meta = MODULE_VISUAL_META[ex.id];
+            const meta = MODULE_TECHNICAL_META[ex.id];
             const ModIcon = meta.icon;
             return (
               <Link
@@ -499,7 +549,7 @@ export function HomeClient() {
                 href={`/analiz?brans=${ex.id}`}
                 className="group flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 transition-colors hover:border-blue-600 dark:border-zinc-800 dark:bg-[#18181B] dark:hover:border-blue-500"
               >
-                <div>
+                <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[11px] font-semibold ${meta.accentPill}`}
@@ -507,30 +557,29 @@ export function HomeClient() {
                       <ModIcon className="h-3 w-3" />
                       <span>{ex.category}</span>
                     </span>
-                    <span className="font-mono text-[11px] font-semibold text-slate-600 dark:text-zinc-300">
-                      {ex.metrics[0].targetMin}°–{ex.metrics[0].targetMax}°
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
+                      {meta.focusBadge}
                     </span>
                   </div>
 
-                  <div className="my-3 rounded-md border border-slate-100 bg-slate-50 p-2.5 dark:border-zinc-800 dark:bg-[#121216]">
+                  <div className="rounded-md border border-slate-100 bg-slate-50 p-2.5 dark:border-zinc-800 dark:bg-[#121216]">
                     <ExerciseIllustration
                       exerciseId={ex.id}
                       className="h-28 w-full"
                     />
                   </div>
 
-                  <div className="flex items-baseline justify-between gap-2">
+                  <div>
                     <h3 className="text-base font-bold text-slate-900 group-hover:text-blue-700 dark:text-zinc-50 dark:group-hover:text-blue-400">
                       {meta.shortTitle}
                     </h3>
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
-                      {meta.focusBadge}
-                    </span>
+                    <p className="mt-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-[10.5px] font-semibold text-slate-700 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-200">
+                      {meta.phaseAngles}
+                    </p>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
+                      {meta.jointLogic}
+                    </p>
                   </div>
-
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
-                    {ex.shortDesc}
-                  </p>
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-semibold text-blue-700 dark:border-zinc-800 dark:text-blue-400">
@@ -540,6 +589,21 @@ export function HomeClient() {
               </Link>
             );
           })}
+        </div>
+
+        <div className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-400">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-700 dark:text-blue-400" />
+          <p>
+            <strong className="font-semibold text-slate-900 dark:text-zinc-200">
+              Ölçüm Mantığı:
+            </strong>{" "}
+            Her karede görünürlük puanı yüksek olan tarafın (sağ veya sol) 3
+            komşu eklem noktası (A–B–C) üzerinden 2B düzlemde kosinüs bağıntısı
+            ile tepe açısı hesaplanır. Gösterilen açı aralıkları yazılımın
+            hareket algılama durum makinesindeki kalibrasyon değerleridir;
+            bireysel anatomiye ve kamera açısına göre değişebileceğinden tıbbi
+            tanı ölçütü olarak sunulmaz.
+          </p>
         </div>
       </section>
 
@@ -561,7 +625,7 @@ export function HomeClient() {
             return (
               <div
                 key={item.step}
-                className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]"
+                className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#18181B]"
               >
                 <div>
                   <div className="flex items-center justify-between">
@@ -570,7 +634,7 @@ export function HomeClient() {
                     </span>
                     <Icon className="h-5 w-5 text-blue-700 dark:text-blue-400" />
                   </div>
-                  <h3 className="mt-4 text-base font-bold text-slate-900 dark:text-zinc-50">
+                  <h3 className="mt-3.5 text-base font-bold text-slate-900 dark:text-zinc-50">
                     {item.title}
                   </h3>
                   <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
@@ -583,15 +647,24 @@ export function HomeClient() {
         </div>
       </section>
 
-      {/* 5. Son Oturum Özeti & Haftalık Program Geçişi */}
+      {/* 5. ÖRNEK SEANS ÖZETİ (DEMO) / SON GERÇEK OTURUM & HAFTALIK PLAN */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="rounded-lg border border-slate-200 bg-white p-6 lg:col-span-7 dark:border-zinc-800 dark:bg-[#18181B]">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3.5 dark:border-zinc-800">
+        <div className="rounded-lg border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-7 dark:border-zinc-800 dark:bg-[#18181B]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5 dark:border-zinc-800">
             <div className="flex items-center gap-2">
               <TrendingUp className="h-4 w-4 text-blue-700 dark:text-blue-400" />
               <h2 className="text-base font-bold text-slate-900 dark:text-zinc-50">
-                {summary.isDemo ? "Örnek Seans Özeti (DEMO)" : "Son Antrenman Özeti"}
+                {summary.isDemo ? "Örnek Seans Özeti" : "Son Antrenman Özeti"}
               </h2>
+              {summary.isDemo ? (
+                <span className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-300">
+                  DEMO
+                </span>
+              ) : (
+                <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
+                  Kayıtlı Veri
+                </span>
+              )}
             </div>
             <Link
               href="/gelisim"
@@ -601,7 +674,98 @@ export function HomeClient() {
             </Link>
           </div>
 
-          {summary.latest ? (
+          {summary.isDemo ? (
+            <div className="mt-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-zinc-50">
+                    {DEMO_SAMPLE_SESSION.exerciseLabel}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Gerçek ölçümünüz bulunmadığı için örnek DEMO seans raporu
+                    gösterilmektedir.
+                  </p>
+                </div>
+                <span className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-xs font-bold text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-300">
+                  DEMO Önizleme
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-[#121216]">
+                  <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Toplam Tekrar
+                  </span>
+                  <p className="mt-1 font-mono text-base font-bold text-slate-900 dark:text-zinc-100">
+                    {DEMO_SAMPLE_SESSION.totalReps} adet
+                  </p>
+                </div>
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-[#121216]">
+                  <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Doğru Tekrar
+                  </span>
+                  <p className="mt-1 font-mono text-base font-bold text-emerald-700 dark:text-emerald-400">
+                    {DEMO_SAMPLE_SESSION.correctReps} adet
+                  </p>
+                </div>
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-[#121216]">
+                  <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Eksik / Yanlış Tekrar
+                  </span>
+                  <p className="mt-1 font-mono text-base font-bold text-amber-700 dark:text-amber-400">
+                    {DEMO_SAMPLE_SESSION.incorrectReps} adet
+                  </p>
+                </div>
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-[#121216]">
+                  <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Form Başarı Oranı
+                  </span>
+                  <p className="mt-1 font-mono text-base font-bold text-blue-700 dark:text-blue-400">
+                    %{DEMO_SAMPLE_SESSION.formScore} ({DEMO_SAMPLE_SESSION.formScore}
+                    /100)
+                  </p>
+                </div>
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-[#121216]">
+                  <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Ortalama Eklem Açısı
+                  </span>
+                  <p className="mt-1 font-mono text-base font-bold text-slate-900 dark:text-zinc-100">
+                    {DEMO_SAMPLE_SESSION.avgAngleLabel}
+                  </p>
+                </div>
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-[#121216]">
+                  <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Antrenman Süresi
+                  </span>
+                  <p className="mt-1 font-mono text-base font-bold text-slate-900 dark:text-zinc-100">
+                    {formatDurationTr(DEMO_SAMPLE_SESSION.durationSeconds)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-md border border-slate-200 bg-slate-50 p-3.5 dark:border-zinc-800 dark:bg-[#121216]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-300">
+                  Teknik Hata Dağılımı (DEMO)
+                </p>
+                <ul className="mt-2 space-y-1.5 text-xs text-slate-700 dark:text-zinc-300">
+                  {DEMO_SAMPLE_SESSION.errorBreakdown.map((err) => (
+                    <li
+                      key={err.label}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <span>{err.label}</span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                        {err.count} kez
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          ) : summary.latest ? (
             <div className="mt-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -609,14 +773,12 @@ export function HomeClient() {
                     {summary.latest.exerciseLabel}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-zinc-400">
-                    {summary.isDemo
-                      ? "Örnek DEMO kaydı"
-                      : new Date(summary.latest.dateIso).toLocaleString("tr-TR", {
-                          day: "2-digit",
-                          month: "long",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
+                    {new Date(summary.latest.dateIso).toLocaleString("tr-TR", {
+                      day: "2-digit",
+                      month: "long",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
                   </p>
                 </div>
 
@@ -625,42 +787,83 @@ export function HomeClient() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-md bg-slate-50 p-3 dark:bg-[#121216]">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-[#121216]">
                   <span className="text-[11px] text-slate-500 dark:text-zinc-400">
-                    Tekrar / Set
+                    Toplam Tekrar
                   </span>
-                  <p className="mt-1 font-mono text-lg font-bold text-slate-900 dark:text-zinc-100">
-                    {summary.latest.reps}
+                  <p className="mt-1 font-mono text-base font-bold text-slate-900 dark:text-zinc-100">
+                    {summary.latest.reps} adet
                   </p>
                 </div>
-                <div className="rounded-md bg-slate-50 p-3 dark:bg-[#121216]">
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-[#121216]">
                   <span className="text-[11px] text-slate-500 dark:text-zinc-400">
-                    Ortalama Açı
+                    Doğru Tekrar
                   </span>
-                  <p className="mt-1 font-mono text-lg font-bold text-slate-900 dark:text-zinc-100">
+                  <p className="mt-1 font-mono text-base font-bold text-emerald-700 dark:text-emerald-400">
+                    {typeof summary.latest.correctReps === "number"
+                      ? `${summary.latest.correctReps} adet`
+                      : "Ölçülmedi"}
+                  </p>
+                </div>
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-[#121216]">
+                  <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Eksik / Yanlış Tekrar
+                  </span>
+                  <p className="mt-1 font-mono text-base font-bold text-amber-700 dark:text-amber-400">
+                    {typeof summary.latest.incorrectReps === "number"
+                      ? `${summary.latest.incorrectReps} adet`
+                      : "Ölçülmedi"}
+                  </p>
+                </div>
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-[#121216]">
+                  <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Form Başarı Oranı
+                  </span>
+                  <p className="mt-1 font-mono text-base font-bold text-blue-700 dark:text-blue-400">
+                    %{summary.latest.formScore} ({summary.latest.formScore}/100)
+                  </p>
+                </div>
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-[#121216]">
+                  <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Ortalama Eklem Açısı
+                  </span>
+                  <p className="mt-1 font-mono text-base font-bold text-slate-900 dark:text-zinc-100">
                     {summary.latest.avgPrimaryAngle !== null
                       ? `${summary.latest.avgPrimaryAngle}°`
-                      : "--"}
+                      : "Ölçülmedi"}
                   </p>
                 </div>
-                <div className="rounded-md bg-slate-50 p-3 dark:bg-[#121216]">
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-[#121216]">
                   <span className="text-[11px] text-slate-500 dark:text-zinc-400">
-                    Süre
+                    Antrenman Süresi
                   </span>
-                  <p className="mt-1 font-mono text-lg font-bold text-slate-900 dark:text-zinc-100">
-                    {Math.floor(summary.latest.durationSeconds / 60)} dk{" "}
-                    {(summary.latest.durationSeconds % 60)
-                      .toString()
-                      .padStart(2, "0")}{" "}
-                    sn
+                  <p className="mt-1 font-mono text-base font-bold text-slate-900 dark:text-zinc-100">
+                    {formatDurationTr(summary.latest.durationSeconds)}
                   </p>
                 </div>
               </div>
 
-              <p className="rounded-md border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-300">
-                {summary.latest.notes}
-              </p>
+              <div className="rounded-md border border-slate-200 bg-slate-50 p-3.5 dark:border-zinc-800 dark:bg-[#121216]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-300">
+                  Teknik Hata Dağılımı
+                </p>
+                {summary.latest.detectedErrors &&
+                summary.latest.detectedErrors.length > 0 ? (
+                  <ul className="mt-2 space-y-1 text-xs text-slate-700 dark:text-zinc-300">
+                    {summary.latest.detectedErrors.map((err, idx) => (
+                      <li key={idx} className="flex items-start gap-1.5">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <span>{err}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
+                    Bu oturumda sistem tarafından teknik hata kaydedilmedi.
+                  </p>
+                )}
+              </div>
             </div>
           ) : (
             <p className="mt-6 text-sm text-slate-500 dark:text-zinc-400">
@@ -670,7 +873,7 @@ export function HomeClient() {
           )}
         </div>
 
-        <div className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-6 lg:col-span-5 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-5 dark:border-zinc-800 dark:bg-[#18181B]">
           <div>
             <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400">
               <CalendarDays className="h-4 w-4" />
@@ -715,7 +918,7 @@ export function HomeClient() {
       <FaqSection />
 
       {/* 7. Kapanış Kurumsal Demo CTA */}
-      <section className="rounded-lg border border-slate-200 bg-slate-50 p-6 sm:p-10 dark:border-zinc-800 dark:bg-[#121216]">
+      <section className="rounded-lg border border-slate-200 bg-slate-50 p-6 sm:p-8 dark:border-zinc-800 dark:bg-[#121216]">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="max-w-2xl space-y-2">
             <p className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
