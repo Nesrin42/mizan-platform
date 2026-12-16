@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useMemo } from "react";
 import {
@@ -59,75 +60,6 @@ function formatDurationTr(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return m === 0 ? `${s} sn` : `${m} dk ${s.toString().padStart(2, "0")} sn`;
-}
-
-interface GoalRingProps {
-  label: string;
-  valueText: string;
-  subText: string;
-  percent: number;
-  tone: "primary" | "secondary";
-}
-
-function GoalRing({
-  label,
-  valueText,
-  subText,
-  percent,
-  tone,
-}: GoalRingProps) {
-  const radius = 34;
-  const circumference = 2 * Math.PI * radius;
-  const clamped = Math.max(0, Math.min(100, percent));
-  const offset = circumference - (clamped / 100) * circumference;
-
-  return (
-    <div className="flex h-full flex-col items-center justify-between rounded-lg border border-slate-200 bg-white p-3 text-center dark:border-zinc-800 dark:bg-[#121216]">
-      <div className="relative flex h-16 w-16 items-center justify-center sm:h-[72px] sm:w-[72px]">
-        <svg
-          className="h-16 w-16 -rotate-90 sm:h-[72px] sm:w-[72px]"
-          viewBox="0 0 84 84"
-        >
-          <circle
-            cx="42"
-            cy="42"
-            r={radius}
-            fill="none"
-            strokeWidth="6"
-            className="stroke-slate-100 dark:stroke-zinc-800"
-          />
-          <circle
-            cx="42"
-            cy="42"
-            r={radius}
-            fill="none"
-            strokeWidth="6"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={offset}
-            className={
-              tone === "primary"
-                ? "stroke-blue-700 transition-all duration-500 dark:stroke-blue-500"
-                : "stroke-slate-700 transition-all duration-500 dark:stroke-zinc-400"
-            }
-          />
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="font-mono text-xs font-bold tabular-nums text-slate-900 sm:text-sm dark:text-zinc-50">
-            {valueText}
-          </span>
-        </div>
-      </div>
-      <div className="mt-2">
-        <p className="text-[11px] font-semibold text-slate-900 sm:text-xs dark:text-zinc-100">
-          {label}
-        </p>
-        <p className="mt-0.5 text-[10px] leading-tight text-slate-500 sm:text-[11px] dark:text-zinc-400">
-          {subText}
-        </p>
-      </div>
-    </div>
-  );
 }
 
 const CORE_FEATURES = [
@@ -272,76 +204,64 @@ export function HomeClient() {
         : sessions.filter((s) => !DEMO_SEED_IDS.has(s.id))
       : INITIAL_SESSIONS;
 
-    const count = sourceSessions.length;
-    const totalReps = sourceSessions.reduce((acc, s) => acc + s.reps, 0);
-    const avgScore =
-      count > 0
-        ? Math.round(
-            sourceSessions.reduce((acc, s) => acc + s.formScore, 0) / count
-          )
-        : 0;
     const latest =
-      count > 0
+      sourceSessions.length > 0
         ? [...sourceSessions].sort(
             (a, b) =>
               new Date(b.dateIso).getTime() - new Date(a.dateIso).getTime()
           )[0]
         : null;
 
-    const sessionPct = Math.round(
-      (count / Math.max(1, profile.weeklySessionGoal)) * 100
-    );
-    const repsPct = Math.round(
-      (totalReps / Math.max(1, profile.weeklyRepsGoal)) * 100
-    );
-
     return {
       isDemo: !hasRealUserData,
-      count,
-      totalReps,
-      avgScore,
       latest,
-      sessionPct,
-      repsPct,
     };
-  }, [
-    authenticated,
-    profile.weeklyRepsGoal,
-    profile.weeklySessionGoal,
-    sessions,
-  ]);
+  }, [authenticated, sessions]);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-12 px-4 py-8 sm:px-6 lg:px-8">
-      {/* 1. HERO ALANI & PERFORMANS PANELİ */}
-      <section className="rounded-lg border border-slate-200 bg-white p-6 sm:p-8 lg:p-10 dark:border-zinc-800 dark:bg-[#18181B]">
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
-          {/* Sol: Başlık, Açıklama, CTA Butonları */}
-          <div className="space-y-5 lg:col-span-7">
-            <div className="inline-flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
-              <Activity className="h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-blue-400" />
-              <span>Spor Teknolojisi ve Biyomekanik Analiz Platformu</span>
+    <div>
+      {/* 1. TAM GENİŞLİKLİ (FULL-BLEED) KOYU HERO BÖLÜMÜ */}
+      <section className="relative w-full overflow-hidden bg-[#070B12] text-white">
+        <Image
+          src="/images/hero-bg.jpg"
+          alt="Basketbol şut anında kamera tabanlı hareket ve eklem açısı analizi"
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover object-[75%_center] md:object-right"
+        />
+
+        {/* Soldan sağa koyu geçiş katmanı (mobilde okunaklılık için daha koyu overlay) */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[#070B12]/75 md:bg-transparent md:bg-gradient-to-r md:from-[#070B12] md:via-[#070B12]/75 md:to-transparent"
+        />
+
+        {/* Sol Metin Sütunu — sağ alan basketbolcuya ve potaya açık */}
+        <div className="relative z-10 mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-28">
+          <div className="max-w-xl space-y-5">
+            <div className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold text-slate-200">
+              <Activity className="h-3.5 w-3.5 shrink-0 text-[#3B82F6]" />
+              <span>Video ve Kamera Tabanlı Hareket Analizi</span>
             </div>
 
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12] dark:text-zinc-50">
-              Hareketinizi Ölçün.{" "}
-              <span className="text-blue-700 dark:text-blue-400">
+            <h1 className="text-3xl font-bold tracking-tight text-white sm:text-5xl sm:leading-[1.1]">
+              <span className="block">Hareketinizi Ölçün.</span>
+              <span className="mt-1 block text-[#3B82F6]">
                 Performansınızı Geliştirin.
               </span>
             </h1>
 
-            <p className="max-w-2xl text-sm sm:text-base leading-relaxed text-slate-600 dark:text-zinc-400">
-              MİZAN; yapay zekâ destekli hareket analizi ve kamera tabanlı
-              çalışma sistemiyle ek sensör gerektirmeden gerçek zamanlı
-              biyomekanik ölçüm sunar. 33 eklem noktasını takip ederek eklem
-              açılarını, tekrar kalitesini ve form süresini ölçer; Türkçe sesli
-              geri bildirim ve PDF performans raporu üretir.
+            <p className="max-w-lg text-sm sm:text-base leading-relaxed text-slate-300">
+              Ek sensör gerektirmeden standart kamera veya video üzerinden
+              eklem açılarını, tekrar kalitesini ve duruş formunu ölçün; anlık
+              Türkçe sesli geri bildirim ve PDF performans raporu alın.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 href="/analiz"
-                className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+                className="inline-flex items-center gap-2 rounded-md bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#3B82F6]"
               >
                 <Play className="h-4 w-4 fill-current" />
                 <span>Canlı Analize Başla</span>
@@ -349,124 +269,32 @@ export function HomeClient() {
 
               <a
                 href="#ozellikler"
-                className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:border-blue-600 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-blue-500 dark:hover:text-blue-400"
+                className="inline-flex items-center gap-2 rounded-md border border-white/40 bg-transparent px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10"
               >
                 <Compass className="h-4 w-4" />
                 <span>MİZAN&apos;ı Keşfet</span>
               </a>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200 pt-4 text-[11px] font-medium text-slate-600 dark:border-zinc-800 dark:text-zinc-400">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/15 pt-4 text-xs font-medium text-slate-200">
               <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                Tarayıcı İçi İşleme (Görüntü Sunucuya Yüklenmez)
+                <Camera className="h-3.5 w-3.5 text-[#3B82F6]" />
+                Sensör Gerektirmez
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <Box className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
-                Eşzamanlı 2B + 3B İskelet
+                <Activity className="h-3.5 w-3.5 text-[#3B82F6]" />
+                33 Eklem Noktası
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <FileText className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
-                Ölçülen Veriye Dayalı PDF Rapor
+                <Volume2 className="h-3.5 w-3.5 text-[#3B82F6]" />
+                Anlık Geri Bildirim
               </span>
             </div>
-          </div>
-
-          {/* Sağ: Modern Performans Paneli (Gerçek Veri veya Açık DEMO Etiketi) */}
-          <div className="space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:p-5 lg:col-span-5 dark:border-zinc-800 dark:bg-[#121216]">
-            <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3 dark:border-zinc-800">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-zinc-200">
-                    <Target className="h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-blue-400" />
-                    Performans Paneli
-                  </span>
-                  {summary.isDemo ? (
-                    <span className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-300">
-                      DEMO
-                    </span>
-                  ) : (
-                    <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
-                      Kayıtlı Veri
-                    </span>
-                  )}
-                </div>
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
-                  {summary.isDemo
-                    ? "Örnek önizleme • Gerçek ölçüm henüz kaydedilmedi"
-                    : `${profile.name} • Haftalık hedef takibi`}
-                </p>
-              </div>
-              <Link
-                href="/profil"
-                className="shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-700 transition-colors hover:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-blue-400"
-              >
-                Hedefler
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-3 items-stretch gap-2 sm:gap-2.5">
-              <GoalRing
-                label="Oturum"
-                valueText={`${summary.count}/${profile.weeklySessionGoal}`}
-                subText={
-                  summary.isDemo
-                    ? "DEMO örnek"
-                    : `%${Math.min(100, summary.sessionPct)} tamamlandı`
-                }
-                percent={summary.sessionPct}
-                tone="primary"
-              />
-              <GoalRing
-                label="Tekrar"
-                valueText={`${summary.totalReps}`}
-                subText={
-                  summary.isDemo
-                    ? "DEMO örnek"
-                    : `Hedef: ${profile.weeklyRepsGoal}`
-                }
-                percent={summary.repsPct}
-                tone="secondary"
-              />
-              <GoalRing
-                label="Form Puanı"
-                valueText={summary.count > 0 ? `${summary.avgScore}` : "--"}
-                subText={summary.isDemo ? "DEMO / 100" : "100 üzerinden"}
-                percent={summary.avgScore}
-                tone="primary"
-              />
-            </div>
-
-            {summary.isDemo ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200">
-                <span>
-                  <strong>DEMO Notu:</strong> Gösterilen sayılar örnek veridir.
-                  Canlı Analiz ile kendi ölçümlerinizi oluşturabilirsiniz.
-                </span>
-                <Link
-                  href="/analiz"
-                  className="font-semibold text-blue-700 hover:underline dark:text-blue-400"
-                >
-                  Analizi Aç →
-                </Link>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3.5 py-2.5 text-[11px] dark:border-zinc-800 dark:bg-[#18181B]">
-                <span className="font-semibold text-slate-700 dark:text-zinc-200">
-                  Son Ölçüm:{" "}
-                  {summary.latest ? summary.latest.exerciseLabel : "--"}
-                </span>
-                <Link
-                  href="/gelisim"
-                  className="font-semibold text-blue-700 hover:underline dark:text-blue-400"
-                >
-                  Gelişim ve PDF →
-                </Link>
-              </div>
-            )}
           </div>
         </div>
       </section>
+
+      <div className="mx-auto max-w-7xl space-y-12 px-4 py-10 sm:px-6 lg:px-8">
 
       {/* 2. ÖZELLİKLER BÖLÜMÜ (6 Temel Yetenek) */}
       <section id="ozellikler" className="scroll-mt-24 space-y-5">
@@ -951,6 +779,7 @@ export function HomeClient() {
           </div>
         </div>
       </section>
+      </div>
     </div>
   );
 }

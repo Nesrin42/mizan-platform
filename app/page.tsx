@@ -4,7 +4,7 @@ import { HomeClient } from "@/components/HomeClient";
 export const metadata: Metadata = {
   title: "MİZAN | Hareketinizi Ölçün. Performansınızı Geliştirin.",
   description:
-    "Yapay zekâ destekli hareket analizi, kamera ve video tabanlı biyomekanik ölçüm, 2B/3B iskelet takibi, Türkçe sesli geri bildirim ve PDF performans raporlama platformu.",
+    "Kamera tabanlı biyomekanik hareket analizi, 2B/3B iskelet takibi, Türkçe sesli geri bildirim ve PDF performans raporlama platformu.",
   alternates: {
     canonical: "/",
   },
