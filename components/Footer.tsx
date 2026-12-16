@@ -1,5 +1,14 @@
 import Link from "next/link";
-import { ShieldCheck, Lock, FileText } from "lucide-react";
+import { ShieldCheck, Lock } from "lucide-react";
+
+const FOOTER_MODULES = [
+  { href: "/analiz?brans=pushup", label: "Şınav Analizi" },
+  { href: "/analiz?brans=situp", label: "Mekik Analizi" },
+  { href: "/analiz?brans=plank", label: "Plank Duruş Takibi" },
+  { href: "/analiz?brans=basketball_ft", label: "Basketbol Serbest Atış" },
+  { href: "/analiz?brans=tennis_serve", label: "Tenis Servis Analizi" },
+  { href: "/analiz?brans=dart_throw", label: "Dart Atış Mekaniği" },
+] as const;
 
 export function Footer() {
   return (
@@ -17,15 +26,16 @@ export function Footer() {
                   MİZAN
                 </p>
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
-                  Hareket ve Biyomekanik Platformu
+                  Spor Teknolojisi ve Biyomekanik
                 </p>
               </div>
             </div>
 
             <p className="max-w-md text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
-              Spor kulüpleri, akademiler, fizyoterapi klinikleri ve performans
-              merkezleri için ek sensör gerektirmeden 33 eklem noktalı 2B/3B
-              hareket analizi ve Türkçe raporlama yazılımı.
+              MİZAN; kulüpler, akademiler, fizyoterapi klinikleri ve bireysel
+              sporcular için kamera ve video tabanlı, ek sensör gerektirmeden
+              33 eklem noktası takibi ve PDF raporlama sunan hareket analizi
+              platformudur.
             </p>
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -40,7 +50,26 @@ export function Footer() {
             </div>
           </div>
 
-          {/* Platform Rotaları */}
+          {/* Modüller */}
+          <div className="space-y-3 md:col-span-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-zinc-100">
+              Modüller
+            </h3>
+            <ul className="space-y-2 text-xs">
+              {FOOTER_MODULES.map((mod) => (
+                <li key={mod.href}>
+                  <Link
+                    href={mod.href}
+                    className="transition-colors hover:text-blue-700 dark:hover:text-blue-400"
+                  >
+                    {mod.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Platform Sayfaları */}
           <div className="space-y-3 md:col-span-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-zinc-100">
               Platform
@@ -113,6 +142,14 @@ export function Footer() {
               </li>
               <li>
                 <Link
+                  href="/profil"
+                  className="transition-colors hover:text-blue-700 dark:hover:text-blue-400"
+                >
+                  Profil & Hedefler
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/demo"
                   className="transition-colors hover:text-blue-700 dark:hover:text-blue-400"
                 >
@@ -129,37 +166,21 @@ export function Footer() {
               </li>
             </ul>
           </div>
-
-          {/* Teknik Güvence */}
-          <div className="space-y-3 md:col-span-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-zinc-100">
-              Güvenlik & Mimari
-            </h3>
-            <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-[11px] leading-relaxed dark:border-zinc-800 dark:bg-[#121216]">
-              <p className="flex items-start gap-2">
-                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-blue-400" />
-                <span>
-                  Kamera görüntüleri yalnızca tarayıcı belleğinde işlenir;
-                  harici sunuculara video kaydı aktarılmaz.
-                </span>
-              </p>
-              <p className="flex items-start gap-2">
-                <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-blue-400" />
-                <span>
-                  PDF raporları yalnızca ölçülen oturum telemetrilerini içerir.
-                </span>
-              </p>
-            </div>
-          </div>
         </div>
 
         <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-6 text-[11px] text-slate-500 dark:border-zinc-800 dark:text-zinc-500">
           <p>© 2026 MİZAN Biyomekanik Platformu. Tüm hakları saklıdır.</p>
           <div className="flex items-center gap-4">
-            <Link href="/gizlilik" className="hover:text-slate-900 dark:hover:text-zinc-200">
+            <Link
+              href="/gizlilik"
+              className="hover:text-slate-900 dark:hover:text-zinc-200"
+            >
               Gizlilik ve KVKK
             </Link>
-            <Link href="/demo" className="hover:text-slate-900 dark:hover:text-zinc-200">
+            <Link
+              href="/demo"
+              className="hover:text-slate-900 dark:hover:text-zinc-200"
+            >
               İletişim & Pilot Kurulum
             </Link>
           </div>

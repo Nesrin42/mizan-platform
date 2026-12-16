@@ -5,20 +5,26 @@ import { useMemo } from "react";
 import {
   Activity,
   ArrowRight,
+  BarChart3,
   Box,
   Building2,
   CalendarDays,
   Camera,
   ChevronRight,
+  CircleDot,
   Clock,
   Compass,
   Cpu,
+  Crosshair,
+  Dumbbell,
   FileText,
-  Lock,
+  Gauge,
   Play,
   ShieldCheck,
   Target,
+  Timer,
   TrendingUp,
+  Upload,
   Volume2,
 } from "lucide-react";
 import { B2BSolutionsSection } from "@/components/B2BSolutionsSection";
@@ -26,7 +32,12 @@ import { ExerciseIllustration } from "@/components/ExerciseIllustration";
 import { FaqSection } from "@/components/FaqSection";
 import { PricingSection } from "@/components/PricingSection";
 import { useMizanData } from "@/hooks/useMizanData";
+import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST } from "@/lib/exercises";
+import { INITIAL_SESSIONS } from "@/lib/storage";
+import type { ExerciseId } from "@/lib/types";
+
+const DEMO_SEED_IDS = new Set(INITIAL_SESSIONS.map((s) => s.id));
 
 interface GoalRingProps {
   label: string;
@@ -43,29 +54,29 @@ function GoalRing({
   percent,
   tone,
 }: GoalRingProps) {
-  const radius = 36;
+  const radius = 34;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(100, percent));
   const offset = circumference - (clamped / 100) * circumference;
 
   return (
-    <div className="flex h-full flex-col items-center justify-between rounded-lg border border-slate-200 bg-white p-2.5 text-center sm:p-3.5 dark:border-zinc-800 dark:bg-[#121216]">
-      <div className="relative flex h-16 w-16 items-center justify-center sm:h-20 sm:w-20">
-        <svg className="h-16 w-16 -rotate-90 sm:h-20 sm:w-20" viewBox="0 0 88 88">
+    <div className="flex h-full flex-col items-center justify-between rounded-lg border border-slate-200 bg-white p-3 text-center dark:border-zinc-800 dark:bg-[#121216]">
+      <div className="relative flex h-16 w-16 items-center justify-center sm:h-[72px] sm:w-[72px]">
+        <svg className="h-16 w-16 -rotate-90 sm:h-[72px] sm:w-[72px]" viewBox="0 0 84 84">
           <circle
-            cx="44"
-            cy="44"
+            cx="42"
+            cy="42"
             r={radius}
             fill="none"
-            strokeWidth="7"
+            strokeWidth="6"
             className="stroke-slate-100 dark:stroke-zinc-800"
           />
           <circle
-            cx="44"
-            cy="44"
+            cx="42"
+            cy="42"
             r={radius}
             fill="none"
-            strokeWidth="7"
+            strokeWidth="6"
             strokeLinecap="round"
             strokeDasharray={circumference}
             strokeDashoffset={offset}
@@ -77,7 +88,7 @@ function GoalRing({
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="font-mono text-xs font-bold text-slate-900 sm:text-sm dark:text-zinc-50">
+          <span className="font-mono text-xs font-bold tabular-nums text-slate-900 sm:text-sm dark:text-zinc-50">
             {valueText}
           </span>
         </div>
@@ -94,70 +105,141 @@ function GoalRing({
   );
 }
 
-const ADVANTAGE_CARDS = [
+const CORE_FEATURES = [
   {
-    title: "Ek Sensör Gerektirmez",
-    desc: "Standart web kamerası veya tablet ile saha ve stüdyoda anında biyomekanik tarama.",
+    title: "Sensör Gerektirmeyen Kamera Tabanlı Analiz",
+    desc: "Ek giyilebilir sensör veya özel laboratuvar kamerası olmadan standart web kamerası ve yerel video dosyaları üzerinden çalışır.",
     icon: Camera,
   },
   {
-    title: "Cihaz İçi KVKK Gizliliği",
-    desc: "Video akışı tarayıcı dışına aktarılmaz; tüm poz tespiti istemci belleğinde işlenir.",
-    icon: Lock,
+    title: "33 Eklem Noktası ile Hareket Takibi",
+    desc: "MediaPipe Pose Landmarker ile omuz, dirsek, bilek, kalça, diz ve ayak bileği koordinatlarını gerçek zamanlı takip eder.",
+    icon: Activity,
   },
   {
-    title: "Tam / Yarım Tekrar Motoru",
-    desc: "Şınav, mekik ve plankta tekrar kalitesini, eklem açılarını ve doğru form süresini ayırır.",
-    icon: Cpu,
+    title: "2D/3D İskelet Görselleştirme",
+    desc: "Video akışı üzerinde 2B eklem açısı çizimiyle eşzamanlı olarak döndürülebilir 3B canlı iskelet modeli sunar.",
+    icon: Box,
   },
   {
-    title: "Türkçe Ses ve PDF Rapor",
-    desc: "Anlık sesli yönlendirme ve yalnızca ölçülen verilerden oluşan kurumsal PDF çıktısı.",
+    title: "Türkçe Sesli Geri Bildirim",
+    desc: "Hareket sırasında tekrar onaylarını ve form düzeltme uyarılarını Türkçe sesli koçluk ile anında aktarır.",
+    icon: Volume2,
+  },
+  {
+    title: "Tekrar ve Form Süresi Ölçümü",
+    desc: "Şınav ve mekikte tam ve eksik tekrarları birbirinden ayırır; plank modülünde yalnızca doğru hizada kalınan süreyi sayar.",
+    icon: Gauge,
+  },
+  {
+    title: "PDF Performans Raporlama",
+    desc: "Ölçülen tekrar sayılarını, doğru form süresini, eklem açısı istatistiklerini ve form hatalarını Türkçe PDF olarak indirir.",
     icon: FileText,
   },
 ];
 
-const PIPELINE_STEPS = [
+const HOW_IT_WORKS_STEPS = [
   {
     step: "01",
-    title: "Kamera Yakalama",
-    desc: "Yan veya ön profilden standart RGB video akışı harici cihaz gerektirmeden alınır.",
-    icon: Camera,
+    title: "Kameranı aç veya video yükle.",
+    desc: "Analiz stüdyosunda canlı kameranızı başlatın ya da cihazınızdaki MP4, WebM veya MOV antrenman videosunu seçin.",
+    icon: Upload,
   },
   {
     step: "02",
-    title: "33 Nokta & Açı Çıkarımı",
-    desc: "MediaPipe iskelet koordinatları üzerinden dirsek, omuz, gövde, kalça ve diz açıları ölçülür.",
-    icon: Activity,
+    title: "Hareketini analiz et ve geri bildirim al.",
+    desc: "Sistem 33 eklem noktasını ve açıları kare kare hesaplar; 2B/3B iskelet üzerinde izlerken Türkçe sesli geri bildirim verir.",
+    icon: Cpu,
   },
   {
     step: "03",
-    title: "Hareket Motoru & Sesli Koçluk",
-    desc: "Başlangıç-iniş-kalkış fazları takip edilir, hatalı formlar Türkçe sesli uyarıyla düzeltilir.",
-    icon: Volume2,
-  },
-  {
-    step: "04",
-    title: "3B İskelet & PDF Arşivi",
-    desc: "Eşzamanlı 3B iskelet izlenir, oturum geçmişe kaydedilir ve Türkçe PDF raporu indirilir.",
-    icon: Box,
+    title: "Sonuçlarını incele ve raporunu oluştur.",
+    desc: "Oturumu kaydedip Gelişim ekranında ilerleme grafiklerinizi inceleyin ve ölçülen verilerden oluşan PDF raporunu indirin.",
+    icon: BarChart3,
   },
 ];
 
+const MODULE_VISUAL_META: Record<
+  ExerciseId,
+  {
+    shortTitle: string;
+    focusBadge: string;
+    accentPill: string;
+    icon: typeof Dumbbell;
+  }
+> = {
+  pushup: {
+    shortTitle: "Şınav",
+    focusBadge: "Tam / Eksik Tekrar",
+    accentPill:
+      "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300",
+    icon: Dumbbell,
+  },
+  situp: {
+    shortTitle: "Mekik",
+    focusBadge: "Gövde-Kalça Açısı",
+    accentPill:
+      "border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300",
+    icon: Activity,
+  },
+  plank: {
+    shortTitle: "Plank",
+    focusBadge: "Doğru Form Süresi",
+    accentPill:
+      "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+    icon: Timer,
+  },
+  basketball_ft: {
+    shortTitle: "Basketbol",
+    focusBadge: "Serbest Atış Mekaniği",
+    accentPill:
+      "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300",
+    icon: CircleDot,
+  },
+  tennis_serve: {
+    shortTitle: "Tenis",
+    focusBadge: "Servis & Uzanım",
+    accentPill:
+      "border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-300",
+    icon: Target,
+  },
+  dart_throw: {
+    shortTitle: "Dart",
+    focusBadge: "Omuz Sabitliği",
+    accentPill:
+      "border-slate-300 bg-slate-100 text-slate-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200",
+    icon: Crosshair,
+  },
+};
+
 export function HomeClient() {
   const { profile, sessions } = useMizanData();
+  const { authenticated } = useWorkspaceAuth();
 
   const summary = useMemo(() => {
-    const count = sessions.length;
-    const totalReps = sessions.reduce((acc, s) => acc + s.reps, 0);
+    const hasRealUserData = authenticated
+      ? sessions.length > 0
+      : sessions.some((s) => !DEMO_SEED_IDS.has(s.id));
+
+    const sourceSessions = hasRealUserData
+      ? authenticated
+        ? sessions
+        : sessions.filter((s) => !DEMO_SEED_IDS.has(s.id))
+      : INITIAL_SESSIONS;
+
+    const count = sourceSessions.length;
+    const totalReps = sourceSessions.reduce((acc, s) => acc + s.reps, 0);
     const avgScore =
       count > 0
-        ? Math.round(sessions.reduce((acc, s) => acc + s.formScore, 0) / count)
+        ? Math.round(
+            sourceSessions.reduce((acc, s) => acc + s.formScore, 0) / count
+          )
         : 0;
     const latest =
       count > 0
-        ? [...sessions].sort(
-            (a, b) => new Date(b.dateIso).getTime() - new Date(a.dateIso).getTime()
+        ? [...sourceSessions].sort(
+            (a, b) =>
+              new Date(b.dateIso).getTime() - new Date(a.dateIso).getTime()
           )[0]
         : null;
 
@@ -169,6 +251,7 @@ export function HomeClient() {
     );
 
     return {
+      isDemo: !hasRealUserData,
       count,
       totalReps,
       avgScore,
@@ -176,63 +259,57 @@ export function HomeClient() {
       sessionPct,
       repsPct,
     };
-  }, [profile.weeklyRepsGoal, profile.weeklySessionGoal, sessions]);
+  }, [authenticated, profile.weeklyRepsGoal, profile.weeklySessionGoal, sessions]);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-14 px-4 py-8 sm:px-6 lg:px-8">
-      {/* 1. Kurumsal B2B Hero & Aktif Stüdyo Özeti */}
-      <section className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-6 sm:p-10 dark:border-zinc-800 dark:bg-[#18181B]">
+    <div className="mx-auto max-w-7xl space-y-16 px-4 py-8 sm:px-6 lg:px-8">
+      {/* 1. HERO ALANI & PERFORMANS PANELİ */}
+      <section className="rounded-lg border border-slate-200 bg-white p-6 sm:p-10 dark:border-zinc-800 dark:bg-[#18181B]">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
+          {/* Sol: Başlık, Açıklama, CTA Butonları */}
           <div className="space-y-5 lg:col-span-7">
             <div className="inline-flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
-              <Building2 className="h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-blue-400" />
-              <span>Kulüpler, Klinikler ve Performans Merkezleri İçin Hareket Analizi</span>
+              <Activity className="h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-blue-400" />
+              <span>Spor Teknolojisi ve Biyomekanik Analiz Platformu</span>
             </div>
 
             <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12] dark:text-zinc-50">
-              Video ve Kamera Tabanlı{" "}
+              Hareketinizi Ölçün.{" "}
               <span className="text-blue-700 dark:text-blue-400">
-                Hareket ve Eklem Açısı Analizi
+                Performansınızı Geliştirin.
               </span>
             </h1>
 
             <p className="max-w-2xl text-sm sm:text-base leading-relaxed text-slate-600 dark:text-zinc-400">
-              Ek sensör gerektirmeden eklem açısı ve teknik analizi. Standart
-              kamera veya yüklenen video üzerinden 33 eklem noktasını ölçer,
-              2B/3B iskelet modelinde eklem açılarını doğrular, Türkçe sesli
-              geri bildirim verir ve seansları PDF rapora dönüştürür.
+              MİZAN; yapay zekâ destekli hareket analizi ve kamera tabanlı
+              çalışma sistemiyle ek sensör gerektirmeden gerçek zamanlı
+              biyomekanik ölçüm sunar. 33 eklem noktasını takip ederek eklem
+              açılarını, tekrar kalitesini ve form süresini ölçer; Türkçe sesli
+              geri bildirim ve PDF performans raporu üretir.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
-                href="/demo"
+                href="/analiz"
                 className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
               >
-                <Building2 className="h-4 w-4" />
-                <span>Kurumsal Demo Planla</span>
+                <Play className="h-4 w-4 fill-current" />
+                <span>Canlı Analize Başla</span>
               </Link>
 
-              <Link
-                href="/analiz"
+              <a
+                href="#ozellikler"
                 className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:border-blue-600 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-blue-500 dark:hover:text-blue-400"
               >
-                <Play className="h-4 w-4 fill-current" />
-                <span>Analiz Stüdyosunu Aç</span>
-              </Link>
-
-              <Link
-                href="/branslar"
-                className="inline-flex items-center gap-1.5 px-2 py-2 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
-              >
                 <Compass className="h-4 w-4" />
-                <span>6 Modülü İncele</span>
-              </Link>
+                <span>MİZAN&apos;ı Keşfet</span>
+              </a>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200 pt-4 text-[11px] font-medium text-slate-600 dark:border-zinc-800 dark:text-zinc-400">
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                Tarayıcı İçi İşleme (Video Yüklenmez)
+                Tarayıcı İçi İşleme (Görüntü Sunucuya Yüklenmez)
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Box className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
@@ -240,28 +317,41 @@ export function HomeClient() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <FileText className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
-                Türkçe PDF Rapor Çıktısı
+                Ölçülen Veriye Dayalı PDF Rapor
               </span>
             </div>
           </div>
 
-          {/* Sağ: Kurumsal Telemetri Önizleme ve Haftalık Hedef Halkaları */}
+          {/* Sağ: Modern Performans Paneli (Gerçek Veri veya Açık DEMO Etiketi) */}
           <div className="space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:p-5 lg:col-span-5 dark:border-zinc-800 dark:bg-[#121216]">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-zinc-800">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3 dark:border-zinc-800">
               <div>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                  <Target className="h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-blue-400" />
-                  Aktif Çalışma Alanı • {profile.name}
-                </span>
-                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-zinc-400">
-                  Kayıtlı oturumlar ve haftalık hedefler
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-zinc-200">
+                    <Target className="h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-blue-400" />
+                    Performans Paneli
+                  </span>
+                  {summary.isDemo ? (
+                    <span className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-300">
+                      DEMO
+                    </span>
+                  ) : (
+                    <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
+                      Kayıtlı Veri
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
+                  {summary.isDemo
+                    ? "Örnek önizleme • Gerçek ölçüm henüz kaydedilmedi"
+                    : `${profile.name} • Haftalık hedef takibi`}
                 </p>
               </div>
               <Link
                 href="/profil"
-                className="shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-blue-400"
+                className="shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-700 transition-colors hover:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-blue-400"
               >
-                Hedefleri Düzenle
+                Hedefler
               </Link>
             </div>
 
@@ -269,70 +359,75 @@ export function HomeClient() {
               <GoalRing
                 label="Oturum"
                 valueText={`${summary.count}/${profile.weeklySessionGoal}`}
-                subText={`%${Math.min(100, summary.sessionPct)} tamamlandı`}
+                subText={
+                  summary.isDemo
+                    ? "DEMO örnek"
+                    : `%${Math.min(100, summary.sessionPct)} tamamlandı`
+                }
                 percent={summary.sessionPct}
                 tone="primary"
               />
               <GoalRing
-                label="Toplam Tekrar"
+                label="Tekrar"
                 valueText={`${summary.totalReps}`}
-                subText={`Hedef: ${profile.weeklyRepsGoal}`}
+                subText={
+                  summary.isDemo
+                    ? "DEMO örnek"
+                    : `Hedef: ${profile.weeklyRepsGoal}`
+                }
                 percent={summary.repsPct}
                 tone="secondary"
               />
               <GoalRing
-                label="Ort. Form"
+                label="Form Puanı"
                 valueText={summary.count > 0 ? `${summary.avgScore}` : "--"}
-                subText="100 üzerinden"
+                subText={summary.isDemo ? "DEMO / 100" : "100 üzerinden"}
                 percent={summary.avgScore}
                 tone="primary"
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3.5 py-2.5 text-[11px] dark:border-zinc-800 dark:bg-[#18181B]">
-              <span className="font-semibold text-slate-700 dark:text-zinc-200">
-                Hazır Modül Kapsamı:
-              </span>
-              <span className="font-mono text-slate-600 dark:text-zinc-400">
-                Şınav • Mekik • Plank • Basketbol • Tenis • Dart
-              </span>
-            </div>
+            {summary.isDemo ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200">
+                <span>
+                  <strong>DEMO Notu:</strong> Gösterilen sayılar örnek veridir.
+                  Canlı Analiz ile kendi ölçümlerinizi oluşturabilirsiniz.
+                </span>
+                <Link
+                  href="/analiz"
+                  className="font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                >
+                  Analizi Aç →
+                </Link>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3.5 py-2.5 text-[11px] dark:border-zinc-800 dark:bg-[#18181B]">
+                <span className="font-semibold text-slate-700 dark:text-zinc-200">
+                  Son Ölçüm:{" "}
+                  {summary.latest ? summary.latest.exerciseLabel : "--"}
+                </span>
+                <Link
+                  href="/gelisim"
+                  className="font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                >
+                  Gelişim ve PDF →
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       </section>
 
-      {/* 2. Kurumsal Mimari Avantajları */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {ADVANTAGE_CARDS.map((card) => {
-          const Icon = card.icon;
-          return (
-            <div
-              key={card.title}
-              className="rounded-lg border border-slate-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#18181B]"
-            >
-              <div className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-blue-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-blue-400">
-                <Icon className="h-4 w-4" />
-              </div>
-              <h2 className="mt-3 text-sm font-bold text-slate-900 dark:text-zinc-50">
-                {card.title}
-              </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
-                {card.desc}
-              </p>
-            </div>
-          );
-        })}
-      </section>
-
-      {/* 3. Teknik Çalışma Hattı */}
-      <section id="teknoloji" className="scroll-mt-24 space-y-5">
+      {/* 2. ÖZELLİKLER BÖLÜMÜ (6 Temel Yetenek) */}
+      <section id="ozellikler" className="scroll-mt-24 space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
-              Biyomekanik İşlem Hattı
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+              <Cpu className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+              Platform Özellikleri
             </span>
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-zinc-50">
-              Kameradan kurumsal rapora 4 aşamalı doğrulama
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
+              Spor bilimleri ve biyomekanik ölçüm altyapısı
             </h2>
           </div>
           <Link
@@ -344,25 +439,141 @@ export function HomeClient() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {PIPELINE_STEPS.map((item) => {
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {CORE_FEATURES.map((feat) => {
+            const Icon = feat.icon;
+            return (
+              <article
+                key={feat.title}
+                className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 transition-colors hover:border-blue-600 dark:border-zinc-800 dark:bg-[#18181B] dark:hover:border-blue-500"
+              >
+                <div>
+                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-blue-400">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <h3 className="mt-3.5 text-sm font-bold text-slate-900 sm:text-base dark:text-zinc-50">
+                    {feat.title}
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
+                    {feat.desc}
+                  </p>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 3. SPOR VE EGZERSİZ MODÜLLERİ (6 Ayrı Modül Kartı) */}
+      <section id="moduller" className="scroll-mt-24 space-y-5">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div className="space-y-1">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+              <Dumbbell className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+              Spor ve Egzersiz Modülleri
+            </span>
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
+              Aktif analiz modülleri
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-400">
+              Her modül kendi eklem açısı eşikleri ve form algoritmasıyla
+              doğrudan analiz stüdyosunda açılır.
+            </p>
+          </div>
+          <Link
+            href="/branslar"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
+          >
+            <span>Tüm açı rehberlerini incele</span>
+            <ChevronRight className="h-4 w-4" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {EXERCISE_LIST.map((ex) => {
+            const meta = MODULE_VISUAL_META[ex.id];
+            const ModIcon = meta.icon;
+            return (
+              <Link
+                key={ex.id}
+                href={`/analiz?brans=${ex.id}`}
+                className="group flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 transition-colors hover:border-blue-600 dark:border-zinc-800 dark:bg-[#18181B] dark:hover:border-blue-500"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[11px] font-semibold ${meta.accentPill}`}
+                    >
+                      <ModIcon className="h-3 w-3" />
+                      <span>{ex.category}</span>
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-slate-600 dark:text-zinc-300">
+                      {ex.metrics[0].targetMin}°–{ex.metrics[0].targetMax}°
+                    </span>
+                  </div>
+
+                  <div className="my-3 rounded-md border border-slate-100 bg-slate-50 p-2.5 dark:border-zinc-800 dark:bg-[#121216]">
+                    <ExerciseIllustration
+                      exerciseId={ex.id}
+                      className="h-28 w-full"
+                    />
+                  </div>
+
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-blue-700 dark:text-zinc-50 dark:group-hover:text-blue-400">
+                      {meta.shortTitle}
+                    </h3>
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
+                      {meta.focusBadge}
+                    </span>
+                  </div>
+
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
+                    {ex.shortDesc}
+                  </p>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-semibold text-blue-700 dark:border-zinc-800 dark:text-blue-400">
+                  <span>Modülü Başlat</span>
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 4. NASIL ÇALIŞIR BÖLÜMÜ (3 Aşama) */}
+      <section id="nasil-calisir" className="scroll-mt-24 space-y-5">
+        <div className="space-y-1">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+            <Clock className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+            Nasıl Çalışır?
+          </span>
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
+            Üç adımda ölçülebilir teknik analiz
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {HOW_IT_WORKS_STEPS.map((item) => {
             const Icon = item.icon;
             return (
               <div
                 key={item.step}
-                className="relative flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#18181B]"
+                className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]"
               >
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-400">
+                    <span className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-0.5 font-mono text-xs font-bold text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300">
                       ADIM {item.step}
                     </span>
-                    <Icon className="h-4 w-4 text-slate-400 dark:text-zinc-500" />
+                    <Icon className="h-5 w-5 text-blue-700 dark:text-blue-400" />
                   </div>
-                  <h3 className="mt-3 text-base font-bold text-slate-900 dark:text-zinc-50">
+                  <h3 className="mt-4 text-base font-bold text-slate-900 dark:text-zinc-50">
                     {item.title}
                   </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
+                  <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
                     {item.desc}
                   </p>
                 </div>
@@ -372,75 +583,14 @@ export function HomeClient() {
         </div>
       </section>
 
-      {/* 4. Sektörel B2B Çözümler */}
-      <B2BSolutionsSection />
-
-      {/* 5. Hızlı Branş Başlatıcılar (Mevcut 6 Modül) */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-zinc-50">
-              Desteklenen Hareket ve Branş Modülleri
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400">
-              Doğrudan seçtiğiniz hareketin kalibre edilmiş açı profiliyle analiz stüdyosunu açın.
-            </p>
-          </div>
-          <Link
-            href="/branslar"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
-          >
-            <span>Tüm açı rehberlerini gör</span>
-            <ChevronRight className="h-4 w-4" />
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {EXERCISE_LIST.map((ex) => (
-            <Link
-              key={ex.id}
-              href={`/analiz?brans=${ex.id}`}
-              className="group flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 transition-colors hover:border-blue-600 dark:border-zinc-800 dark:bg-[#18181B] dark:hover:border-blue-500"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-md bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
-                    {ex.category}
-                  </span>
-                  <span className="font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-400">
-                    {ex.metrics[0].targetMin}°–{ex.metrics[0].targetMax}°
-                  </span>
-                </div>
-
-                <div className="my-3 rounded-md bg-slate-50 p-2 dark:bg-[#121216]">
-                  <ExerciseIllustration exerciseId={ex.id} className="h-28 w-full" />
-                </div>
-
-                <h3 className="text-base font-bold text-slate-900 group-hover:text-blue-700 dark:text-zinc-50 dark:group-hover:text-blue-400">
-                  {ex.label}
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
-                  {ex.shortDesc}
-                </p>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-semibold text-blue-700 dark:border-zinc-800 dark:text-blue-400">
-                <span>Stüdyoda Başlat</span>
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-              </div>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* 6. Son Antrenman Özeti & Haftalık Program Geçişi */}
+      {/* 5. Son Oturum Özeti & Haftalık Program Geçişi */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="rounded-lg border border-slate-200 bg-white p-6 lg:col-span-7 dark:border-zinc-800 dark:bg-[#18181B]">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3.5 dark:border-zinc-800">
             <div className="flex items-center gap-2">
               <TrendingUp className="h-4 w-4 text-blue-700 dark:text-blue-400" />
               <h2 className="text-base font-bold text-slate-900 dark:text-zinc-50">
-                Son Antrenman Özeti
+                {summary.isDemo ? "Örnek Seans Özeti (DEMO)" : "Son Antrenman Özeti"}
               </h2>
             </div>
             <Link
@@ -459,12 +609,14 @@ export function HomeClient() {
                     {summary.latest.exerciseLabel}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-zinc-400">
-                    {new Date(summary.latest.dateIso).toLocaleString("tr-TR", {
-                      day: "2-digit",
-                      month: "long",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+                    {summary.isDemo
+                      ? "Örnek DEMO kaydı"
+                      : new Date(summary.latest.dateIso).toLocaleString("tr-TR", {
+                          day: "2-digit",
+                          month: "long",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
                   </p>
                 </div>
 
@@ -557,13 +709,12 @@ export function HomeClient() {
         </div>
       </section>
 
-      {/* 7. Kurumsal Paketler */}
+      {/* 6. Sektörel B2B Çözümler, Paketler ve SSS */}
+      <B2BSolutionsSection />
       <PricingSection />
-
-      {/* 8. Sıkça Sorulan Sorular */}
       <FaqSection />
 
-      {/* 9. Kapanış Kurumsal Demo CTA */}
+      {/* 7. Kapanış Kurumsal Demo CTA */}
       <section className="rounded-lg border border-slate-200 bg-slate-50 p-6 sm:p-10 dark:border-zinc-800 dark:bg-[#121216]">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="max-w-2xl space-y-2">
@@ -574,7 +725,7 @@ export function HomeClient() {
               Kulübünüzde veya kliniğinizde MİZAN&apos;ı test etmeye hazır mısınız?
             </h2>
             <p className="text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-              Kurumunuzun branşlarına ve sporcu/danışan ölçeğine göre canlı ürün
+              Kurumunuzun branşlarına ve sporcu ölçeğine göre canlı ürün
               tanıtımı ve pilot değerlendirme planlayalım.
             </p>
           </div>
@@ -591,7 +742,7 @@ export function HomeClient() {
               href="/analiz"
               className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:border-blue-600 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-blue-500 dark:hover:text-blue-400"
             >
-              <span>Analiz Stüdyosunu Aç</span>
+              <span>Canlı Analize Başla</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
