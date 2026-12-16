@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Archived legacy prototype & runtime local store:
+    "mizan_v6/**",
+    ".mizan-data/**",
   ]),
 ]);
 

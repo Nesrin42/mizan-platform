@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { getSiteUrl } from "@/lib/siteConfig";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -17,9 +18,37 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MİZAN | Kurumsal Yapay Zeka Biyomekanik ve Performans Platformu",
+  metadataBase: new URL(getSiteUrl()),
+  title: {
+    default: "MİZAN | Kurumsal Yapay Zeka Biyomekanik ve Performans Platformu",
+    template: "%s | MİZAN",
+  },
   description:
     "Spor kulüpleri, akademiler ve fizyoterapi klinikleri için sensörsüz 2B/3B hareket analizi, eklem açısı ölçümü, Türkçe sesli koçluk ve kurumsal PDF raporlama.",
+  keywords: [
+    "MİZAN",
+    "biyomekanik analiz",
+    "hareket analizi",
+    "spor kulübü analiz yazılımı",
+    "fizyoterapi eklem açısı ölçümü",
+    "3B iskelet takibi",
+    "sensörsüz spor analitiği",
+  ],
+  openGraph: {
+    type: "website",
+    locale: "tr_TR",
+    siteName: "MİZAN",
+    title: "MİZAN | Kurumsal Yapay Zeka Biyomekanik ve Performans Platformu",
+    description:
+      "Standart kameradan 33 eklem noktası takibi, eşzamanlı 2B/3B iskelet görselleştirme, Türkçe sesli koçluk ve kurumsal PDF raporlama.",
+    url: "/",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "MİZAN | Kurumsal Biyomekanik ve Hareket Zekası Platformu",
+    description:
+      "Kulüpler, klinikler ve performans merkezleri için sensörsüz kamera tabanlı hareket ve eklem açısı analizi.",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

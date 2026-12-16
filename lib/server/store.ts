@@ -1,4 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
+import os from "os";
 import path from "path";
 import type {
   AthleteLevel,
@@ -37,7 +38,13 @@ interface MizanServerStoreData {
 
 export const DEMO_SHARED_PASSWORD = "MizanDemo2026!";
 
-const STORE_DIR = path.join(process.cwd(), ".mizan-data");
+const STORE_DIR = process.env.MIZAN_DATA_DIR?.trim()
+  ? path.resolve(process.env.MIZAN_DATA_DIR.trim())
+  : process.env.VERCEL ||
+    process.env.NETLIFY ||
+    process.env.AWS_LAMBDA_FUNCTION_NAME
+  ? path.join(os.tmpdir(), "mizan-data")
+  : path.join(process.cwd(), ".mizan-data");
 const STORE_PATH = path.join(STORE_DIR, "store.json");
 
 let writeQueue: Promise<unknown> = Promise.resolve();

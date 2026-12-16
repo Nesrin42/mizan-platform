@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -7,6 +8,23 @@ import {
   Lock,
   ShieldCheck,
 } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "KVKK ve Cihaz İçi Veri Güvenliği İlkeleri",
+  description:
+    "MİZAN kamera görüntülerinin tarayıcı belleğinde cihaz içi (edge) işlenmesi, sunucuya video yüklenmemesi ve KVKK veri güvenliği mimarisi.",
+  alternates: {
+    canonical: "/gizlilik",
+  },
+  openGraph: {
+    title: "KVKK ve Cihaz İçi Veri Güvenliği İlkeleri | MİZAN",
+    description:
+      "Kamera akışı tarayıcı dışına çıkmadan biyomekanik analiz ve istemci tarafı PDF raporlama.",
+    url: "/gizlilik",
+    type: "website",
+    locale: "tr_TR",
+  },
+};
 
 const PRIVACY_PILLARS = [
   {
