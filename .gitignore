@@ -43,3 +43,6 @@ next-env.d.ts
 
 # local server runtime store
 /.mizan-data/
+
+.vercel
+.env*
