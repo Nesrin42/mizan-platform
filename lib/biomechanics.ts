@@ -1,17 +1,22 @@
 import { MEDIAPIPE_POSE_CONNECTIONS } from "@/services/poseLandmarkerService";
 import { BIOMECHANICS_THRESHOLDS } from "./biomechanicsThresholds";
 import { EXERCISES } from "./exercises";
+import { OneEuroFilter, calculateAngle3D } from "./filters";
 import {
   evaluateStrengthMovement,
   isStrengthExerciseId,
   type StrengthMovementState,
 } from "./strengthMovementEngine";
+import { evaluateWithXai, type XaiEvaluationOutput } from "./xaiScore";
 import type {
   ExerciseId,
   JointMetricReading,
   PoseLandmark,
   ThemeMode,
 } from "./types";
+
+export { calculateAngle3D, OneEuroFilter, butterworthFiltFilt, segmentActiveWindow } from "./filters";
+export { evaluateWithXai, type XaiEvaluationOutput, type XaiMetricContribution } from "./xaiScore";
 
 export const POSE_INDEX = {
   NOSE: 0,
@@ -44,6 +49,7 @@ export interface PoseStateContext {
   shoulderWarnFrames?: number;
   supportWarnFrames?: number;
   faultInRep?: boolean;
+  angleFilters?: Record<string, OneEuroFilter>;
 }
 
 export function createInitialPoseContext(): PoseStateContext {
@@ -60,6 +66,7 @@ export function createInitialPoseContext(): PoseStateContext {
     shoulderWarnFrames: 0,
     supportWarnFrames: 0,
     faultInRep: false,
+    angleFilters: {},
   };
 }
 
@@ -239,6 +246,9 @@ export interface PoseEvaluationOutput {
   repIncremented: boolean;
   incompleteRepDetected?: boolean;
   instantScore: number;
+  xai?: XaiEvaluationOutput;
+  fatigueDetected?: boolean;
+  spokenMilestone?: string;
   activeSide: "left" | "right";
   cue?: {
     message: string;
@@ -246,14 +256,54 @@ export interface PoseEvaluationOutput {
   };
 }
 
+function getOrCreateAngleFilter(
+  filters: Record<string, OneEuroFilter>,
+  key: string
+): OneEuroFilter {
+  let f = filters[key];
+  if (!f) {
+    f = new OneEuroFilter({ minCutoff: 2.2, beta: 0.12, dCutoff: 1.0 });
+    filters[key] = f;
+  }
+  return f;
+}
+
+function computeJointAnglePreferring3D(
+  landmarks2D: PoseLandmark[],
+  worldLandmarks3D: PoseLandmark[] | undefined,
+  idxA: number,
+  idxB: number,
+  idxC: number
+): number {
+  if (worldLandmarks3D && worldLandmarks3D.length >= 29) {
+    const wa = worldLandmarks3D[idxA];
+    const wb = worldLandmarks3D[idxB];
+    const wc = worldLandmarks3D[idxC];
+    if (
+      wa &&
+      wb &&
+      wc &&
+      (wa.visibility ?? landmarks2D[idxA]?.visibility ?? 1) >= 0.35 &&
+      (wb.visibility ?? landmarks2D[idxB]?.visibility ?? 1) >= 0.35 &&
+      (wc.visibility ?? landmarks2D[idxC]?.visibility ?? 1) >= 0.35
+    ) {
+      return calculateAngle3D(wa, wb, wc);
+    }
+  }
+  return calculateAngle(landmarks2D[idxA], landmarks2D[idxB], landmarks2D[idxC]);
+}
+
 /**
- * Gerçek kamera karesinden gelen 33 eklem noktasıyla seçili branşın durum makinesini çalıştırır.
+ * Gerçek kamera karesinden gelen 33 eklem noktasıyla (ve varsa 3B worldLandmarks ile)
+ * seçili branşın durum makinesini çalıştırır.
  */
 export function evaluatePoseFrame(
   exerciseId: ExerciseId,
   landmarks: PoseLandmark[],
   prevContext: PoseStateContext,
-  timestampMs: number
+  timestampMs: number,
+  worldLandmarks?: PoseLandmark[],
+  targetGoal?: number
 ): PoseEvaluationOutput {
   const def = EXERCISES[exerciseId];
   const joints =
@@ -272,16 +322,94 @@ export function evaluatePoseFrame(
   }
 
   const { shoulder, elbow, wrist, hip, knee, ankle, nose, side } = joints;
+  const sidePrefix = side === "left" ? "LEFT" : "RIGHT";
+  const shoulderIdx =
+    sidePrefix === "LEFT" ? POSE_INDEX.LEFT_SHOULDER : POSE_INDEX.RIGHT_SHOULDER;
+  const elbowIdx =
+    sidePrefix === "LEFT" ? POSE_INDEX.LEFT_ELBOW : POSE_INDEX.RIGHT_ELBOW;
+  const wristIdx =
+    sidePrefix === "LEFT" ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST;
+  const hipIdx =
+    sidePrefix === "LEFT" ? POSE_INDEX.LEFT_HIP : POSE_INDEX.RIGHT_HIP;
+  const kneeIdx =
+    sidePrefix === "LEFT" ? POSE_INDEX.LEFT_KNEE : POSE_INDEX.RIGHT_KNEE;
+  const ankleIdx =
+    sidePrefix === "LEFT" ? POSE_INDEX.LEFT_ANKLE : POSE_INDEX.RIGHT_ANKLE;
+  const plankEndIdx =
+    exerciseId === "plank" &&
+    (ankle.visibility ?? 1) < 0.3 &&
+    (knee.visibility ?? 1) >= 0.3
+      ? kneeIdx
+      : ankleIdx;
 
-  const elbowAngle = calculateAngle(shoulder, elbow, wrist);
-  const shoulderAngle = calculateAngle(hip, shoulder, elbow);
-  const kneeAngle = calculateAngle(hip, knee, ankle);
-  const torsoHipKneeAngle = calculateAngle(shoulder, hip, knee);
-  const plankEndpoint =
-    exerciseId === "plank" && (ankle.visibility ?? 1) < 0.3 && (knee.visibility ?? 1) >= 0.3
-      ? knee
-      : ankle;
-  const torsoHipAnkleAngle = calculateAngle(shoulder, hip, plankEndpoint);
+  const filters = { ...(prevContext.angleFilters ?? {}) };
+
+  const rawElbow = computeJointAnglePreferring3D(
+    landmarks,
+    worldLandmarks,
+    shoulderIdx,
+    elbowIdx,
+    wristIdx
+  );
+  const rawShoulder = computeJointAnglePreferring3D(
+    landmarks,
+    worldLandmarks,
+    hipIdx,
+    shoulderIdx,
+    elbowIdx
+  );
+  const rawKnee = computeJointAnglePreferring3D(
+    landmarks,
+    worldLandmarks,
+    hipIdx,
+    kneeIdx,
+    ankleIdx
+  );
+  const rawTorsoHipKnee = computeJointAnglePreferring3D(
+    landmarks,
+    worldLandmarks,
+    shoulderIdx,
+    hipIdx,
+    kneeIdx
+  );
+  const rawTorsoHipAnkle = computeJointAnglePreferring3D(
+    landmarks,
+    worldLandmarks,
+    shoulderIdx,
+    hipIdx,
+    plankEndIdx
+  );
+
+  const elbowAngle = Math.round(
+    getOrCreateAngleFilter(filters, `${exerciseId}:elbow`).filter(
+      rawElbow,
+      timestampMs
+    )
+  );
+  const shoulderAngle = Math.round(
+    getOrCreateAngleFilter(filters, `${exerciseId}:shoulder`).filter(
+      rawShoulder,
+      timestampMs
+    )
+  );
+  const kneeAngle = Math.round(
+    getOrCreateAngleFilter(filters, `${exerciseId}:knee`).filter(
+      rawKnee,
+      timestampMs
+    )
+  );
+  const torsoHipKneeAngle = Math.round(
+    getOrCreateAngleFilter(filters, `${exerciseId}:torsoHipKnee`).filter(
+      rawTorsoHipKnee,
+      timestampMs
+    )
+  );
+  const torsoHipAnkleAngle = Math.round(
+    getOrCreateAngleFilter(filters, `${exerciseId}:torsoHipAnkle`).filter(
+      rawTorsoHipAnkle,
+      timestampMs
+    )
+  );
 
   const computedAngles: Record<string, number> = {};
   let nextPhase = prevContext.phase;
@@ -320,11 +448,14 @@ export function evaluatePoseFrame(
         knee,
         ankle,
         nose,
+        leftShoulder: landmarks[POSE_INDEX.LEFT_SHOULDER],
+        rightShoulder: landmarks[POSE_INDEX.RIGHT_SHOULDER],
       },
       prevState: prevContext.strength,
       holdValidSeconds,
       timestampMs,
       dtSeconds,
+      targetGoal,
     });
 
     return {
@@ -336,10 +467,14 @@ export function evaluatePoseFrame(
         prevShoulderY,
         activeSide: side,
         strength: strengthOut.nextState,
+        angleFilters: filters,
       },
       repIncremented: strengthOut.repIncremented,
       incompleteRepDetected: strengthOut.incompleteRepDetected,
       instantScore: strengthOut.instantScore,
+      xai: strengthOut.xai,
+      fatigueDetected: strengthOut.fatigueDetected,
+      spokenMilestone: strengthOut.spokenMilestone,
       activeSide: side,
       cue: strengthOut.cue,
     };
@@ -635,43 +770,14 @@ export function evaluatePoseFrame(
     }
   }
 
-  let totalPenalty = 0;
-  const metrics: JointMetricReading[] = def.metrics.map((m) => {
-    const angle = computedAngles[m.id] ?? null;
-    if (angle === null) {
-      return { ...m, angle: null, status: "idle" };
-    }
-
-    const inTarget = angle >= m.targetMin && angle <= m.targetMax;
-    const distance =
-      angle < m.targetMin
-        ? m.targetMin - angle
-        : angle > m.targetMax
-        ? angle - m.targetMax
-        : 0;
-
-    const isDynamicAngle =
-      (exerciseId === "basketball_ft" && m.id === "elbow") ||
-      (exerciseId === "tennis_serve" && m.id === "elbow") ||
-      (exerciseId === "dart_throw" && m.id === "elbow");
-
-    if (!inTarget) {
-      totalPenalty += isDynamicAngle
-        ? Math.min(12, distance * 0.2)
-        : Math.min(28, distance * 0.85);
-    }
-
-    return {
-      ...m,
-      angle,
-      status: inTarget || (isDynamicAngle && distance < 42) ? "optimal" : "warning",
-    };
+  const xaiOut = evaluateWithXai({
+    exerciseId,
+    metricDefs: def.metrics,
+    computedAngles,
   });
 
-  const instantScore = Math.max(40, Math.min(98, Math.round(95 - totalPenalty)));
-
   return {
-    metrics,
+    metrics: xaiOut.metrics,
     nextContext: {
       phase: nextPhase,
       holdValidSeconds,
@@ -684,10 +790,12 @@ export function evaluatePoseFrame(
       shoulderWarnFrames,
       supportWarnFrames,
       faultInRep,
+      angleFilters: filters,
     },
     repIncremented,
     incompleteRepDetected,
-    instantScore,
+    instantScore: xaiOut.score,
+    xai: xaiOut,
     activeSide: side,
     cue,
   };

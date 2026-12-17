@@ -6,10 +6,10 @@ const COMPLETED_PLAN_KEY = "mizan_completed_plan_v2";
 const THEME_STORAGE_KEY = "mizan_theme_mode_v1";
 
 export const DEFAULT_PROFILE: AthleteProfile = {
-  name: "Kerem Demir",
-  age: 24,
-  heightCm: 181,
-  weightKg: 76,
+  name: "Sporcu",
+  age: 18,
+  heightCm: 175,
+  weightKg: 70,
   primaryBranch: "basketball_ft",
   level: "Orta Seviye",
   speechRate: 1.0,
@@ -143,7 +143,15 @@ export function saveWorkoutSessions(sessions: WorkoutSession[]): void {
   try {
     window.localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(sessions));
   } catch {
-    // Sessizce geç
+    // Kota aşımında yalnızca son 2 oturumun 3B tekrar karelerini tutarak güvenli kayıt dene
+    try {
+      const compacted = sessions.map((s, idx) =>
+        idx < 2 ? s : { ...s, skeletonFrames: undefined }
+      );
+      window.localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(compacted));
+    } catch {
+      // Depolama erişim hatasında sessizce geç
+    }
   }
 }
 

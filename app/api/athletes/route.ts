@@ -30,11 +30,14 @@ export async function POST(req: Request) {
     return jsonError(parsed.error, 400);
   }
 
-  const athlete = await createAthleteForOrg(
+  const result = await createAthleteForOrg(
     guard.ctx.organization.id,
     guard.ctx.user,
     parsed.data
   );
+  if (!result.ok) {
+    return jsonError(result.error, result.status);
+  }
 
-  return NextResponse.json({ athlete }, { status: 201 });
+  return NextResponse.json({ athlete: result.athlete }, { status: 201 });
 }

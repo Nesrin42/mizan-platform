@@ -9,6 +9,7 @@ import type {
   Organization,
   PlanTier,
   ProgramAssignment,
+  RecordedSkeletonFrame,
   RosterAthlete,
   SessionMetricSummary,
   Team,
@@ -16,8 +17,14 @@ import type {
   WorkoutSession,
 } from "@/lib/types";
 import { EXERCISES } from "@/lib/exercises";
-import { hashPassword, verifyPassword } from "./auth";
+import {
+  createInviteToken,
+  hashPassword,
+  verifyInviteToken,
+  verifyPassword,
+} from "./auth";
 import { getPrismaClient } from "./prisma";
+import { PLAN_QUOTAS } from "./quotas";
 
 const DEMO_FALLBACK_HASH_SEED = "MizanDemo2026!";
 
@@ -137,6 +144,12 @@ function toSession(row: {
   metricsSummaryJson: Prisma.JsonValue | null;
   detectedErrorsJson: Prisma.JsonValue | null;
   summaryText: string | null;
+  activeSide: string | null;
+  tracked3DJointCount: number | null;
+  skeletonFramesJson?: Prisma.JsonValue | null;
+  shotOutcome?: string | null;
+  stressProtocol?: string | null;
+  assignmentId?: string | null;
   coachNotes: string | null;
   reviewStatus: string | null;
 }): WorkoutSession {
@@ -160,6 +173,19 @@ function toSession(row: {
       ? (row.detectedErrorsJson as unknown as string[])
       : undefined,
     summaryText: row.summaryText ?? undefined,
+    activeSide:
+      row.activeSide === "left" || row.activeSide === "right"
+        ? row.activeSide
+        : undefined,
+    tracked3DJointCount: row.tracked3DJointCount ?? undefined,
+    skeletonFrames: Array.isArray(row.skeletonFramesJson)
+      ? (row.skeletonFramesJson as unknown as RecordedSkeletonFrame[])
+      : undefined,
+    shotOutcome:
+      (row.shotOutcome as WorkoutSession["shotOutcome"]) ?? undefined,
+    stressProtocol:
+      (row.stressProtocol as WorkoutSession["stressProtocol"]) ?? undefined,
+    assignmentId: row.assignmentId ?? undefined,
     organizationId: row.organizationId,
     athleteId: row.athleteId ?? undefined,
     athleteName: row.athleteName ?? undefined,
@@ -534,17 +560,40 @@ export async function inviteOrgMemberDb(
   organizationId: string,
   actor: MemberUser,
   input: { name: string; email: string; role: UserRole; title: string }
-): Promise<{ ok: true; member: MemberUser } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; member: MemberUser; inviteToken: string }
+  | { ok: false; status?: number; error: string }
+> {
   const prisma = getPrismaClient();
+  const org = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: { planTier: true },
+  });
+  if (org) {
+    const quota = PLAN_QUOTAS[(org.planTier as PlanTier) || "club"] ?? PLAN_QUOTAS.club;
+    const currentMembers = await prisma.user.count({
+      where: { organizationId, status: { not: "disabled" } },
+    });
+    if (currentMembers >= quota.maxMembers) {
+      return {
+        ok: false,
+        status: 403,
+        error: `${quota.label} paket üye kotası doldu (maks. ${quota.maxMembers} aktif/davetli üye).`,
+      };
+    }
+  }
+
   const emailNorm = input.email.toLowerCase();
   const existing = await prisma.user.findUnique({ where: { email: emailNorm } });
   if (existing) {
     return {
       ok: false,
+      status: 409,
       error: "Bu e-posta adresi sistemde zaten kayıtlı.",
     };
   }
 
+  const initialPasswordHash = hashPassword(DEMO_FALLBACK_HASH_SEED);
   const created = await prisma.user.create({
     data: {
       id: `user_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
@@ -555,9 +604,16 @@ export async function inviteOrgMemberDb(
       status: "invited",
       title: input.title || null,
       isDemoAccount: false,
-      passwordHash: hashPassword(DEMO_FALLBACK_HASH_SEED),
+      passwordHash: initialPasswordHash,
     },
   });
+
+  const inviteToken = createInviteToken(
+    created.id,
+    organizationId,
+    created.email,
+    initialPasswordHash
+  );
 
   await appendAuditDb(organizationId, {
     actorId: actor.id,
@@ -566,10 +622,72 @@ export async function inviteOrgMemberDb(
     action: "MEMBER_INVITED",
     targetType: "user",
     targetId: created.id,
-    summary: `${created.name} (${created.role}) kuruma davet edildi.`,
+    summary: `${created.name} (${created.role}) tek kullanımlık davet belirteci ile kuruma davet edildi.`,
   });
 
-  return { ok: true, member: toMemberUser(created) };
+  return { ok: true, member: toMemberUser(created), inviteToken };
+}
+
+export async function acceptOrgMemberInviteDb(
+  token: string,
+  newPassword: string
+): Promise<
+  | { ok: true; user: MemberUser; organization: Organization }
+  | { ok: false; status: number; error: string }
+> {
+  const payload = verifyInviteToken(token);
+  if (!payload) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Davet bağlantısı geçersiz veya süresi dolmuş.",
+    };
+  }
+
+  const prisma = getPrismaClient();
+  const target = await prisma.user.findFirst({
+    where: {
+      id: payload.userId,
+      organizationId: payload.organizationId,
+      email: payload.email,
+    },
+    include: { organization: true },
+  });
+
+  if (!target || target.status === "disabled") {
+    return { ok: false, status: 404, error: "Davet edilen üye bulunamadı." };
+  }
+  if (target.passwordHash.slice(0, 16) !== payload.pwVer) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bu tek kullanımlık davet bağlantısı daha önce kullanılmış.",
+    };
+  }
+
+  const updated = await prisma.user.update({
+    where: { id: target.id },
+    data: {
+      passwordHash: hashPassword(newPassword),
+      status: "active",
+    },
+  });
+
+  await appendAuditDb(target.organizationId, {
+    actorId: updated.id,
+    actorName: updated.name,
+    actorRole: updated.role as UserRole,
+    action: "MEMBER_INVITE_ACCEPTED",
+    targetType: "user",
+    targetId: updated.id,
+    summary: `${updated.name} şifresini belirleyerek kurumsal hesabını aktifleştirdi.`,
+  });
+
+  return {
+    ok: true,
+    user: toMemberUser(updated),
+    organization: toOrganization(target.organization),
+  };
 }
 
 export async function updateOrgMemberDb(
@@ -639,8 +757,29 @@ export async function createAthleteForOrgDb(
   organizationId: string,
   actor: MemberUser,
   input: Omit<RosterAthlete, "id" | "organizationId" | "status" | "createdAtIso">
-): Promise<RosterAthlete> {
+): Promise<
+  | { ok: true; athlete: RosterAthlete }
+  | { ok: false; status: number; error: string }
+> {
   const prisma = getPrismaClient();
+  const org = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: { planTier: true },
+  });
+  if (org) {
+    const quota = PLAN_QUOTAS[(org.planTier as PlanTier) || "club"] ?? PLAN_QUOTAS.club;
+    const activeAthletes = await prisma.athleteProfile.count({
+      where: { organizationId, status: "active" },
+    });
+    if (activeAthletes >= quota.maxAthletes) {
+      return {
+        ok: false,
+        status: 403,
+        error: `${quota.label} paket sporcu kotası doldu (maks. ${quota.maxAthletes} aktif sporcu).`,
+      };
+    }
+  }
+
   const created = await prisma.athleteProfile.create({
     data: {
       id: `ath_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
@@ -668,7 +807,7 @@ export async function createAthleteForOrgDb(
     summary: `${created.fullName} kadroya eklendi.`,
   });
 
-  return toAthlete(created);
+  return { ok: true, athlete: toAthlete(created) };
 }
 
 export async function listSessionsForOrgDb(
@@ -705,22 +844,32 @@ export async function createSessionForOrgDb(
     WorkoutSession,
     "id" | "organizationId" | "coachId" | "athleteName" | "reviewStatus"
   > & { id?: string }
-): Promise<{ ok: true; session: WorkoutSession } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; session: WorkoutSession }
+  | { ok: false; status?: number; error: string }
+> {
   const prisma = getPrismaClient();
 
-  let resolvedAthlete: { id: string; fullName: string } | null = null;
+  let resolvedAthlete: { id: string; fullName: string; userId: string | null } | null = null;
   if (input.athleteId) {
     resolvedAthlete = await prisma.athleteProfile.findFirst({
       where: { id: input.athleteId, organizationId },
-      select: { id: true, fullName: true },
+      select: { id: true, fullName: true, userId: true },
     });
     if (!resolvedAthlete) {
       return { ok: false, error: "Belirtilen sporcu bu kurumda bulunamadı." };
     }
+    if (actor.role === "ATHLETE" && resolvedAthlete.userId !== actor.id) {
+      return {
+        ok: false,
+        status: 403,
+        error: "Yalnızca kendi sporcu profiliniz için oturum kaydedebilirsiniz.",
+      };
+    }
   } else if (actor.role === "ATHLETE") {
     resolvedAthlete = await prisma.athleteProfile.findFirst({
       where: { organizationId, userId: actor.id },
-      select: { id: true, fullName: true },
+      select: { id: true, fullName: true, userId: true },
     });
   }
 
@@ -768,6 +917,14 @@ export async function createSessionForOrgDb(
         ? (input.detectedErrors as unknown as Prisma.InputJsonValue)
         : Prisma.DbNull,
       summaryText: input.summaryText ?? null,
+      activeSide: input.activeSide ?? null,
+      tracked3DJointCount: input.tracked3DJointCount ?? null,
+      skeletonFramesJson: input.skeletonFrames
+        ? (input.skeletonFrames.slice(0, 450) as unknown as Prisma.InputJsonValue)
+        : Prisma.DbNull,
+      shotOutcome: input.shotOutcome ?? null,
+      stressProtocol: input.stressProtocol ?? null,
+      assignmentId: input.assignmentId ?? null,
       coachNotes: input.coachNotes ?? null,
       reviewStatus: actor.role !== "ATHLETE" ? "REVIEWED" : "PENDING",
     },
@@ -782,6 +939,35 @@ export async function createSessionForOrgDb(
     targetId: created.id,
     summary: `${created.exerciseLabel} (${created.reps} tekrar) oturumu kaydedildi.`,
   });
+
+  // Bağlı program görevi varsa oturumla doğrulanmış olarak otomatik tamamla
+  if (input.assignmentId) {
+    const targetAsg = await prisma.programAssignment.findFirst({
+      where: {
+        id: input.assignmentId,
+        organizationId,
+        ...(resolvedAthlete ? { athleteId: resolvedAthlete.id } : {}),
+      },
+    });
+    if (targetAsg && targetAsg.status !== "completed") {
+      await prisma.programAssignment.update({
+        where: { id: targetAsg.id },
+        data: {
+          status: "completed",
+          completedAtIso: new Date().toISOString(),
+        },
+      });
+      await appendAuditDb(organizationId, {
+        actorId: actor.id,
+        actorName: actor.name,
+        actorRole: actor.role,
+        action: "ASSIGNMENT_AUTO_COMPLETED",
+        targetType: "assignment",
+        targetId: targetAsg.id,
+        summary: `"${targetAsg.title}" görevi analiz oturumu (${created.id}) ile otomatik tamamlandı.`,
+      });
+    }
+  }
 
   return { ok: true, session: toSession(created) };
 }
@@ -1174,4 +1360,40 @@ export async function updateSessionReviewForOrgDb(
   });
 
   return { ok: true, session: toSession(updated) };
+}
+
+export async function cleanupExpiredRetentionRecordsDb(): Promise<{
+  organizationsProcessed: number;
+  sessionsDeleted: number;
+  auditLogsDeleted: number;
+}> {
+  const prisma = getPrismaClient();
+  const orgs = await prisma.organization.findMany({
+    select: { id: true, dataRetentionDays: true },
+  });
+  const nowMs = Date.now();
+  let sessionsDeleted = 0;
+  let auditLogsDeleted = 0;
+
+  for (const org of orgs) {
+    const retentionDays = Math.max(1, org.dataRetentionDays || 365);
+    const cutoffDate = new Date(nowMs - retentionDays * 86_400_000);
+    const cutoffIso = cutoffDate.toISOString();
+
+    const delSess = await prisma.workoutSession.deleteMany({
+      where: { organizationId: org.id, dateIso: { lt: cutoffIso } },
+    });
+    sessionsDeleted += delSess.count;
+
+    const delLogs = await prisma.auditLog.deleteMany({
+      where: { organizationId: org.id, createdAt: { lt: cutoffDate } },
+    });
+    auditLogsDeleted += delLogs.count;
+  }
+
+  return {
+    organizationsProcessed: orgs.length,
+    sessionsDeleted,
+    auditLogsDeleted,
+  };
 }

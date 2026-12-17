@@ -115,6 +115,14 @@ export function Footer() {
                   Antrenman Programları
                 </Link>
               </li>
+              <li>
+                <Link
+                  href="/dogrulama"
+                  className="transition-colors hover:text-blue-700 dark:hover:text-blue-400"
+                >
+                  Doğrulama Laboratuvarı
+                </Link>
+              </li>
             </ul>
           </div>
 

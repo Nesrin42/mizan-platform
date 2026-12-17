@@ -96,6 +96,7 @@ export function DemoClient() {
     "plank",
   ]);
   const [notes, setNotes] = useState("");
+  const [website, setWebsite] = useState("");
   const [kvkkAccepted, setKvkkAccepted] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<DemoSubmission | null>(null);
@@ -146,6 +147,7 @@ export function DemoClient() {
       athleteScale,
       selectedModules,
       notes: notes.trim(),
+      website,
     };
 
     let entry: DemoSubmission = {
@@ -429,6 +431,17 @@ export function DemoClient() {
                   className="w-full rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                 />
               </label>
+
+              <input
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                className="hidden"
+              />
 
               <label className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-zinc-400">
                 <input

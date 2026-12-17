@@ -12,10 +12,13 @@ import type { LiveSkeleton3DPayload } from "@/components/Skeleton3DViewer";
 import { EXERCISES } from "@/lib/exercises";
 import type {
   AnalysisSourceMode,
+  CameraFacingMode,
   CameraStatus,
   CoachingLogEntry,
   ExerciseId,
   JointMetricReading,
+  PoseModelComplexity,
+  RecordedSkeletonFrame,
   SessionMetricSummary,
   ThemeMode,
   WorkoutSession,
@@ -29,8 +32,16 @@ interface UsePoseAnalysisOptions {
   exerciseId: ExerciseId;
   mirrorCamera: boolean;
   theme: ThemeMode;
+  targetGoal?: number;
   onVoiceCue?: (message: string) => void;
   onSessionComplete?: (session: WorkoutSession) => void;
+}
+
+const MAX_RECORDED_SKELETON_FRAMES = 450;
+const SKELETON_SAMPLE_INTERVAL_MS = 100;
+
+function round3(n: number): number {
+  return Math.round(n * 1000) / 1000;
 }
 
 interface SessionTelemetryAccumulator {
@@ -83,6 +94,7 @@ export function usePoseAnalysis({
   exerciseId,
   mirrorCamera,
   theme,
+  targetGoal,
   onVoiceCue,
   onSessionComplete,
 }: UsePoseAnalysisOptions) {
@@ -103,6 +115,10 @@ export function usePoseAnalysis({
   const cameraStatus = runtimeCameraStatus ?? hardwareStatus;
 
   const [sourceMode, setSourceMode] = useState<AnalysisSourceMode>("camera");
+  const [facingMode, setFacingMode] = useState<CameraFacingMode>("user");
+  const [modelComplexity, setModelComplexityState] =
+    useState<PoseModelComplexity>("lite");
+  const [fatigueDetected, setFatigueDetected] = useState(false);
   const [videoObjectUrl, setVideoObjectUrl] = useState<string | null>(null);
   const [videoFileName, setVideoFileName] = useState<string | null>(null);
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
@@ -154,6 +170,20 @@ export function usePoseAnalysis({
   );
 
   const sourceModeRef = useRef<AnalysisSourceMode>("camera");
+  const facingModeRef = useRef<CameraFacingMode>("user");
+  const modelComplexityRef = useRef<PoseModelComplexity>("lite");
+  const targetGoalRef = useRef<number>(
+    targetGoal ?? (EXERCISES[exerciseId].isStaticHold ? 30 : 12)
+  );
+  const skeletonRecorderRef = useRef<{
+    lastSampleMs: number;
+    sampleStepMs: number;
+    frames: RecordedSkeletonFrame[];
+  }>({
+    lastSampleMs: 0,
+    sampleStepMs: SKELETON_SAMPLE_INTERVAL_MS,
+    frames: [],
+  });
   const videoObjectUrlRef = useRef<string | null>(null);
   const playbackRateRef = useRef<0.5 | 1>(1);
   const activeVideoDurationMsRef = useRef<number>(0);
@@ -200,6 +230,16 @@ export function usePoseAnalysis({
     mirrorRef.current = mirrorCamera;
   }, [mirrorCamera]);
 
+  useEffect(() => {
+    targetGoalRef.current =
+      targetGoal ?? (EXERCISES[exerciseId].isStaticHold ? 30 : 12);
+  }, [exerciseId, targetGoal]);
+
+  const setModelComplexity = useCallback((next: PoseModelComplexity) => {
+    modelComplexityRef.current = next;
+    setModelComplexityState(next);
+  }, []);
+
   const pushLog = useCallback(
     (message: string, severity: CoachingLogEntry["severity"] = "info") => {
       const entry: CoachingLogEntry = {
@@ -222,12 +262,18 @@ export function usePoseAnalysis({
       hasValidPoseRef.current = false;
       lastPoseDetectedAtRef.current = 0;
       sessionTelemetryRef.current = createEmptyTelemetry();
+      skeletonRecorderRef.current = {
+        lastSampleMs: 0,
+        sampleStepMs: SKELETON_SAMPLE_INTERVAL_MS,
+        frames: [],
+      };
       setRepCount(0);
       setValidHoldSeconds(0);
       setFormScore(null);
       setElapsedSeconds(0);
       setPoseDetected(false);
       setOutOfFrameWarning(false);
+      setFatigueDetected(false);
       setLastSummary(null);
       emitLivePose(null);
       setMetrics(buildIdleMetrics(nextExerciseId));
@@ -374,6 +420,8 @@ export function usePoseAnalysis({
               incompleteReps > 0 ? ` ve ${incompleteReps} eksik/hatalı tekrar` : ""
             } ölçüldü; doğru formda kalma süresi ${validHoldSec} sn, ortalama form puanı ${avgScore}/100.`;
 
+        const recordedSkeleton = skeletonRecorderRef.current.frames;
+
         const builtSession: WorkoutSession = {
           id: `sess-${Date.now()}`,
           dateIso: new Date().toISOString(),
@@ -392,6 +440,8 @@ export function usePoseAnalysis({
           summaryText,
           activeSide: poseContextRef.current.activeSide,
           tracked3DJointCount: hadValidPose ? 33 : undefined,
+          skeletonFrames:
+            recordedSkeleton.length >= 2 ? recordedSkeleton : undefined,
         };
 
         setLastSummary(builtSession);
@@ -426,6 +476,11 @@ export function usePoseAnalysis({
       hasValidPoseRef.current = false;
       lastPoseDetectedAtRef.current = 0;
       sessionTelemetryRef.current = createEmptyTelemetry();
+      skeletonRecorderRef.current = {
+        lastSampleMs: 0,
+        sampleStepMs: SKELETON_SAMPLE_INTERVAL_MS,
+        frames: [],
+      };
       activeVideoDurationMsRef.current = 0;
       setIsAnalyzing(false);
       setIsModelLoading(false);
@@ -537,20 +592,66 @@ export function usePoseAnalysis({
           }
 
           const landmarks = result.landmarks?.[0];
-          const effectiveMirror = isVideoMode ? false : mirrorRef.current;
+          const effectiveMirror = isVideoMode
+            ? false
+            : facingModeRef.current === "user" && mirrorRef.current;
 
           if (landmarks && landmarks.length > 0) {
             const evalResult = evaluatePoseFrame(
               exerciseId,
               landmarks,
               poseContextRef.current,
-              evalTimestampMs
+              evalTimestampMs,
+              result.worldLandmarks?.[0],
+              targetGoalRef.current
             );
             poseContextRef.current = evalResult.nextContext;
 
             if (evalResult.repIncremented) {
               repCountRef.current += 1;
               setRepCount(repCountRef.current);
+            }
+            if (evalResult.fatigueDetected) {
+              setFatigueDetected(true);
+            }
+            if (evalResult.spokenMilestone) {
+              pushLog(`Hedef geri sayımı: ${evalResult.spokenMilestone}`, "info");
+              onVoiceCueRef.current?.(evalResult.spokenMilestone);
+            }
+
+            // Oturum sonrası 3B tekrar için saniyede ~10 kare (en fazla 450 kare) örnekle
+            const recorder = skeletonRecorderRef.current;
+            if (
+              evalTimestampMs - recorder.lastSampleMs >=
+              recorder.sampleStepMs
+            ) {
+              recorder.lastSampleMs = evalTimestampMs;
+              const raw33 =
+                result.worldLandmarks?.[0]?.length === 33
+                  ? result.worldLandmarks[0]
+                  : landmarks;
+              if (raw33.length === 33) {
+                if (recorder.frames.length >= MAX_RECORDED_SKELETON_FRAMES) {
+                  recorder.frames = recorder.frames.filter((_, i) => i % 2 === 0);
+                  recorder.sampleStepMs *= 2;
+                }
+                const originT = startTimeRef.current
+                  ? Math.max(0, Math.round(now - startTimeRef.current))
+                  : Math.round(activeVideoDurationMsRef.current);
+                recorder.frames.push({
+                  tMs: isVideoMode
+                    ? Math.round(activeVideoDurationMsRef.current)
+                    : originT,
+                  joints: raw33.map((lm) => [
+                    round3(lm.x),
+                    round3(lm.y),
+                    round3(lm.z ?? 0),
+                  ]),
+                  activeSide: evalResult.activeSide,
+                  hasWarning: evalResult.metrics.some((m) => m.status === "warning"),
+                  formScore: evalResult.instantScore,
+                });
+              }
             }
 
             const telemetry = sessionTelemetryRef.current;
@@ -730,12 +831,18 @@ export function usePoseAnalysis({
     lastPoseDetectedAtRef.current = 0;
     lastOutOfFrameCueAtRef.current = 0;
     sessionTelemetryRef.current = createEmptyTelemetry();
+    skeletonRecorderRef.current = {
+      lastSampleMs: 0,
+      sampleStepMs: SKELETON_SAMPLE_INTERVAL_MS,
+      frames: [],
+    };
     setRepCount(0);
     setValidHoldSeconds(0);
     setFormScore(null);
     setElapsedSeconds(0);
     setPoseDetected(false);
     setOutOfFrameWarning(false);
+    setFatigueDetected(false);
     setLastSummary(null);
     emitLivePose(null);
     setMetrics(buildIdleMetrics(exerciseId));
@@ -815,7 +922,7 @@ export function usePoseAnalysis({
 
       try {
         await waitForVideoReady(video, token);
-        const landmarker = await getPoseLandmarker();
+        const landmarker = await getPoseLandmarker(modelComplexityRef.current);
         if (videoLoadTokenRef.current !== token) {
           return;
         }
@@ -901,7 +1008,7 @@ export function usePoseAnalysis({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode: "user",
+          facingMode: facingModeRef.current,
           width: { ideal: 1280 },
           height: { ideal: 720 },
         },
@@ -945,7 +1052,7 @@ export function usePoseAnalysis({
     );
 
     try {
-      landmarkerRef.current = await getPoseLandmarker();
+      landmarkerRef.current = await getPoseLandmarker(modelComplexityRef.current);
     } catch {
       stopMediaTracks(true);
       setIsModelLoading(false);
@@ -1151,6 +1258,86 @@ export function usePoseAnalysis({
     pushLog(message, "warning");
   }, [pushLog]);
 
+  const switchCamera = useCallback(async () => {
+    const nextFacing: CameraFacingMode =
+      facingModeRef.current === "user" ? "environment" : "user";
+    facingModeRef.current = nextFacing;
+    setFacingMode(nextFacing);
+
+    if (
+      sourceModeRef.current !== "camera" ||
+      !isAnalyzing ||
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      pushLog(
+        nextFacing === "environment"
+          ? "Arka kamera seçildi."
+          : "Ön kamera seçildi.",
+        "info"
+      );
+      return;
+    }
+
+    try {
+      if (trackEndedCleanupRef.current) {
+        trackEndedCleanupRef.current();
+        trackEndedCleanupRef.current = null;
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+
+      const nextStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: nextFacing,
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      });
+      streamRef.current = nextStream;
+
+      const videoTrack = nextStream.getVideoTracks()[0];
+      if (videoTrack) {
+        const handleTrackEnded = () => {
+          stopAnalysis(true);
+          setRuntimeCameraStatus("ready");
+          setErrorMessage(
+            "Kamera bağlantısı kesildi. Cihaz bağlantısını kontrol edip analizi yeniden başlatabilirsiniz."
+          );
+          pushLog("Kamera akışı kesildi.", "warning");
+          onVoiceCueRef.current?.("Kamera bağlantısı kesildi.");
+        };
+        videoTrack.addEventListener("ended", handleTrackEnded, { once: true });
+        trackEndedCleanupRef.current = () => {
+          videoTrack.removeEventListener("ended", handleTrackEnded);
+        };
+      }
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = nextStream;
+        await videoRef.current.play();
+      }
+      pushLog(
+        nextFacing === "environment"
+          ? "Arka kameraya geçildi."
+          : "Ön kameraya geçildi.",
+        "info"
+      );
+    } catch {
+      pushLog(
+        "Diğer kamera açılamadı; mevcut kamera yönü geri yükleniyor.",
+        "warning"
+      );
+      const fallbackFacing: CameraFacingMode =
+        nextFacing === "environment" ? "user" : "environment";
+      facingModeRef.current = fallbackFacing;
+      setFacingMode(fallbackFacing);
+    }
+  }, [isAnalyzing, pushLog, stopAnalysis]);
+
   const resetSession = useCallback(() => {
     resetSessionMetrics();
     if (sourceModeRef.current === "video" && videoRef.current && videoObjectUrlRef.current) {
@@ -1164,6 +1351,9 @@ export function usePoseAnalysis({
     videoRef,
     canvasRef,
     sourceMode,
+    facingMode,
+    modelComplexity,
+    fatigueDetected,
     videoObjectUrl,
     videoFileName,
     isVideoPlaying,
@@ -1191,6 +1381,8 @@ export function usePoseAnalysis({
     resetForExercise,
     subscribeLivePose,
     switchSourceMode,
+    switchCamera,
+    setModelComplexity,
     selectVideoFile,
     toggleVideoPlayPause,
     seekVideo,

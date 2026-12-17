@@ -6,7 +6,6 @@ import {
 } from "@/lib/server/store";
 
 export async function GET() {
-  const demoAccounts = await listDemoSwitchAccounts();
   const payload = await readSessionPayloadFromCookies();
 
   if (!payload) {
@@ -14,7 +13,7 @@ export async function GET() {
       authenticated: false,
       user: null,
       organization: null,
-      demoAccounts,
+      demoAccounts: [],
     });
   }
 
@@ -27,9 +26,14 @@ export async function GET() {
       authenticated: false,
       user: null,
       organization: null,
-      demoAccounts,
+      demoAccounts: [],
     });
   }
+
+  const demoAccounts =
+    process.env.ALLOW_DEMO_SWITCH === "true"
+      ? await listDemoSwitchAccounts()
+      : [];
 
   return NextResponse.json({
     authenticated: true,

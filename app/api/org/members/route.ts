@@ -25,8 +25,22 @@ export async function POST(req: Request) {
     parsed.data
   );
   if (!result.ok) {
-    return jsonError(result.error, 409);
+    return jsonError(result.error, result.status ?? 409);
   }
 
-  return NextResponse.json({ member: result.member }, { status: 201 });
+  const inviteUrl = `/giris?invite=${encodeURIComponent(result.inviteToken)}`;
+  if (!process.env.SMTP_HOST && process.env.NODE_ENV !== "production") {
+    console.info(
+      `[MİZAN Davet] ${result.member.email} için tek kullanımlık davet bağlantısı: ${inviteUrl}`
+    );
+  }
+
+  return NextResponse.json(
+    {
+      member: result.member,
+      inviteToken: result.inviteToken,
+      inviteUrl,
+    },
+    { status: 201 }
+  );
 }

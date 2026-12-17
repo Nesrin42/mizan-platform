@@ -7,8 +7,27 @@ const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 gün
 
 const FALLBACK_DEV_SECRET = "mizan-dev-local-hmac-secret-change-in-prod-2026";
 
+function isStrictProductionRuntime(): boolean {
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    return false;
+  }
+  return (
+    process.env.VERCEL_ENV === "production" ||
+    process.env.NODE_ENV === "production"
+  );
+}
+
 function getAuthSecret(): string {
-  return process.env.MIZAN_AUTH_SECRET || FALLBACK_DEV_SECRET;
+  const configured = process.env.MIZAN_AUTH_SECRET?.trim();
+  if (configured) {
+    return configured;
+  }
+  if (isStrictProductionRuntime()) {
+    throw new Error(
+      "MIZAN_AUTH_SECRET ortam değişkeni üretim çalışma zamanında tanımlı olmalıdır."
+    );
+  }
+  return FALLBACK_DEV_SECRET;
 }
 
 export interface SessionTokenPayload {
@@ -116,4 +135,74 @@ export function getSessionCookieOptions(maxAge: number = SESSION_TTL_SECONDS) {
     secure: process.env.NODE_ENV === "production",
     maxAge,
   };
+}
+
+export interface InviteTokenPayload {
+  kind: "invite";
+  userId: string;
+  organizationId: string;
+  email: string;
+  pwVer: string;
+  exp: number;
+}
+
+const INVITE_TTL_SECONDS = 60 * 60 * 72; // 72 saat
+
+export function createInviteToken(
+  userId: string,
+  organizationId: string,
+  email: string,
+  passwordHash: string
+): string {
+  const payload: InviteTokenPayload = {
+    kind: "invite",
+    userId,
+    organizationId,
+    email: email.toLowerCase(),
+    pwVer: passwordHash.slice(0, 16),
+    exp: Math.floor(Date.now() / 1000) + INVITE_TTL_SECONDS,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString(
+    "base64url"
+  );
+  const signature = signData(encoded);
+  return `${encoded}.${signature}`;
+}
+
+export function verifyInviteToken(token: string): InviteTokenPayload | null {
+  const dotIdx = token.indexOf(".");
+  if (dotIdx <= 0) return null;
+
+  const encoded = token.slice(0, dotIdx);
+  const providedSig = token.slice(dotIdx + 1);
+  if (!encoded || !providedSig) return null;
+
+  const expectedSig = signData(encoded);
+  try {
+    const a = Buffer.from(providedSig, "utf8");
+    const b = Buffer.from(expectedSig, "utf8");
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      return null;
+    }
+    const parsed = JSON.parse(
+      Buffer.from(encoded, "base64url").toString("utf8")
+    ) as InviteTokenPayload;
+    if (
+      !parsed ||
+      parsed.kind !== "invite" ||
+      typeof parsed.userId !== "string" ||
+      typeof parsed.organizationId !== "string" ||
+      typeof parsed.email !== "string" ||
+      typeof parsed.pwVer !== "string" ||
+      typeof parsed.exp !== "number"
+    ) {
+      return null;
+    }
+    if (parsed.exp < Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
 }

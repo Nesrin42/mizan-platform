@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     parsed.data
   );
   if (!result.ok) {
-    return jsonError(result.error, 400);
+    return jsonError(result.error, result.status ?? 400);
   }
 
   return NextResponse.json({ session: result.session }, { status: 201 });

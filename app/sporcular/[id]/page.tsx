@@ -13,6 +13,7 @@ import {
   Play,
   Save,
 } from "lucide-react";
+import { Replay3DViewer } from "@/components/Replay3DViewer";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST, EXERCISES } from "@/lib/exercises";
 import { downloadProgressPdf, downloadWorkoutPdf } from "@/lib/pdfReport";
@@ -44,9 +45,10 @@ function AthleteDetailContent() {
   const [asgSets, setAsgSets] = useState(3);
   const [asgReps, setAsgReps] = useState("12 tekrar");
 
-  // Seans antrenör notu düzenleme
+  // Seans antrenör notu ve 3B tekrar düzenleme
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
+  const [replaySessionId, setReplaySessionId] = useState<string | null>(null);
 
   const loadDetail = useCallback(async () => {
     if (!authenticated || !athleteId) {
@@ -366,7 +368,7 @@ function AthleteDetailContent() {
                       {asg.exerciseLabel} • {asg.sets} set × {asg.repsOrDuration}
                     </p>
                     <Link
-                      href={`/analiz?athleteId=${athlete.id}&brans=${asg.exerciseId}`}
+                      href={`/analiz?athleteId=${athlete.id}&brans=${asg.exerciseId}&assignmentId=${encodeURIComponent(asg.id)}`}
                       className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-400"
                     >
                       Stüdyoda Uygula →
@@ -430,6 +432,20 @@ function AthleteDetailContent() {
                         <button
                           type="button"
                           onClick={() =>
+                            setReplaySessionId((prev) =>
+                              prev === s.id ? null : s.id
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                        >
+                          <Play className="h-3 w-3" />
+                          <span>
+                            {replaySessionId === s.id ? "3B Kapat" : "3B Tekrar"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
                             void downloadWorkoutPdf(s, athleteAsProfile, {
                               organizationName: organization?.name,
                               whiteLabelTitle: organization?.whiteLabelTitle,
@@ -449,6 +465,10 @@ function AthleteDetailContent() {
                     <p className="text-xs text-slate-600 dark:text-zinc-400">
                       {s.summaryText || s.notes}
                     </p>
+
+                    {replaySessionId === s.id && (
+                      <Replay3DViewer session={s} />
+                    )}
 
                     {s.coachNotes && editingNoteId !== s.id && (
                       <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200">

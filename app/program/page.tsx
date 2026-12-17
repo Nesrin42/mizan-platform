@@ -230,7 +230,7 @@ export default function ProgramPage() {
                       {asg.title}
                     </p>
                     <Link
-                      href={`/analiz?athleteId=${asg.athleteId}&brans=${asg.exerciseId}`}
+                      href={`/analiz?athleteId=${asg.athleteId}&brans=${asg.exerciseId}&assignmentId=${encodeURIComponent(asg.id)}`}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
                     >
                       <span>Stüdyoda Başlat</span>

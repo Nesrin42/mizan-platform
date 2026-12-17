@@ -1,5 +1,6 @@
 import { BIOMECHANICS_THRESHOLDS } from "./biomechanicsThresholds";
 import { EXERCISES } from "./exercises";
+import { evaluateWithXai, type XaiEvaluationOutput } from "./xaiScore";
 import type {
   JointMetricReading,
   PoseLandmark,
@@ -37,6 +38,11 @@ export interface StrengthMovementState {
   lastCueKind: string | null;
   baselineAngle?: number | null;
   neckPullFrames?: number;
+  repDurationsMs?: number[];
+  repRomExcursions?: number[];
+  fatigueDetected?: boolean;
+  symmetryFaultFrames?: number;
+  announcedMilestones?: string[];
 }
 
 export interface StrengthJointAngles {
@@ -55,6 +61,8 @@ export interface StrengthBodyPoints {
   knee: PoseLandmark;
   ankle: PoseLandmark;
   nose?: PoseLandmark;
+  leftShoulder?: PoseLandmark;
+  rightShoulder?: PoseLandmark;
 }
 
 export interface StrengthEvaluationInput {
@@ -67,6 +75,7 @@ export interface StrengthEvaluationInput {
   timestampMs: number;
   dtSeconds: number;
   baselineAngle?: number | null;
+  targetGoal?: number;
 }
 
 export interface StrengthCue {
@@ -83,6 +92,9 @@ export interface StrengthEvaluationResult {
   computedAngles: Record<string, number>;
   metrics: JointMetricReading[];
   instantScore: number;
+  xai?: XaiEvaluationOutput;
+  fatigueDetected?: boolean;
+  spokenMilestone?: string;
   cue?: StrengthCue;
 }
 
@@ -184,7 +196,154 @@ export function createInitialStrengthState(
     lastCueKind: null,
     baselineAngle: null,
     neckPullFrames: 0,
+    repDurationsMs: [],
+    repRomExcursions: [],
+    fatigueDetected: false,
+    symmetryFaultFrames: 0,
+    announcedMilestones: [],
   };
+}
+
+const MIN_SHOULDER_SPAN_RATIO = 0.22;
+
+/**
+ * Şınav ve plank için sağ-sol omuz simetrisi kontrolü.
+ * Yan profil çekimlerinde (omuz açıklığı < minShoulderSpanRatio * gövde) kilidi kapatarak
+ * hatalı simetri uyarısını önler.
+ */
+function checkShoulderSymmetryWithAngleLock(
+  state: StrengthMovementState,
+  points: StrengthBodyPoints,
+  timestampMs: number
+): StrengthCue | undefined {
+  const ls = points.leftShoulder;
+  const rs = points.rightShoulder;
+  if (!ls || !rs || (ls.visibility ?? 0) < 0.45 || (rs.visibility ?? 0) < 0.45) {
+    state.symmetryFaultFrames = 0;
+    return undefined;
+  }
+
+  const torsoSpan = Math.hypot(
+    points.shoulder.x - points.hip.x,
+    points.shoulder.y - points.hip.y
+  );
+  if (torsoSpan < 0.04) {
+    state.symmetryFaultFrames = 0;
+    return undefined;
+  }
+
+  const shoulderSpanX = Math.abs(ls.x - rs.x);
+  const shoulderSpanRatio = shoulderSpanX / torsoSpan;
+  if (shoulderSpanRatio < MIN_SHOULDER_SPAN_RATIO) {
+    // Yan profil çekimi: çift omuz simetri kontrolü kilitlenir
+    state.symmetryFaultFrames = 0;
+    return undefined;
+  }
+
+  const shoulderSpan2D = Math.hypot(ls.x - rs.x, ls.y - rs.y);
+  const verticalTiltRatio =
+    shoulderSpan2D > 0.03 ? Math.abs(ls.y - rs.y) / shoulderSpan2D : 0;
+
+  if (verticalTiltRatio > 0.26) {
+    state.symmetryFaultFrames = (state.symmetryFaultFrames ?? 0) + 1;
+    if (state.symmetryFaultFrames >= 3) {
+      state.formFaultTriggeredDuringRep = true;
+      return emitThrottledCue(
+        state,
+        "shoulder_symmetry",
+        {
+          message:
+            "Sağ-sol omuz simetrin bozuldu, her iki omzunu aynı yükseklikte tut.",
+          severity: "warning",
+        },
+        timestampMs,
+        5500
+      );
+    }
+  } else {
+    state.symmetryFaultFrames = 0;
+  }
+  return undefined;
+}
+
+function recordRepAndCheckFatigue(
+  state: StrengthMovementState,
+  repDurationMs: number,
+  peakAngle: number,
+  readyThreshold: number
+): boolean {
+  const durations = [...(state.repDurationsMs ?? []), repDurationMs];
+  const roms = [
+    ...(state.repRomExcursions ?? []),
+    Math.max(0, readyThreshold - peakAngle),
+  ];
+  state.repDurationsMs = durations;
+  state.repRomExcursions = roms;
+
+  if (durations.length < 4 || roms.length < 4) {
+    return Boolean(state.fatigueDetected);
+  }
+
+  const earlyDur = (durations[0] + durations[1]) / 2;
+  const lateDur = (durations[durations.length - 2] + durations[durations.length - 1]) / 2;
+  const earlyRom = (roms[0] + roms[1]) / 2;
+  const lateRom = (roms[roms.length - 2] + roms[roms.length - 1]) / 2;
+
+  const tempoSlowed = earlyDur > 0 && lateDur >= earlyDur * 1.35;
+  const romDropped = earlyRom > 10 && lateRom <= earlyRom * 0.78;
+
+  if (tempoSlowed || romDropped) {
+    state.fatigueDetected = true;
+  }
+  return Boolean(state.fatigueDetected);
+}
+
+function evaluateMilestoneCountdown(
+  state: StrengthMovementState,
+  currentProgress: number,
+  targetGoal: number | undefined,
+  isStaticHold: boolean
+): string | undefined {
+  if (!targetGoal || targetGoal < 3 || currentProgress <= 0) {
+    return undefined;
+  }
+  const announced = new Set(state.announcedMilestones ?? []);
+  const mark = (key: string, text: string): string => {
+    announced.add(key);
+    state.announcedMilestones = Array.from(announced);
+    return text;
+  };
+
+  const remaining = targetGoal - currentProgress;
+  if (remaining <= 0 && !announced.has("done")) {
+    return mark("done", "Hedef tamamlandı, tebrikler!");
+  }
+  if (remaining === 1 && !announced.has("cd1")) {
+    return mark("cd1", "1");
+  }
+  if (remaining === 2 && !announced.has("cd2")) {
+    return mark("cd2", "2");
+  }
+  if (remaining === 3 && !announced.has("cd3")) {
+    return mark("cd3", "Hedefe son 3!");
+  }
+  if (
+    remaining === 5 &&
+    ((isStaticHold && targetGoal >= 20) || (!isStaticHold && targetGoal >= 10)) &&
+    !announced.has("last5")
+  ) {
+    return mark("last5", "Son 5!");
+  }
+  const halfwayThreshold = Math.ceil(targetGoal / 2);
+  if (
+    currentProgress >= halfwayThreshold &&
+    remaining > 3 &&
+    ((isStaticHold && targetGoal >= 20) || (!isStaticHold && targetGoal >= 6)) &&
+    !announced.has("halfway")
+  ) {
+    return mark("halfway", "Yarı yoldasın, harika tempo!");
+  }
+  return undefined;
 }
 
 function smoothAngle(
@@ -304,41 +463,12 @@ function buildMetricsAndScore(
   computedAngles: Record<string, number>
 ): { metrics: JointMetricReading[]; instantScore: number } {
   const def = EXERCISES[exerciseId];
-  let totalPenalty = 0;
-
-  const metrics: JointMetricReading[] = def.metrics.map((m) => {
-    const angle = computedAngles[m.id] ?? null;
-    if (angle === null) {
-      return { ...m, angle: null, status: "idle" };
-    }
-
-    const inTarget = angle >= m.targetMin && angle <= m.targetMax;
-    const distance =
-      angle < m.targetMin
-        ? m.targetMin - angle
-        : angle > m.targetMax
-        ? angle - m.targetMax
-        : 0;
-
-    const isDynamicAngle =
-      (exerciseId === "pushup" && m.id === "elbow") ||
-      (exerciseId === "situp" && m.id === "torso");
-
-    if (!inTarget) {
-      totalPenalty += isDynamicAngle
-        ? Math.min(12, distance * 0.2)
-        : Math.min(28, distance * 0.85);
-    }
-
-    return {
-      ...m,
-      angle,
-      status: inTarget || (isDynamicAngle && distance < 42) ? "optimal" : "warning",
-    };
+  const xai = evaluateWithXai({
+    exerciseId,
+    metricDefs: def.metrics,
+    computedAngles,
   });
-
-  const instantScore = Math.max(40, Math.min(98, Math.round(95 - totalPenalty)));
-  return { metrics, instantScore };
+  return { metrics: xai.metrics, instantScore: xai.score };
 }
 
 function mapStageToPhase(stage: StrengthStage): "idle" | "loaded" | "peak" {
@@ -526,6 +656,14 @@ function evaluateDynamicStrength(
       state.faultConfirmFrames = 0;
     }
 
+    const symCue =
+      exerciseId === "pushup"
+        ? checkShoulderSymmetryWithAngleLock(state, points, timestampMs)
+        : undefined;
+    if (!cue && symCue) {
+      cue = symCue;
+    }
+
     if (primary <= profile.targetDepthMax) {
       state.stageConfirmFrames += 1;
       if (
@@ -575,12 +713,24 @@ function evaluateDynamicStrength(
             repIncremented = true;
             state.completedRepCount += 1;
             state.lastRepCompletedMs = timestampMs;
+            const prevFatigue = Boolean(state.fatigueDetected);
+            const nowFatigued = recordRepAndCheckFatigue(
+              state,
+              repDurationMs,
+              peak,
+              profile.readyThreshold
+            );
 
             if (exerciseId === "pushup") {
               cue = emitThrottledCue(
                 state,
                 "rep_complete",
-                hadFormFault
+                !prevFatigue && nowFatigued
+                  ? {
+                      message: `Şınav sayıldı (${peak}°); mekanik yorgunluk algılandı, formu koru.`,
+                      severity: "warning",
+                    }
+                  : hadFormFault
                   ? {
                       message: `Şınav sayıldı (${peak}°); bel hattını biraz daha sıkı tut.`,
                       severity: "warning",
@@ -905,10 +1055,22 @@ function evaluateSitupStrength(
             repIncremented = true;
             state.completedRepCount += 1;
             state.lastRepCompletedMs = timestampMs;
+            const prevFatigue = Boolean(state.fatigueDetected);
+            const nowFatigued = recordRepAndCheckFatigue(
+              state,
+              repDurationMs,
+              peak,
+              effectiveReady
+            );
             cue = emitThrottledCue(
               state,
               "rep_complete",
-              hadFormFault
+              !prevFatigue && nowFatigued
+                ? {
+                    message: `Mekik sayıldı (${peak}°); mekanik yorgunluk algılandı, tempoyu koru.`,
+                    severity: "warning",
+                  }
+                : hadFormFault
                 ? {
                     message: `Mekik sayıldı (${peak}°); boyun ve diz hizanı (${profile.postureMinAngle}°–${profile.postureMaxAngle}°) koru.`,
                     severity: "warning",
@@ -1069,6 +1231,15 @@ function evaluateHoldStrength(
       state.stage = "hold_active";
       holdValidSeconds += dtSeconds;
     }
+
+    const plankSymCue = checkShoulderSymmetryWithAngleLock(
+      state,
+      points,
+      timestampMs
+    );
+    if (!cue && plankSymCue) {
+      cue = plankSymCue;
+    }
   } else {
     state.stageConfirmFrames = 0;
     if (state.stage === "hold_active") {
@@ -1150,11 +1321,37 @@ export function evaluateStrengthMovement(
       ? { ...input.prevState }
       : createInitialStrengthState(input.exerciseId);
 
-  if (input.exerciseId === "situp" && profile.kind === "dynamic") {
-    return evaluateSitupStrength(profile, input, baseState);
-  }
-  if (profile.kind === "dynamic") {
-    return evaluateDynamicStrength(profile, input, baseState);
-  }
-  return evaluateHoldStrength(profile, input, baseState);
+  const res =
+    input.exerciseId === "situp" && profile.kind === "dynamic"
+      ? evaluateSitupStrength(profile, input, baseState)
+      : profile.kind === "dynamic"
+      ? evaluateDynamicStrength(profile, input, baseState)
+      : evaluateHoldStrength(profile, input, baseState);
+
+  const xai = evaluateWithXai({
+    exerciseId: input.exerciseId,
+    metricDefs: EXERCISES[input.exerciseId].metrics,
+    computedAngles: res.computedAngles,
+  });
+
+  const spokenMilestone =
+    res.repIncremented || profile.kind === "hold"
+      ? evaluateMilestoneCountdown(
+          res.nextState,
+          profile.kind === "hold"
+            ? Math.floor(res.holdValidSeconds)
+            : res.nextState.completedRepCount,
+          input.targetGoal,
+          profile.kind === "hold"
+        )
+      : undefined;
+
+  return {
+    ...res,
+    xai,
+    fatigueDetected: Boolean(res.nextState.fatigueDetected),
+    spokenMilestone,
+    instantScore: xai.score,
+    metrics: xai.metrics,
+  };
 }

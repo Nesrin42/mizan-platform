@@ -13,6 +13,7 @@ import {
   Loader2,
   Pause,
   Play,
+  RefreshCw,
   RotateCcw,
   Square,
   Upload,
@@ -26,10 +27,17 @@ import { useTheme } from "@/components/ThemeProvider";
 import { WorkoutHistoryPanel } from "@/components/WorkoutHistoryPanel";
 import { useMizanData } from "@/hooks/useMizanData";
 import { usePoseAnalysis } from "@/hooks/usePoseAnalysis";
+import { useScreenWakeLock } from "@/hooks/useScreenWakeLock";
 import { useSpeechFeedback } from "@/hooks/useSpeechFeedback";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST, EXERCISES, isValidExerciseId } from "@/lib/exercises";
-import type { ExerciseId, RosterAthlete, WorkoutSession } from "@/lib/types";
+import type {
+  ExerciseId,
+  RosterAthlete,
+  ShotOutcome,
+  StressProtocol,
+  WorkoutSession,
+} from "@/lib/types";
 
 function formatDuration(sec: number): string {
   const m = Math.floor(sec / 60)
@@ -43,16 +51,22 @@ export function AnalysisStudioClient() {
   const searchParams = useSearchParams();
   const queryBrans = searchParams.get("brans");
   const queryAthleteId = searchParams.get("athleteId") || "";
+  const queryAssignmentId = searchParams.get("assignmentId") || "";
   const initialExercise: ExerciseId = isValidExerciseId(queryBrans)
     ? queryBrans
     : "pushup";
 
   const [selectedExercise, setSelectedExercise] =
     useState<ExerciseId>(initialExercise);
+  const [targetGoal, setTargetGoal] = useState<number>(
+    EXERCISES[initialExercise].isStaticHold ? 30 : 12
+  );
   const { authenticated, user, organization } = useWorkspaceAuth();
   const [rosterAthletes, setRosterAthletes] = useState<RosterAthlete[]>([]);
   const [selectedAthleteId, setSelectedAthleteId] = useState<string>(queryAthleteId);
   const [sessionTag, setSessionTag] = useState("");
+  const [shotOutcome, setShotOutcome] = useState<"" | ShotOutcome>("");
+  const [stressProtocol, setStressProtocol] = useState<StressProtocol>("normal");
   const [showCameraTip, setShowCameraTip] = useState(false);
 
   useEffect(() => {
@@ -88,23 +102,40 @@ export function AnalysisStudioClient() {
 
   const handleSessionComplete = useCallback(
     (session: WorkoutSession) => {
+      const enriched: WorkoutSession = {
+        ...session,
+        shotOutcome: shotOutcome || undefined,
+        stressProtocol,
+        assignmentId: queryAssignmentId || undefined,
+      };
       if (authenticated && selectedAthleteId) {
         addSession({
-          ...session,
+          ...enriched,
           athleteId: selectedAthleteId,
           coachNotes: sessionTag.trim() || undefined,
         });
         return;
       }
-      addSession(session);
+      addSession(enriched);
     },
-    [addSession, authenticated, selectedAthleteId, sessionTag]
+    [
+      addSession,
+      authenticated,
+      queryAssignmentId,
+      selectedAthleteId,
+      sessionTag,
+      shotOutcome,
+      stressProtocol,
+    ]
   );
 
   const {
     videoRef,
     canvasRef,
     sourceMode,
+    facingMode,
+    modelComplexity,
+    fatigueDetected,
     videoObjectUrl,
     videoFileName,
     isVideoPlaying,
@@ -132,6 +163,8 @@ export function AnalysisStudioClient() {
     resetForExercise,
     subscribeLivePose,
     switchSourceMode,
+    switchCamera,
+    setModelComplexity,
     selectVideoFile,
     toggleVideoPlayPause,
     seekVideo,
@@ -146,9 +179,12 @@ export function AnalysisStudioClient() {
     exerciseId: selectedExercise,
     mirrorCamera: profile.mirrorCamera,
     theme,
+    targetGoal,
     onVoiceCue: (msg) => announce(msg),
     onSessionComplete: handleSessionComplete,
   });
+
+  const { isActive: wakeLockActive } = useScreenWakeLock(isAnalyzing);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -167,6 +203,7 @@ export function AnalysisStudioClient() {
     (nextId: ExerciseId) => {
       if (isAnalyzing || isModelLoading) return;
       setSelectedExercise(nextId);
+      setTargetGoal(EXERCISES[nextId].isStaticHold ? 30 : 12);
       resetForExercise(nextId);
     },
     [isAnalyzing, isModelLoading, resetForExercise]
@@ -263,6 +300,46 @@ export function AnalysisStudioClient() {
               placeholder="Seans etiketi / antrenör notu (opsiyonel)"
               className="w-56 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
             />
+
+            {(selectedExercise === "basketball_ft" ||
+              selectedExercise === "tennis_serve" ||
+              selectedExercise === "dart_throw") && (
+              <select
+                aria-label="Atış veya vuruş sonucu"
+                disabled={isBusy}
+                value={shotOutcome}
+                onChange={(e) =>
+                  setShotOutcome(e.target.value as "" | ShotOutcome)
+                }
+                className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              >
+                <option value="">Sonuç: Belirtilmedi</option>
+                <option value="isabet">Sonuç: İsabet</option>
+                <option value="kacirma">Sonuç: Kaçırma</option>
+                <option value="kisa">Sonuç: Kısa</option>
+                <option value="uzun">Sonuç: Uzun</option>
+                <option value="sapma">Sonuç: Yanal Sapma</option>
+              </select>
+            )}
+
+            <select
+              aria-label="Baskı protokolü"
+              disabled={isBusy}
+              value={stressProtocol}
+              onChange={(e) =>
+                setStressProtocol(e.target.value as StressProtocol)
+              }
+              className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            >
+              <option value="normal">Protokol: Normal</option>
+              <option value="baski">Protokol: Baskı Altında</option>
+            </select>
+
+            {queryAssignmentId && (
+              <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                Görev Bağlı
+              </span>
+            )}
           </div>
 
           <button
@@ -325,6 +402,61 @@ export function AnalysisStudioClient() {
               </button>
             </div>
 
+            {sourceMode === "camera" && (
+              <button
+                type="button"
+                disabled={isModelLoading}
+                onClick={() => void switchCamera()}
+                title="Ön veya arka kameraya geç"
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <RefreshCw className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+                <span>{facingMode === "user" ? "Ön Kamera" : "Arka Kamera"}</span>
+              </button>
+            )}
+
+            <div
+              className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+              role="group"
+              aria-label="Poz modeli hassasiyeti"
+            >
+              {(["lite", "full"] as const).map((tier) => (
+                <button
+                  key={tier}
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => setModelComplexity(tier)}
+                  className={`rounded px-2 py-1 text-[11px] font-semibold transition-colors ${
+                    modelComplexity === tier
+                      ? "bg-blue-700 text-white dark:bg-blue-600"
+                      : "text-slate-600 hover:text-slate-900 dark:text-zinc-400"
+                  } ${isBusy ? "opacity-50 cursor-not-allowed" : ""}`}
+                >
+                  {tier === "lite" ? "Hızlı (Lite)" : "Hassas (Full)"}
+                </button>
+              ))}
+            </div>
+
+            <label className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+              <span>Hedef:</span>
+              <input
+                type="number"
+                aria-label="Antrenman hedef tekrar veya süre"
+                min={3}
+                max={300}
+                disabled={isBusy}
+                value={targetGoal}
+                onChange={(e) => {
+                  const val = Math.max(3, Math.min(300, Number(e.target.value) || 3));
+                  setTargetGoal(val);
+                }}
+                className="w-12 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-center font-mono text-[11px] font-bold text-slate-900 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+              />
+              <span className="text-slate-500 dark:text-zinc-400">
+                {exerciseDef.isStaticHold ? "sn" : "tekrar"}
+              </span>
+            </label>
+
             {sourceMode === "video" && videoFileName && (
               <div className="inline-flex max-w-[260px] items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
                 <FileVideo className="h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-blue-400" />
@@ -336,6 +468,16 @@ export function AnalysisStudioClient() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2 px-1.5 text-xs font-medium whitespace-nowrap">
+            {wakeLockActive && (
+              <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                Ekran Uyanık
+              </span>
+            )}
+            {fatigueDetected && (
+              <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-300">
+                Yorgunluk Algılandı
+              </span>
+            )}
             <span className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass}`} />
             <span className="text-slate-600 dark:text-zinc-300">
               {statusLabel}
@@ -404,7 +546,9 @@ export function AnalysisStudioClient() {
               className={`absolute inset-0 h-full w-full ${
                 sourceMode === "video" ? "object-contain" : "object-cover"
               } ${
-                sourceMode === "camera" && profile.mirrorCamera ? "-scale-x-100" : ""
+                sourceMode === "camera" && facingMode === "user" && profile.mirrorCamera
+                  ? "-scale-x-100"
+                  : ""
               } ${showStageMedia ? "opacity-100" : "opacity-0 pointer-events-none"}`}
             />
 

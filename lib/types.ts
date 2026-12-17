@@ -9,6 +9,19 @@ export type ExerciseId =
   | "dart_throw";
 
 export type AnalysisSourceMode = "camera" | "video";
+export type CameraFacingMode = "user" | "environment";
+export type PoseModelComplexity = "lite" | "full";
+
+export type ShotOutcome = "isabet" | "kacirma" | "kisa" | "uzun" | "sapma";
+export type StressProtocol = "normal" | "baski";
+
+export interface RecordedSkeletonFrame {
+  tMs: number;
+  joints: Array<[number, number, number]>;
+  activeSide?: "left" | "right";
+  hasWarning?: boolean;
+  formScore?: number;
+}
 
 export type CameraStatus =
   | "ready"
@@ -102,6 +115,10 @@ export interface WorkoutSession {
   summaryText?: string;
   activeSide?: "left" | "right";
   tracked3DJointCount?: number;
+  skeletonFrames?: RecordedSkeletonFrame[];
+  shotOutcome?: ShotOutcome;
+  stressProtocol?: StressProtocol;
+  assignmentId?: string;
   // B2B Çok Kiracılı (Multi-Tenant) Bağlam Alanları
   organizationId?: string;
   athleteId?: string;

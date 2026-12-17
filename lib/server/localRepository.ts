@@ -18,7 +18,13 @@ import type {
 } from "@/lib/types";
 import { EXERCISES } from "@/lib/exercises";
 import { INITIAL_SESSIONS } from "@/lib/storage";
-import { hashPassword, verifyPassword } from "./auth";
+import {
+  createInviteToken,
+  hashPassword,
+  verifyInviteToken,
+  verifyPassword,
+} from "./auth";
+import { PLAN_QUOTAS } from "./quotas";
 
 interface StoredUser extends MemberUser {
   passwordHash: string;
@@ -455,6 +461,7 @@ export async function listDemoSwitchAccounts(): Promise<
   const data = await readStore();
   return data.users
     .filter((u) => u.isDemoAccount && u.status === "active")
+    .sort((a, b) => a.createdAtIso.localeCompare(b.createdAtIso))
     .map((u) => {
       const org = data.organizations.find((o) => o.id === u.organizationId);
       return {
@@ -643,12 +650,31 @@ export async function inviteOrgMember(
   organizationId: string,
   actor: MemberUser,
   input: { name: string; email: string; role: UserRole; title: string }
-): Promise<{ ok: true; member: MemberUser } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; member: MemberUser; inviteToken: string }
+  | { ok: false; status?: number; error: string }
+> {
   return mutateStore((data) => {
+    const org = data.organizations.find((o) => o.id === organizationId);
+    if (org) {
+      const quota = PLAN_QUOTAS[org.planTier];
+      const currentMembers = data.users.filter(
+        (u) => u.organizationId === organizationId && u.status !== "disabled"
+      ).length;
+      if (currentMembers >= quota.maxMembers) {
+        return {
+          ok: false,
+          status: 403,
+          error: `${quota.label} paket üye kotası doldu (maks. ${quota.maxMembers} aktif/davetli üye).`,
+        };
+      }
+    }
+
     const emailNorm = input.email.toLowerCase();
     if (data.users.some((u) => u.email.toLowerCase() === emailNorm)) {
       return {
         ok: false,
+        status: 409,
         error: "Bu e-posta adresi sistemde zaten kayıtlı.",
       };
     }
@@ -667,6 +693,12 @@ export async function inviteOrgMember(
     };
 
     data.users.push(newMember);
+    const inviteToken = createInviteToken(
+      newMember.id,
+      organizationId,
+      newMember.email,
+      newMember.passwordHash
+    );
     appendAudit(data, {
       organizationId,
       actorId: actor.id,
@@ -675,10 +707,69 @@ export async function inviteOrgMember(
       action: "MEMBER_INVITED",
       targetType: "user",
       targetId: newMember.id,
-      summary: `${newMember.name} (${newMember.role}) kuruma davet edildi.`,
+      summary: `${newMember.name} (${newMember.role}) tek kullanımlık davet belirteci ile kuruma davet edildi.`,
     });
 
-    return { ok: true, member: toPublicUser(newMember) };
+    return { ok: true, member: toPublicUser(newMember), inviteToken };
+  });
+}
+
+export async function acceptOrgMemberInvite(
+  token: string,
+  newPassword: string
+): Promise<
+  | { ok: true; user: MemberUser; organization: Organization }
+  | { ok: false; status: number; error: string }
+> {
+  const payload = verifyInviteToken(token);
+  if (!payload) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Davet bağlantısı geçersiz veya süresi dolmuş.",
+    };
+  }
+
+  return mutateStore((data) => {
+    const target = data.users.find(
+      (u) =>
+        u.id === payload.userId &&
+        u.organizationId === payload.organizationId &&
+        u.email.toLowerCase() === payload.email
+    );
+    if (!target || target.status === "disabled") {
+      return { ok: false, status: 404, error: "Davet edilen üye bulunamadı." };
+    }
+    if (target.passwordHash.slice(0, 16) !== payload.pwVer) {
+      return {
+        ok: false,
+        status: 400,
+        error: "Bu tek kullanımlık davet bağlantısı daha önce kullanılmış.",
+      };
+    }
+
+    target.passwordHash = hashPassword(newPassword);
+    target.status = "active";
+
+    const organization = data.organizations.find(
+      (o) => o.id === target.organizationId
+    );
+    if (!organization) {
+      return { ok: false, status: 404, error: "Kurum bulunamadı." };
+    }
+
+    appendAudit(data, {
+      organizationId: organization.id,
+      actorId: target.id,
+      actorName: target.name,
+      actorRole: target.role,
+      action: "MEMBER_INVITE_ACCEPTED",
+      targetType: "user",
+      targetId: target.id,
+      summary: `${target.name} şifresini belirleyerek kurumsal hesabını aktifleştirdi.`,
+    });
+
+    return { ok: true, user: toPublicUser(target), organization };
   });
 }
 
@@ -734,18 +825,39 @@ export async function listAthletesForOrg(
   const orgAthletes = data.athletes.filter(
     (a) => a.organizationId === organizationId
   );
-  if (user.role === "ATHLETE") {
-    return orgAthletes.filter((a) => a.userId === user.id);
-  }
-  return orgAthletes;
+  const visible =
+    user.role === "ATHLETE"
+      ? orgAthletes.filter((a) => a.userId === user.id)
+      : orgAthletes;
+  return [...visible].sort((a, b) =>
+    b.createdAtIso.localeCompare(a.createdAtIso)
+  );
 }
 
 export async function createAthleteForOrg(
   organizationId: string,
   actor: MemberUser,
   input: Omit<RosterAthlete, "id" | "organizationId" | "status" | "createdAtIso">
-): Promise<RosterAthlete> {
+): Promise<
+  | { ok: true; athlete: RosterAthlete }
+  | { ok: false; status: number; error: string }
+> {
   return mutateStore((data) => {
+    const org = data.organizations.find((o) => o.id === organizationId);
+    if (org) {
+      const quota = PLAN_QUOTAS[org.planTier];
+      const activeAthletes = data.athletes.filter(
+        (a) => a.organizationId === organizationId && a.status === "active"
+      ).length;
+      if (activeAthletes >= quota.maxAthletes) {
+        return {
+          ok: false,
+          status: 403,
+          error: `${quota.label} paket sporcu kotası doldu (maks. ${quota.maxAthletes} aktif sporcu).`,
+        };
+      }
+    }
+
     const athlete: RosterAthlete = {
       ...input,
       id: `ath_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
@@ -764,7 +876,7 @@ export async function createAthleteForOrg(
       targetId: athlete.id,
       summary: `${athlete.fullName} kadroya eklendi.`,
     });
-    return athlete;
+    return { ok: true, athlete };
   });
 }
 
@@ -787,7 +899,7 @@ export async function listSessionsForOrg(
     items = items.filter((s) => s.athleteId === athleteIdFilter);
   }
 
-  return items;
+  return [...items].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
 }
 
 export async function createSessionForOrg(
@@ -797,7 +909,10 @@ export async function createSessionForOrg(
     WorkoutSession,
     "id" | "organizationId" | "coachId" | "athleteName" | "reviewStatus"
   > & { id?: string }
-): Promise<{ ok: true; session: WorkoutSession } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; session: WorkoutSession }
+  | { ok: false; status?: number; error: string }
+> {
   return mutateStore((data) => {
     let resolvedAthlete: RosterAthlete | undefined;
     if (input.athleteId) {
@@ -806,6 +921,13 @@ export async function createSessionForOrg(
       );
       if (!resolvedAthlete) {
         return { ok: false, error: "Belirtilen sporcu bu kurumda bulunamadı." };
+      }
+      if (actor.role === "ATHLETE" && resolvedAthlete.userId !== actor.id) {
+        return {
+          ok: false,
+          status: 403,
+          error: "Yalnızca kendi sporcu profiliniz için oturum kaydedebilirsiniz.",
+        };
       }
     } else if (actor.role === "ATHLETE") {
       resolvedAthlete = data.athletes.find(
@@ -839,6 +961,31 @@ export async function createSessionForOrg(
     };
 
     data.sessions.push(created);
+
+    // İlişkili program görevi varsa oturumla doğrulanmış şekilde otomatik tamamla
+    if (input.assignmentId && Array.isArray(data.assignments)) {
+      const targetAsg = data.assignments.find(
+        (a) =>
+          a.id === input.assignmentId &&
+          a.organizationId === organizationId &&
+          (!resolvedAthlete || a.athleteId === resolvedAthlete.id)
+      );
+      if (targetAsg && targetAsg.status !== "completed") {
+        targetAsg.status = "completed";
+        targetAsg.completedAtIso = new Date().toISOString();
+        appendAudit(data, {
+          organizationId,
+          actorId: actor.id,
+          actorName: actor.name,
+          actorRole: actor.role,
+          action: "ASSIGNMENT_AUTO_COMPLETED",
+          targetType: "assignment",
+          targetId: targetAsg.id,
+          summary: `"${targetAsg.title}" görevi analiz oturumu (${created.id}) ile otomatik tamamlandı.`,
+        });
+      }
+    }
+
     appendAudit(data, {
       organizationId,
       actorId: actor.id,
@@ -902,7 +1049,9 @@ export async function createDemoRequestRecord(
 
 export async function listDemoRequests(): Promise<DemoRequestRecord[]> {
   const data = await readStore();
-  return data.demoRequests;
+  return [...data.demoRequests].sort((a, b) =>
+    b.createdAtIso.localeCompare(a.createdAtIso)
+  );
 }
 
 export async function getAthleteDetailForOrg(
@@ -932,12 +1081,16 @@ export async function getAthleteDetailForOrg(
         (t) => t.id === athlete.teamId && t.organizationId === organizationId
       ) ?? null
     : null;
-  const sessions = data.sessions.filter(
-    (s) => s.organizationId === organizationId && s.athleteId === athlete.id
-  );
-  const assignments = (data.assignments ?? []).filter(
-    (a) => a.organizationId === organizationId && a.athleteId === athlete.id
-  );
+  const sessions = data.sessions
+    .filter(
+      (s) => s.organizationId === organizationId && s.athleteId === athlete.id
+    )
+    .sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+  const assignments = (data.assignments ?? [])
+    .filter(
+      (a) => a.organizationId === organizationId && a.athleteId === athlete.id
+    )
+    .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
 
   return { ok: true, athlete, team, sessions, assignments };
 }
@@ -1058,7 +1211,9 @@ export async function listAssignmentsForOrg(
     list = list.filter((a) => a.athleteId === athleteIdFilter);
   }
 
-  return list;
+  return [...list].sort((a, b) =>
+    b.createdAtIso.localeCompare(a.createdAtIso)
+  );
 }
 
 export async function createAssignmentForOrg(
@@ -1208,5 +1363,44 @@ export async function updateSessionReviewForOrg(
     });
 
     return { ok: true, session: { ...session } };
+  });
+}
+
+export async function cleanupExpiredRetentionRecords(): Promise<{
+  organizationsProcessed: number;
+  sessionsDeleted: number;
+  auditLogsDeleted: number;
+}> {
+  return mutateStore((data) => {
+    const nowMs = Date.now();
+    let sessionsDeleted = 0;
+    let auditLogsDeleted = 0;
+
+    for (const org of data.organizations) {
+      const retentionDays = Math.max(1, org.dataRetentionDays || 365);
+      const cutoffMs = nowMs - retentionDays * 86_400_000;
+
+      const beforeSess = data.sessions.length;
+      data.sessions = data.sessions.filter((s) => {
+        if (s.organizationId !== org.id) return true;
+        const ts = Date.parse(s.dateIso);
+        return Number.isNaN(ts) || ts >= cutoffMs;
+      });
+      sessionsDeleted += beforeSess - data.sessions.length;
+
+      const beforeLogs = data.auditLogs.length;
+      data.auditLogs = data.auditLogs.filter((l) => {
+        if (l.organizationId !== org.id) return true;
+        const ts = Date.parse(l.createdAtIso);
+        return Number.isNaN(ts) || ts >= cutoffMs;
+      });
+      auditLogsDeleted += beforeLogs - data.auditLogs.length;
+    }
+
+    return {
+      organizationsProcessed: data.organizations.length,
+      sessionsDeleted,
+      auditLogsDeleted,
+    };
   });
 }

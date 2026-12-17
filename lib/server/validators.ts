@@ -3,7 +3,10 @@ import type {
   ExerciseId,
   MemberStatus,
   PlanTier,
+  RecordedSkeletonFrame,
   SessionMetricSummary,
+  ShotOutcome,
+  StressProtocol,
   UserRole,
 } from "@/lib/types";
 
@@ -29,6 +32,14 @@ const VALID_LEVELS = new Set<AthleteLevel>([
   "Orta Seviye",
   "İleri Seviye",
 ]);
+const VALID_SHOT_OUTCOMES = new Set<ShotOutcome>([
+  "isabet",
+  "kacirma",
+  "kisa",
+  "uzun",
+  "sapma",
+]);
+const VALID_STRESS_PROTOCOLS = new Set<StressProtocol>(["normal", "baski"]);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -307,6 +318,12 @@ export function validateCreateSessionInput(body: unknown): ValidationResult<{
   metricsSummary?: SessionMetricSummary[];
   detectedErrors?: string[];
   summaryText?: string;
+  activeSide?: "left" | "right";
+  tracked3DJointCount?: number;
+  skeletonFrames?: RecordedSkeletonFrame[];
+  shotOutcome?: ShotOutcome;
+  stressProtocol?: StressProtocol;
+  assignmentId?: string;
   athleteId?: string;
   coachNotes?: string;
 }> {
@@ -372,6 +389,35 @@ export function validateCreateSessionInput(body: unknown): ValidationResult<{
         ? obj.detectedErrors.filter((e): e is string => typeof e === "string")
         : undefined,
       summaryText: trimmedStr(obj.summaryText) || undefined,
+      activeSide:
+        obj.activeSide === "left" || obj.activeSide === "right"
+          ? obj.activeSide
+          : undefined,
+      tracked3DJointCount:
+        typeof obj.tracked3DJointCount === "number" &&
+        Number.isFinite(obj.tracked3DJointCount)
+          ? Math.round(obj.tracked3DJointCount)
+          : undefined,
+      skeletonFrames: Array.isArray(obj.skeletonFrames)
+        ? (obj.skeletonFrames as RecordedSkeletonFrame[])
+            .filter(
+              (f) =>
+                f &&
+                typeof f.tMs === "number" &&
+                Array.isArray(f.joints) &&
+                f.joints.length === 33
+            )
+            .slice(0, 450)
+        : undefined,
+      shotOutcome: VALID_SHOT_OUTCOMES.has(trimmedStr(obj.shotOutcome) as ShotOutcome)
+        ? (trimmedStr(obj.shotOutcome) as ShotOutcome)
+        : undefined,
+      stressProtocol: VALID_STRESS_PROTOCOLS.has(
+        trimmedStr(obj.stressProtocol) as StressProtocol
+      )
+        ? (trimmedStr(obj.stressProtocol) as StressProtocol)
+        : undefined,
+      assignmentId: trimmedStr(obj.assignmentId) || undefined,
       athleteId: trimmedStr(obj.athleteId) || undefined,
       coachNotes: trimmedStr(obj.coachNotes) || undefined,
     },

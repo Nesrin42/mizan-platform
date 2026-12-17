@@ -8,6 +8,10 @@ import { jsonError } from "@/lib/server/http";
 import { switchToDemoAccount } from "@/lib/server/store";
 
 export async function POST(req: Request) {
+  if (process.env.ALLOW_DEMO_SWITCH !== "true") {
+    return jsonError("Demo hesap geçişi bu ortamda devre dışı bırakılmıştır.", 403);
+  }
+
   let body: unknown;
   try {
     body = await req.json();

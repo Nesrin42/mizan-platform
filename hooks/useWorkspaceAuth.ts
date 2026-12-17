@@ -46,7 +46,7 @@ async function fetchAuthSession(): Promise<WorkspaceAuthState> {
           authenticated: false,
           user: null,
           organization: null,
-          demoAccounts: sharedAuthState.demoAccounts,
+          demoAccounts: [],
         };
       } else {
         const json = (await res.json()) as {
@@ -190,6 +190,7 @@ export function useWorkspaceAuth() {
       authenticated: false,
       user: null,
       organization: null,
+      demoAccounts: [],
     };
     setState(sharedAuthState);
     notifyAuthListeners();

@@ -30,14 +30,15 @@ MİZAN; spor kulüpleri, akademiler, fizyoterapi klinikleri, performans stüdyol
 - `/robots.ts` ve `/sitemap.ts` — Arama motoru indeksleme kuralları ve site haritası
 
 ### Uygulama Çalışma Alanı & API Uç Noktaları
-- `/analiz` — Canlı 2B/3B kamera analiz stüdyosu ve antrenman geçmişi paneli
+- `/analiz` — Canlı 2B/3B kamera/video analiz stüdyosu ve antrenman geçmişi paneli
+- `/dogrulama` — Bilimsel Doğrulama Laboratuvarı (MAE, RMSE, Pearson *r* ve Bland-Altman analizi)
 - `/sporcular` ve `/sporcular/[id]` — Sporcu kadrosu, takım oluşturma, detay dosyası ve antrenör notları
 - `/gelisim` — Kurumsal gelişim analitiği, `A vs B` oturum kıyaslama, CSV/JSON/PDF dışa aktarım
 - `/program` — Kurumsal program görev atamaları ve haftalık kişisel plan
 - `/kurum` — Kurum ayarları, white-label PDF başlığı, KVKK politikası, ekip rol yönetimi ve denetim günlüğü
 - `/giris` — Kurumsal giriş, yeni kurum kaydı ve tek tıkla demo rol/kurum değiştirici
 - `/profil` — Sporcu/kullanıcı ayarları ve hedefler
-- `/api/auth/*`, `/api/org/*`, `/api/athletes/*`, `/api/teams`, `/api/assignments/*`, `/api/sessions/*`, `/api/demo`
+- `/api/auth/*`, `/api/org/*`, `/api/athletes/*`, `/api/teams`, `/api/assignments/*`, `/api/sessions/*`, `/api/demo`, `/api/cron/kvkk-cleanup`
 
 ## Yerel Kurulum ve Çalıştırma
 
@@ -60,12 +61,14 @@ MİZAN; spor kulüpleri, akademiler, fizyoterapi klinikleri, performans stüdyol
    ```bash
    npm run dev
    ```
-5. Doğrulama ve üretim derlemesi komutları:
+5. Doğrulama, testler ve üretim derlemesi komutları:
    ```bash
+   npm test
    npx eslint .
    npx tsc --noEmit
    npm run build
    ```
+   > **Prisma Migration Altyapısı Notu:** Geliştirme sırasında hızlı şema prototiplemesi için `npx prisma db push` kullanılabilir; kalıcı üretim dağıtımlarında şema değişikliklerinin sürüm takibi için `npx prisma migrate dev --name <degisiklik>` (üretimde `npx prisma migrate deploy`) kullanılması önerilir.
 
 ## Ortam Değişkenleri
 
@@ -73,6 +76,7 @@ Tüm değişkenler [`.env.example`](.env.example) dosyasında belgelenmiştir:
 - `DATABASE_URL`: PostgreSQL bağlantı dizesi (tanımlandığında Prisma ORM aktif olur; tanımlı değilse yerel JSON fallback çalışır).
 - `NEXT_PUBLIC_SITE_URL`: Yayınlanan uygulamanın kanonik URL adresi (`sitemap.xml`, `robots.txt`, OpenGraph `metadataBase`).
 - `MIZAN_AUTH_SECRET`: Oturum çerezlerini imzalamak için kullanılan gizli HMAC-SHA256 anahtarı (üretimde mutlaka güçlü rastgele bir değer atanmalıdır).
+- `CRON_SECRET` *(opsiyonel)*: `/api/cron/kvkk-cleanup` uç noktasının KVKK saklama süresi dolmuş seans ve denetim kayıtlarını temizlemesi için gereken Bearer gizli anahtarı.
 - `MIZAN_DATA_DIR` *(opsiyonel)*: Sunucu veri deposu dizini. Belirtilmezse yerel ortamda `./.mizan-data`, Vercel/Netlify serverless ortamında `/tmp/mizan-data` kullanılır.
 
 ## Hazır Demo Hesapları (`/giris`)

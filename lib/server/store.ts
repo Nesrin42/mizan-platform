@@ -21,8 +21,24 @@ export function getActiveDatabaseMode(): "postgresql" | "local-fallback" {
   return isPostgresConfigured() ? "postgresql" : "local-fallback";
 }
 
+function shouldUsePostgresRepo(): boolean {
+  if (isPostgresConfigured()) {
+    return true;
+  }
+  if (
+    process.env.VERCEL === "1" &&
+    process.env.NEXT_PHASE !== "phase-production-build" &&
+    process.env.MIZAN_FORCE_LOCAL_STORE !== "1"
+  ) {
+    throw new Error(
+      "Vercel dağıtımında DATABASE_URL tanımlı olmalıdır; geçici /tmp JSON deposuna düşme devre dışı bırakıldı."
+    );
+  }
+  return false;
+}
+
 export async function authenticateWithPassword(email: string, password: string) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.authenticateWithPasswordDb(email, password)
     : localRepo.authenticateWithPassword(email, password);
 }
@@ -31,19 +47,19 @@ export async function getAuthContextByUserId(
   userId: string,
   organizationId: string
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.getAuthContextByUserIdDb(userId, organizationId)
     : localRepo.getAuthContextByUserId(userId, organizationId);
 }
 
 export async function listDemoSwitchAccounts() {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.listDemoSwitchAccountsDb()
     : localRepo.listDemoSwitchAccounts();
 }
 
 export async function switchToDemoAccount(userId: string) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.switchToDemoAccountDb(userId)
     : localRepo.switchToDemoAccount(userId);
 }
@@ -56,7 +72,7 @@ export async function registerOrganizationAndAdmin(input: {
   email: string;
   password: string;
 }) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.registerOrganizationAndAdminDb(input)
     : localRepo.registerOrganizationAndAdmin(input);
 }
@@ -73,13 +89,13 @@ export async function updateOrganizationSettings(
     dataRetentionDays: number;
   }
 ): Promise<Organization | null> {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.updateOrganizationSettingsDb(organizationId, actor, updates)
     : localRepo.updateOrganizationSettings(organizationId, actor, updates);
 }
 
 export async function getOrgOverview(organizationId: string) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.getOrgOverviewDb(organizationId)
     : localRepo.getOrgOverview(organizationId);
 }
@@ -89,7 +105,7 @@ export async function inviteOrgMember(
   actor: MemberUser,
   input: { name: string; email: string; role: UserRole; title: string }
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.inviteOrgMemberDb(organizationId, actor, input)
     : localRepo.inviteOrgMember(organizationId, actor, input);
 }
@@ -100,7 +116,7 @@ export async function updateOrgMember(
   actor: MemberUser,
   updates: { role?: UserRole; status?: MemberStatus; title?: string }
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.updateOrgMemberDb(organizationId, memberId, actor, updates)
     : localRepo.updateOrgMember(organizationId, memberId, actor, updates);
 }
@@ -109,7 +125,7 @@ export async function listAthletesForOrg(
   organizationId: string,
   user: MemberUser
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.listAthletesForOrgDb(organizationId, user)
     : localRepo.listAthletesForOrg(organizationId, user);
 }
@@ -119,7 +135,7 @@ export async function createAthleteForOrg(
   actor: MemberUser,
   input: Omit<RosterAthlete, "id" | "organizationId" | "status" | "createdAtIso">
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.createAthleteForOrgDb(organizationId, actor, input)
     : localRepo.createAthleteForOrg(organizationId, actor, input);
 }
@@ -129,7 +145,7 @@ export async function listSessionsForOrg(
   user: MemberUser,
   athleteIdFilter?: string
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.listSessionsForOrgDb(organizationId, user, athleteIdFilter)
     : localRepo.listSessionsForOrg(organizationId, user, athleteIdFilter);
 }
@@ -142,7 +158,7 @@ export async function createSessionForOrg(
     "id" | "organizationId" | "coachId" | "athleteName" | "reviewStatus"
   > & { id?: string }
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.createSessionForOrgDb(organizationId, actor, input)
     : localRepo.createSessionForOrg(organizationId, actor, input);
 }
@@ -152,7 +168,7 @@ export async function deleteSessionForOrg(
   sessionId: string,
   actor: MemberUser
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.deleteSessionForOrgDb(organizationId, sessionId, actor)
     : localRepo.deleteSessionForOrg(organizationId, sessionId, actor);
 }
@@ -160,13 +176,13 @@ export async function deleteSessionForOrg(
 export async function createDemoRequestRecord(
   input: Omit<DemoRequestRecord, "id" | "createdAtIso" | "status">
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.createDemoRequestRecordDb(input)
     : localRepo.createDemoRequestRecord(input);
 }
 
 export async function listDemoRequests() {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.listDemoRequestsDb()
     : localRepo.listDemoRequests();
 }
@@ -176,7 +192,7 @@ export async function getAthleteDetailForOrg(
   athleteId: string,
   actor: MemberUser
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.getAthleteDetailForOrgDb(organizationId, athleteId, actor)
     : localRepo.getAthleteDetailForOrg(organizationId, athleteId, actor);
 }
@@ -196,13 +212,13 @@ export async function updateAthleteForOrg(
     status?: "active" | "archived";
   }
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.updateAthleteForOrgDb(organizationId, athleteId, actor, updates)
     : localRepo.updateAthleteForOrg(organizationId, athleteId, actor, updates);
 }
 
 export async function listTeamsForOrg(organizationId: string): Promise<Team[]> {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.listTeamsForOrgDb(organizationId)
     : localRepo.listTeamsForOrg(organizationId);
 }
@@ -212,7 +228,7 @@ export async function createTeamForOrg(
   actor: MemberUser,
   input: { name: string; branch: ExerciseId | "mixed"; season: string }
 ): Promise<Team> {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.createTeamForOrgDb(organizationId, actor, input)
     : localRepo.createTeamForOrg(organizationId, actor, input);
 }
@@ -222,7 +238,7 @@ export async function listAssignmentsForOrg(
   actor: MemberUser,
   athleteIdFilter?: string
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.listAssignmentsForOrgDb(organizationId, actor, athleteIdFilter)
     : localRepo.listAssignmentsForOrg(organizationId, actor, athleteIdFilter);
 }
@@ -240,7 +256,7 @@ export async function createAssignmentForOrg(
     dueDateIso?: string;
   }
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.createAssignmentForOrgDb(organizationId, actor, input)
     : localRepo.createAssignmentForOrg(organizationId, actor, input);
 }
@@ -251,7 +267,7 @@ export async function updateAssignmentStatusForOrg(
   actor: MemberUser,
   status: "assigned" | "completed"
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.updateAssignmentStatusForOrgDb(
         organizationId,
         assignmentId,
@@ -266,13 +282,28 @@ export async function updateAssignmentStatusForOrg(
       );
 }
 
+export async function acceptOrgMemberInvite(
+  token: string,
+  newPassword: string
+) {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.acceptOrgMemberInviteDb(token, newPassword)
+    : localRepo.acceptOrgMemberInvite(token, newPassword);
+}
+
+export async function cleanupExpiredRetentionRecords() {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.cleanupExpiredRetentionRecordsDb()
+    : localRepo.cleanupExpiredRetentionRecords();
+}
+
 export async function updateSessionReviewForOrg(
   organizationId: string,
   sessionId: string,
   actor: MemberUser,
   updates: { coachNotes: string; reviewStatus: "PENDING" | "REVIEWED" }
 ) {
-  return isPostgresConfigured()
+  return shouldUsePostgresRepo()
     ? prismaRepo.updateSessionReviewForOrgDb(
         organizationId,
         sessionId,

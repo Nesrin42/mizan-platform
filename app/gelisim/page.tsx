@@ -17,6 +17,7 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
+import { Replay3DViewer } from "@/components/Replay3DViewer";
 import { useMizanData } from "@/hooks/useMizanData";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST } from "@/lib/exercises";
@@ -1043,6 +1044,8 @@ export default function GelisimPage() {
           <p className="text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
             {selectedDetailSession.summaryText || selectedDetailSession.notes}
           </p>
+
+          <Replay3DViewer session={selectedDetailSession} />
         </div>
       )}
         </>

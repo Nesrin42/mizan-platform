@@ -1,17 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import {
   ArrowRight,
   Building2,
   CheckCircle2,
   KeyRound,
   LogOut,
-  ShieldCheck,
   UserCheck,
-  Users,
 } from "lucide-react";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import type { PlanTier, UserRole } from "@/lib/types";
@@ -22,23 +20,28 @@ const ROLE_LABELS: Record<UserRole, string> = {
   ATHLETE: "Sporcu / Danışan",
 };
 
-export default function GirisPage() {
+function GirisContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const inviteToken = searchParams.get("invite") || "";
+
   const {
     authenticated,
-    loading,
     user,
     organization,
-    demoAccounts,
     login,
     registerOrg,
-    switchDemoAccount,
     logout,
+    refresh,
   } = useWorkspaceAuth();
 
-  const [mode, setMode] = useState<"login" | "register">("login");
-  const [email, setEmail] = useState("yonetici@mizan-demo.tr");
-  const [password, setPassword] = useState("MizanDemo2026!");
+  const [mode, setMode] = useState<"login" | "register" | "invite">(
+    inviteToken ? "invite" : "login"
+  );
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [invitePassword, setInvitePassword] = useState("");
+  const [invitePasswordConfirm, setInvitePasswordConfirm] = useState("");
 
   const [orgName, setOrgName] = useState("");
   const [sector, setSector] = useState<"clubs" | "clinics" | "studios" | "labs">("clubs");
@@ -88,19 +91,6 @@ export default function GirisPage() {
     router.push("/kurum");
   };
 
-  const handleDemoSwitch = async (userId: string) => {
-    setErrorMsg(null);
-    setSuccessMsg(null);
-    setSubmitting(true);
-    const res = await switchDemoAccount(userId);
-    setSubmitting(false);
-    if (!res.ok) {
-      setErrorMsg(res.error);
-      return;
-    }
-    setSuccessMsg("Demo rol ve kurum oturumu güncellendi.");
-  };
-
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
       {/* Üst Başlık */}
@@ -114,8 +104,8 @@ export default function GirisPage() {
             Kurumsal Çalışma Alanına Giriş
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm text-slate-600 dark:text-zinc-400">
-            Kurumunuzla oturum açın, yeni bir kulüp/klinik hesabı oluşturun
-            veya sağdaki hazır demo rolleriyle farklı kurumları test edin.
+            Kurumunuzla oturum açın veya yeni bir kulüp/klinik hesabı
+            oluşturun.
           </p>
         </div>
 
@@ -143,11 +133,11 @@ export default function GirisPage() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        {/* Sol: Giriş / Yeni Kurum Sekmeleri */}
-        <div className="lg:col-span-7">
+      <div className="mx-auto max-w-2xl">
+        {/* Giriş / Yeni Kurum Sekmeleri */}
+        <div>
           <div className="rounded-lg border border-slate-200/90 bg-white p-6 sm:p-8 dark:border-zinc-800 dark:bg-[#18181B]">
-            <div className="mb-6 inline-flex rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="mb-6 inline-flex flex-wrap rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-zinc-800 dark:bg-zinc-900">
               <button
                 type="button"
                 onClick={() => {
@@ -176,6 +166,22 @@ export default function GirisPage() {
               >
                 Yeni Kurum Kaydı
               </button>
+              {inviteToken && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("invite");
+                    setErrorMsg(null);
+                  }}
+                  className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+                    mode === "invite"
+                      ? "bg-white text-blue-700 dark:bg-zinc-800 dark:text-blue-400"
+                      : "text-slate-600 dark:text-zinc-400"
+                  }`}
+                >
+                  Davet Şifresi Belirle
+                </button>
+              )}
             </div>
 
             {errorMsg && (
@@ -194,7 +200,87 @@ export default function GirisPage() {
               </div>
             )}
 
-            {mode === "login" ? (
+            {mode === "invite" && inviteToken ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setErrorMsg(null);
+                  setSuccessMsg(null);
+                  if (invitePassword.trim().length < 8) {
+                    setErrorMsg("Şifre en az 8 karakter olmalıdır.");
+                    return;
+                  }
+                  if (invitePassword !== invitePasswordConfirm) {
+                    setErrorMsg("Girilen şifreler eşleşmiyor.");
+                    return;
+                  }
+                  setSubmitting(true);
+                  const res = await fetch("/api/auth/accept-invite", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      token: inviteToken,
+                      password: invitePassword,
+                    }),
+                  });
+                  const json = (await res.json()) as { error?: string };
+                  setSubmitting(false);
+                  if (!res.ok) {
+                    setErrorMsg(json.error || "Davet doğrulanamadı.");
+                    return;
+                  }
+                  await refresh();
+                  window.dispatchEvent(new Event("mizan-data-change"));
+                  setSuccessMsg(
+                    "Şifreniz tanımlandı ve oturumunuz açıldı. Yönlendiriliyorsunuz..."
+                  );
+                  router.push("/kurum");
+                }}
+                className="space-y-4"
+              >
+                <div className="rounded-md border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
+                  Kurumsal davet bağlantısı algılandı. Tek kullanımlık davetinizi tamamlamak için yeni şifrenizi belirleyin.
+                </div>
+                <label className="block space-y-1.5 text-xs">
+                  <span className="font-semibold text-slate-700 dark:text-zinc-200">
+                    Yeni Şifre (min. 8 karakter)
+                  </span>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={invitePassword}
+                    onChange={(e) => setInvitePassword(e.target.value)}
+                    className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
+                  />
+                </label>
+                <label className="block space-y-1.5 text-xs">
+                  <span className="font-semibold text-slate-700 dark:text-zinc-200">
+                    Yeni Şifre Tekrar
+                  </span>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={invitePasswordConfirm}
+                    onChange={(e) => setInvitePasswordConfirm(e.target.value)}
+                    className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
+                >
+                  <KeyRound className="h-4 w-4" />
+                  <span>
+                    {submitting
+                      ? "Etkinleştiriliyor..."
+                      : "Şifreyi Kaydet ve Giriş Yap"}
+                  </span>
+                </button>
+              </form>
+            ) : mode === "login" ? (
               <form onSubmit={handleLoginSubmit} className="space-y-4">
                 <label className="block space-y-1.5 text-xs">
                   <span className="font-semibold text-slate-700 dark:text-zinc-200">
@@ -221,13 +307,6 @@ export default function GirisPage() {
                     className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
                   />
                 </label>
-
-                <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                  Demo hesap şifresi:{" "}
-                  <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-800 dark:bg-zinc-800 dark:text-zinc-200">
-                    MizanDemo2026!
-                  </code>
-                </p>
 
                 <button
                   type="submit"
@@ -349,72 +428,21 @@ export default function GirisPage() {
           </div>
         </div>
 
-        {/* Sağ: Demo Sandbox Tek Tıkla Rol & Tenant Geçişi */}
-        <aside className="space-y-4 lg:col-span-5">
-          <div className="rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
-            <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-blue-700 dark:text-blue-400" />
-              <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
-                Tek Tıkla B2B Rol ve Kurum Geçişi (Sandbox)
-              </h2>
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
-              Yetki ayrımını ve kurum izolasyonunu görmek için aşağıdaki
-              örnek kurumsal hesaplar arasında geçiş yapabilirsiniz.
-            </p>
-
-            <div className="mt-4 space-y-2.5">
-              {loading && demoAccounts.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-zinc-400">
-                  Demo hesapları yükleniyor...
-                </p>
-              ) : (
-                demoAccounts.map((acc) => {
-                  const isCurrent = user?.id === acc.id;
-                  return (
-                    <button
-                      key={acc.id}
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void handleDemoSwitch(acc.id)}
-                      className={`w-full rounded-lg border p-3.5 text-left transition-all ${
-                        isCurrent
-                          ? "border-blue-600 bg-blue-50 dark:border-blue-500 dark:bg-blue-950/40"
-                          : "border-slate-200/90 bg-slate-50/70 hover:border-blue-600 dark:border-zinc-800 dark:bg-[#121216] dark:hover:border-blue-500"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-900 dark:text-zinc-100">
-                          {acc.name}
-                        </span>
-                        <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-blue-700 dark:bg-zinc-900 dark:text-blue-300">
-                          {acc.role}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] font-medium text-slate-600 dark:text-zinc-400">
-                        {acc.organizationName}
-                        {acc.title ? ` • ${acc.title}` : ""}
-                      </p>
-                      <p className="mt-1 font-mono text-[10px] text-slate-500 dark:text-zinc-500">
-                        {acc.email}
-                      </p>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-
-            <div className="mt-4 flex items-center gap-2 rounded-md border border-slate-100 bg-slate-50 px-3 py-2.5 text-[11px] text-slate-600 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-400">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <span>
-                Her kurumun sporcu ve antrenman kayıtları sunucu tarafında{" "}
-                <code className="font-mono">organizationId</code> ile izole
-                edilir.
-              </span>
-            </div>
-          </div>
-        </aside>
       </div>
     </div>
+  );
+}
+
+export default function GirisPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-2xl px-4 py-12 text-xs text-slate-500 dark:text-zinc-400">
+          Giriş ekranı yükleniyor...
+        </div>
+      }
+    >
+      <GirisContent />
+    </Suspense>
   );
 }

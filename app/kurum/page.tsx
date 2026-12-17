@@ -154,7 +154,7 @@ export default function KurumPage() {
       }),
     });
 
-    const json = (await res.json()) as { error?: string };
+    const json = (await res.json()) as { error?: string; inviteUrl?: string };
     if (!res.ok) {
       setErrorMsg(json.error || "Üye daveti başarısız.");
       return;
@@ -163,7 +163,11 @@ export default function KurumPage() {
     setInviteName("");
     setInviteEmail("");
     setInviteTitle("");
-    setStatusMsg("Ekip üyesi kuruma eklendi / davet edildi.");
+    setStatusMsg(
+      json.inviteUrl
+        ? `Davet oluşturuldu. Tek kullanımlık şifre belirleme bağlantısı: ${json.inviteUrl}`
+        : "Ekip üyesi kuruma eklendi / davet edildi."
+    );
     await loadOrgData();
   };
 

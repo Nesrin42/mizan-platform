@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Check, Moon, Save, Sun, User } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useMizanData } from "@/hooks/useMizanData";
+import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST } from "@/lib/exercises";
 import type { AthleteLevel, AthleteProfile, ExerciseId } from "@/lib/types";
 
@@ -328,7 +330,23 @@ function ProfileEditorForm({
 }
 
 export default function ProfilPage() {
+  const router = useRouter();
+  const { authenticated, loading } = useWorkspaceAuth();
   const { profile, updateProfile } = useMizanData();
+
+  useEffect(() => {
+    if (!loading && !authenticated) {
+      router.replace("/giris");
+    }
+  }, [authenticated, loading, router]);
+
+  if (loading || !authenticated) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-8 text-sm text-slate-500 sm:px-6 lg:px-8 dark:text-zinc-400">
+        Giriş sayfasına yönlendiriliyorsunuz...
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
