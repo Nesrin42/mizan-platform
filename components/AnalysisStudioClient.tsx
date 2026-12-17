@@ -115,6 +115,8 @@ export function AnalysisStudioClient() {
     isAnalyzing,
     isModelLoading,
     poseDetected,
+    outOfFrameWarning,
+    lastSummary,
     activeSide,
     metrics,
     repCount,
@@ -436,6 +438,17 @@ export function AnalysisStudioClient() {
               </div>
             </div>
 
+            {isAnalyzing && outOfFrameWarning && (
+              <div className="pointer-events-none absolute right-3 bottom-3 left-3 z-10 flex items-center justify-center">
+                <div className="inline-flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50/95 px-3.5 py-2 text-xs font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-zinc-900/95 dark:text-amber-200">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span>
+                    Kişi kamera kadrajından çıktı — vücudunuz tam görünecek şekilde konumlanın.
+                  </span>
+                </div>
+              </div>
+            )}
+
             {/* Model Yükleniyor Katmanı */}
             {isModelLoading && (
               <div className="relative z-10 flex h-full min-h-[340px] flex-col items-center justify-center p-6 text-center">
@@ -645,6 +658,26 @@ export function AnalysisStudioClient() {
               <span>Sesli Koçluk: {voiceEnabled ? "Açık" : "Kapalı"}</span>
             </button>
           </div>
+
+          {/* Analiz Durdurulduğunda Korunan Son Hareket Özeti */}
+          {!isAnalyzing && !isModelLoading && lastSummary && (
+            <div className="border-t border-slate-200 bg-blue-50/40 px-4 py-3 dark:border-zinc-800 dark:bg-blue-950/20">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-blue-700 dark:text-blue-400" />
+                  <span className="text-xs font-bold text-slate-900 dark:text-zinc-100">
+                    Son Analiz Özeti Korunuyor ({lastSummary.exerciseLabel})
+                  </span>
+                </div>
+                <span className="font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                  {lastSummary.formScore} / 100 Puan
+                </span>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
+                {lastSummary.summaryText}
+              </p>
+            </div>
+          )}
         </section>
 
         {/* Sağ Sütun: Biyomekanik Göstergeler ve Türkçe Sesli Koçluk Akışı */}

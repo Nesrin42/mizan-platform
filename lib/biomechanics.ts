@@ -1,4 +1,5 @@
 import { MEDIAPIPE_POSE_CONNECTIONS } from "@/services/poseLandmarkerService";
+import { BIOMECHANICS_THRESHOLDS } from "./biomechanicsThresholds";
 import { EXERCISES } from "./exercises";
 import {
   evaluateStrengthMovement,
@@ -37,6 +38,12 @@ export interface PoseStateContext {
   prevShoulderY: number | null;
   activeSide: "left" | "right";
   strength?: StrengthMovementState;
+  lastRepCompletedMs?: number | null;
+  stageEnterMs?: number | null;
+  peakElbowAngle?: number | null;
+  shoulderWarnFrames?: number;
+  supportWarnFrames?: number;
+  faultInRep?: boolean;
 }
 
 export function createInitialPoseContext(): PoseStateContext {
@@ -47,6 +54,12 @@ export function createInitialPoseContext(): PoseStateContext {
     prevShoulderY: null,
     activeSide: "right",
     strength: undefined,
+    lastRepCompletedMs: null,
+    stageEnterMs: null,
+    peakElbowAngle: null,
+    shoulderWarnFrames: 0,
+    supportWarnFrames: 0,
+    faultInRep: false,
   };
 }
 
@@ -275,7 +288,14 @@ export function evaluatePoseFrame(
   const holdValidSeconds = prevContext.holdValidSeconds;
   let prevShoulderY = prevContext.prevShoulderY;
   let repIncremented = false;
+  let incompleteRepDetected = false;
   let cue: PoseEvaluationOutput["cue"] = undefined;
+  let lastRepCompletedMs = prevContext.lastRepCompletedMs ?? null;
+  let stageEnterMs = prevContext.stageEnterMs ?? null;
+  let peakElbowAngle = prevContext.peakElbowAngle ?? null;
+  let shoulderWarnFrames = prevContext.shoulderWarnFrames ?? 0;
+  let supportWarnFrames = prevContext.supportWarnFrames ?? 0;
+  let faultInRep = prevContext.faultInRep ?? false;
 
   const dtSeconds =
     prevContext.lastTimestampMs !== null
@@ -299,6 +319,7 @@ export function evaluatePoseFrame(
         hip,
         knee,
         ankle,
+        nose,
       },
       prevState: prevContext.strength,
       holdValidSeconds,
@@ -323,90 +344,294 @@ export function evaluatePoseFrame(
       cue: strengthOut.cue,
     };
   } else if (exerciseId === "basketball_ft") {
+    const bt = BIOMECHANICS_THRESHOLDS.basketball_ft;
     computedAngles.elbow = elbowAngle;
     computedAngles.knee = kneeAngle;
     computedAngles.shoulder = shoulderAngle;
 
-    // Basketbol Serbest Atış: Hazırlıkta diz (100°-135°) ve dirsek (70°-105°) bükülüp,
-    // ardından kol ve bacak uzanarak dirsek >155° ve bilek omuz/baş üzerine çıktığında atışı say.
+    const leftShoulder = landmarks[POSE_INDEX.LEFT_SHOULDER];
+    const rightShoulder = landmarks[POSE_INDEX.RIGHT_SHOULDER];
+    const otherWrist =
+      landmarks[
+        side === "left" ? POSE_INDEX.RIGHT_WRIST : POSE_INDEX.LEFT_WRIST
+      ];
+    const torsoScale = Math.max(0.12, Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y));
+
+    // Omuz hizası kontrolü (her iki omuz görünür ve yatay ayrım varsa omuz eğimi ölçülür)
+    const shouldersVisibleAndFrontal =
+      leftShoulder &&
+      rightShoulder &&
+      (leftShoulder.visibility ?? 0) >= 0.4 &&
+      (rightShoulder.visibility ?? 0) >= 0.4 &&
+      Math.abs(leftShoulder.x - rightShoulder.x) > 0.08;
+    const normalizedShoulderTilt = shouldersVisibleAndFrontal
+      ? Math.abs(leftShoulder.y - rightShoulder.y) / torsoScale
+      : 0;
+    const hasShoulderTiltFault =
+      normalizedShoulderTilt > bt.shoulderTiltMaxNormalized;
+
+    // Destek eli konumu kontrolü
+    const otherWristVisible = Boolean(otherWrist) && (otherWrist?.visibility ?? 0) >= 0.4;
+    const wristSeparation = otherWristVisible
+      ? Math.hypot(otherWrist.x - wrist.x, otherWrist.y - wrist.y) / torsoScale
+      : 0;
+    const supportHandTooFarInLoad =
+      otherWristVisible &&
+      prevContext.phase === "loaded" &&
+      wristSeparation > bt.supportHandLoadMaxDist * 2.1;
+    const supportHandOvertakingOnRelease =
+      otherWristVisible &&
+      otherWrist.y < wrist.y - bt.supportHandReleaseOvertakeY;
+
     const inLoadPosture =
-      kneeAngle >= 100 &&
-      kneeAngle <= 135 &&
-      elbowAngle >= 70 &&
-      elbowAngle <= 105;
+      kneeAngle >= bt.loadKneeMin &&
+      kneeAngle <= bt.loadKneeMax &&
+      elbowAngle >= bt.loadElbowMin &&
+      elbowAngle <= bt.loadElbowMax;
 
     const wristAboveHeadOrShoulder =
       wrist.y < shoulder.y && wrist.y < nose.y + 0.06;
     const isReleaseExtended =
-      elbowAngle > 155 && kneeAngle > 142 && wristAboveHeadOrShoulder;
+      elbowAngle > bt.releaseElbowMin &&
+      kneeAngle > bt.releaseKneeMin &&
+      wristAboveHeadOrShoulder;
+    const isEarlyArmReleaseOnly =
+      elbowAngle > bt.releaseElbowMin &&
+      wristAboveHeadOrShoulder &&
+      kneeAngle <= bt.releaseKneeMin;
+
+    const cooldownOk =
+      lastRepCompletedMs === null ||
+      timestampMs - lastRepCompletedMs >= bt.minCooldownBetweenRepsMs;
 
     if (prevContext.phase === "idle" && inLoadPosture) {
       nextPhase = "loaded";
+      stageEnterMs = timestampMs;
+      peakElbowAngle = elbowAngle;
+      shoulderWarnFrames = 0;
+      supportWarnFrames = 0;
+      faultInRep = false;
       cue = {
         message: "Atış hazırlığı algılandı, diz ve kolu birlikte yukarı uzat.",
         severity: "info",
       };
-    } else if (prevContext.phase === "loaded" && isReleaseExtended) {
-      nextPhase = "idle";
-      repIncremented = true;
-      cue =
-        shoulderAngle >= 115
-          ? {
-              message: "Serbest atış algılandı! Kol uzanımı ve bırakış dengeli.",
-              severity: "success",
-            }
-          : {
-              message: "Atış sayıldı; bırakışta kolunu biraz daha yukarı uzat.",
-              severity: "warning",
-            };
+    } else if (prevContext.phase === "loaded") {
+      peakElbowAngle =
+        peakElbowAngle === null ? elbowAngle : Math.max(peakElbowAngle, elbowAngle);
+
+      if (hasShoulderTiltFault) {
+        shoulderWarnFrames += 1;
+        if (shoulderWarnFrames >= 3) {
+          faultInRep = true;
+          cue = {
+            message: "Omuz hizan bozuldu, serbest atışta omuzlarını yatay dengede tut.",
+            severity: "warning",
+          };
+        }
+      } else {
+        shoulderWarnFrames = 0;
+      }
+
+      if (supportHandTooFarInLoad) {
+        supportWarnFrames += 1;
+        if (supportWarnFrames >= 4) {
+          faultInRep = true;
+          cue = {
+            message: "Destek elini topun yanına dengeli ve yakın konumlandır.",
+            severity: "warning",
+          };
+        }
+      } else {
+        supportWarnFrames = 0;
+      }
+
+      if (isReleaseExtended && cooldownOk) {
+        const supportFaultOnRelease = supportHandOvertakingOnRelease;
+        const lowShoulderAlign = shoulderAngle < bt.releaseShoulderMin;
+        const anyFault = faultInRep || supportFaultOnRelease || lowShoulderAlign || hasShoulderTiltFault;
+
+        nextPhase = "idle";
+        stageEnterMs = null;
+        peakElbowAngle = null;
+        shoulderWarnFrames = 0;
+        supportWarnFrames = 0;
+        faultInRep = false;
+        repIncremented = true;
+        lastRepCompletedMs = timestampMs;
+
+        if (supportFaultOnRelease) {
+          cue = {
+            message: "Atış sayıldı; destek elini bırakış anında topun üstüne çıkarma.",
+            severity: "warning",
+          };
+        } else if (hasShoulderTiltFault || lowShoulderAlign) {
+          cue = {
+            message: "Atış sayıldı; omuz hizanı koruyup kolu yukarı tam uzat.",
+            severity: "warning",
+          };
+        } else if (anyFault) {
+          cue = {
+            message: "Atış sayıldı; hazırlıkta omuz ve destek eli dengesini koru.",
+            severity: "warning",
+          };
+        } else {
+          cue = {
+            message: "Serbest atış algılandı! Kol uzanımı, omuz hizası ve bırakış dengeli.",
+            severity: "success",
+          };
+        }
+      } else if (isEarlyArmReleaseOnly && cooldownOk) {
+        // Bacak itişi tamamlanmadan erken kol bırakışı
+        nextPhase = "idle";
+        stageEnterMs = null;
+        peakElbowAngle = null;
+        shoulderWarnFrames = 0;
+        supportWarnFrames = 0;
+        faultInRep = false;
+        incompleteRepDetected = true;
+        lastRepCompletedMs = timestampMs;
+        cue = {
+          message: `Erken bırakış algılandı: Bacak itişini (diz >${bt.releaseKneeMin}°) kol uzanımıyla eşzamanlı tamamla.`,
+          severity: "warning",
+        };
+      } else if (
+        peakElbowAngle >= bt.incompleteReleaseElbowMin &&
+        elbowAngle < bt.loadElbowMax &&
+        wrist.y > shoulder.y + 0.04 &&
+        cooldownOk
+      ) {
+        // Tam bırakışa çıkmadan yarım bırakılan atış denemesi
+        nextPhase = "idle";
+        stageEnterMs = null;
+        peakElbowAngle = null;
+        shoulderWarnFrames = 0;
+        supportWarnFrames = 0;
+        faultInRep = false;
+        incompleteRepDetected = true;
+        lastRepCompletedMs = timestampMs;
+        cue = {
+          message: `Eksik veya erken bırakış (${peakElbowAngle}°): Dirseği >${bt.releaseElbowMin}° tam uzat.`,
+          severity: "warning",
+        };
+      }
     }
   } else if (exerciseId === "tennis_serve") {
+    const tt = BIOMECHANICS_THRESHOLDS.tennis_serve;
     computedAngles.elbow = elbowAngle;
     computedAngles.shoulder = shoulderAngle;
     computedAngles.knee = kneeAngle;
 
-    // Tenis Servisi: El bileği baş seviyesinin üzerine çıkıp dirsek >160° tam açıldığında (vuruş anı),
-    // ardından kol aşağı takip (follow-through) hareketini tamamladığında servisi say.
-    const atContactPeak = wrist.y < nose.y && elbowAngle > 160;
+    const atContactPeak = wrist.y < nose.y && elbowAngle > tt.contactElbowMin;
+    const isElevatedPrep = wrist.y < shoulder.y;
     const completedFollowThrough =
-      wrist.y > shoulder.y && elbowAngle < 145;
+      wrist.y > shoulder.y && elbowAngle < tt.followThroughElbowMax;
+    const cooldownOk =
+      lastRepCompletedMs === null ||
+      timestampMs - lastRepCompletedMs >= tt.minCooldownBetweenRepsMs;
 
     if (prevContext.phase === "idle" && atContactPeak) {
       nextPhase = "peak";
-    } else if (prevContext.phase === "peak" && completedFollowThrough) {
+      peakElbowAngle = elbowAngle;
+      faultInRep = shoulderAngle < tt.contactShoulderMin;
+    } else if (prevContext.phase === "idle" && isElevatedPrep && elbowAngle >= tt.incompletePeakElbowMin) {
+      nextPhase = "loaded";
+      peakElbowAngle = elbowAngle;
+      faultInRep = false;
+    } else if (prevContext.phase === "loaded") {
+      peakElbowAngle =
+        peakElbowAngle === null ? elbowAngle : Math.max(peakElbowAngle, elbowAngle);
+      if (atContactPeak) {
+        nextPhase = "peak";
+        faultInRep = shoulderAngle < tt.contactShoulderMin;
+      } else if (completedFollowThrough && cooldownOk) {
+        const peak = peakElbowAngle ?? elbowAngle;
+        nextPhase = "idle";
+        peakElbowAngle = null;
+        faultInRep = false;
+        incompleteRepDetected = true;
+        lastRepCompletedMs = timestampMs;
+        cue = {
+          message: `Eksik servis uzanımı (${peak}°): Temas anında dirseği >${tt.contactElbowMin}° baş üzerinde aç.`,
+          severity: "warning",
+        };
+      }
+    } else if (prevContext.phase === "peak" && completedFollowThrough && cooldownOk) {
+      const hadShoulderFault = faultInRep;
       nextPhase = "idle";
+      peakElbowAngle = null;
+      faultInRep = false;
       repIncremented = true;
-      cue = {
-        message: "Tenis servisi algılandı. Temas yüksekliği ve takip akıcı.",
-        severity: "success",
-      };
+      lastRepCompletedMs = timestampMs;
+      cue = hadShoulderFault
+        ? {
+            message: `Tenis servisi sayıldı; temas noktasında omuzu ≥${tt.contactShoulderMin}° yukarı aç.`,
+            severity: "warning",
+          }
+        : {
+            message: "Tenis servisi algılandı. Temas yüksekliği ve takip akıcı.",
+            severity: "success",
+          };
     }
   } else if (exerciseId === "dart_throw") {
+    const dt = BIOMECHANICS_THRESHOLDS.dart_throw;
     computedAngles.elbow = elbowAngle;
     computedAngles.shoulder = shoulderAngle;
     computedAngles.torso = torsoHipAnkleAngle;
 
-    // Dart Atışı: Dirsek 65°-95° kurulup omuz sabit kalırken dirsek hızla 145° üstüne öne açıldığında atışı say.
-    const inSetBack = elbowAngle >= 65 && elbowAngle <= 95;
+    const inSetBack = elbowAngle >= dt.setBackElbowMin && elbowAngle <= dt.setBackElbowMax;
+    const cooldownOk =
+      lastRepCompletedMs === null ||
+      timestampMs - lastRepCompletedMs >= dt.minCooldownBetweenRepsMs;
+
     if (prevContext.phase === "idle" && inSetBack) {
       nextPhase = "loaded";
       prevShoulderY = shoulder.y;
-    } else if (prevContext.phase === "loaded" && elbowAngle > 145) {
-      const shoulderDrift =
-        prevShoulderY !== null ? Math.abs(shoulder.y - prevShoulderY) : 0;
-      nextPhase = "idle";
-      prevShoulderY = null;
-      repIncremented = true;
-      cue =
-        shoulderDrift < 0.045
-          ? {
-              message: "Dart atışı algılandı. Omuz sabitliği başarıyla korundu.",
-              severity: "success",
-            }
-          : {
-              message: "Atış sayıldı; bırakış sırasında omuzunu sabit tut.",
-              severity: "warning",
-            };
+      peakElbowAngle = elbowAngle;
+    } else if (prevContext.phase === "loaded") {
+      peakElbowAngle =
+        peakElbowAngle === null ? elbowAngle : Math.max(peakElbowAngle, elbowAngle);
+
+      if (elbowAngle > dt.releaseElbowMin && cooldownOk) {
+        const shoulderDrift =
+          prevShoulderY !== null ? Math.abs(shoulder.y - prevShoulderY) : 0;
+        const torsoUnstable = torsoHipAnkleAngle < dt.torsoTargetMin;
+        nextPhase = "idle";
+        prevShoulderY = null;
+        peakElbowAngle = null;
+        repIncremented = true;
+        lastRepCompletedMs = timestampMs;
+        if (shoulderDrift >= dt.shoulderDriftMax) {
+          cue = {
+            message: "Atış sayıldı; bırakış sırasında omuzunu sabit tut.",
+            severity: "warning",
+          };
+        } else if (torsoUnstable) {
+          cue = {
+            message: "Atış sayıldı; gövdeni öne eğmeden dik hizada tut.",
+            severity: "warning",
+          };
+        } else {
+          cue = {
+            message: "Dart atışı algılandı. Omuz sabitliği ve gövde dengesi korundu.",
+            severity: "success",
+          };
+        }
+      } else if (
+        peakElbowAngle >= dt.incompleteReleaseElbowMin &&
+        elbowAngle <= dt.setBackElbowMax &&
+        cooldownOk
+      ) {
+        const peak = peakElbowAngle;
+        nextPhase = "idle";
+        prevShoulderY = null;
+        peakElbowAngle = null;
+        incompleteRepDetected = true;
+        lastRepCompletedMs = timestampMs;
+        cue = {
+          message: `Eksik dart bırakışı (${peak}°): Dirseği >${dt.releaseElbowMin}° tam öne aç.`,
+          severity: "warning",
+        };
+      }
     }
   }
 
@@ -453,8 +678,15 @@ export function evaluatePoseFrame(
       lastTimestampMs: timestampMs,
       prevShoulderY,
       activeSide: side,
+      lastRepCompletedMs,
+      stageEnterMs,
+      peakElbowAngle,
+      shoulderWarnFrames,
+      supportWarnFrames,
+      faultInRep,
     },
     repIncremented,
+    incompleteRepDetected,
     instantScore,
     activeSide: side,
     cue,

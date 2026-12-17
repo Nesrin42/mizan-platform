@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight, Building2, Camera, Compass, Target } from "lucide-react";
 import { ExerciseIllustration } from "@/components/ExerciseIllustration";
+import { BIOMECHANICS_THRESHOLDS } from "@/lib/biomechanicsThresholds";
 import { EXERCISE_LIST } from "@/lib/exercises";
 import type { ExerciseId } from "@/lib/types";
 
@@ -126,6 +127,9 @@ export function BranslarClient() {
                     <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                       <Target className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
                       İdeal Eklem Açıları
+                    </p>
+                    <p className="rounded border border-slate-200/80 bg-white px-2.5 py-1.5 font-mono text-[10.5px] font-semibold text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-blue-300">
+                      {BIOMECHANICS_THRESHOLDS[ex.id].phaseAnglesSummary}
                     </p>
                     <div className="space-y-2">
                       {ex.metrics.map((m) => (

@@ -11,13 +11,17 @@ import {
   Filter,
   History,
   Loader2,
+  Printer,
   Trash2,
 } from "lucide-react";
 import { useMizanData } from "@/hooks/useMizanData";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST, EXERCISES } from "@/lib/exercises";
-import { downloadWorkoutPdf } from "@/lib/pdfReport";
+import { downloadWorkoutPdf, printWorkoutPdf } from "@/lib/pdfReport";
+import { INITIAL_SESSIONS } from "@/lib/storage";
 import type { ExerciseId, WorkoutSession } from "@/lib/types";
+
+const DEMO_SEED_IDS = new Set(INITIAL_SESSIONS.map((s) => s.id));
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("tr-TR", {
@@ -204,6 +208,11 @@ export function WorkoutHistoryPanel() {
                       <span className="text-sm font-bold text-slate-900 dark:text-zinc-100">
                         {session.exerciseLabel}
                       </span>
+                      {DEMO_SEED_IDS.has(session.id) && (
+                        <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                          DEMO
+                        </span>
+                      )}
                       {session.athleteName && (
                         <span className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
                           {session.athleteName}
@@ -274,6 +283,24 @@ export function WorkoutHistoryPanel() {
                           <Download className="h-3.5 w-3.5" />
                         )}
                         <span>PDF İndir</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void printWorkoutPdf(session, profile, {
+                            organizationName: organization?.name,
+                            whiteLabelTitle: organization?.whiteLabelTitle,
+                            athleteName: session.athleteName,
+                            coachNotes: session.coachNotes,
+                            kvkkNote: organization?.kvkkVideoPolicyNote,
+                          })
+                        }
+                        title="PDF Yazdır"
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        <span>Yazdır</span>
                       </button>
 
                       <button

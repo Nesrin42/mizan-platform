@@ -493,6 +493,8 @@ function Skeleton3DViewerImpl({
                 ? "Canlı Eşzamanlı"
                 : isAnalyzing && hasSnapshot
                 ? "Kadraj Dışı • Son Poz"
+                : hasSnapshot
+                ? "Son İskelet Korunuyor"
                 : "Beklemede"}
             </span>
           </span>
@@ -519,7 +521,13 @@ function Skeleton3DViewerImpl({
 
         {!webglError && isAnalyzing && !poseDetected && hasSnapshot && (
           <div className="pointer-events-none absolute top-3 left-3 z-10 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-amber-900 dark:border-amber-500/40 dark:bg-zinc-900 dark:text-amber-300">
-            Kişi algılanmadı — son geçerli poz korunuyor.
+            Kişi algılanmadı — son geçerli 3B poz korunuyor.
+          </div>
+        )}
+
+        {!webglError && !isAnalyzing && hasSnapshot && (
+          <div className="pointer-events-none absolute top-3 left-3 z-10 rounded-md border border-blue-200 bg-blue-50/95 px-3 py-1.5 text-[11px] font-medium text-blue-900 dark:border-blue-800 dark:bg-zinc-900/95 dark:text-blue-200">
+            Analiz durduruldu — son iskelet modeli korunuyor.
           </div>
         )}
 

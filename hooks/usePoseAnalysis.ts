@@ -113,6 +113,8 @@ export function usePoseAnalysis({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isModelLoading, setIsModelLoading] = useState(false);
   const [poseDetected, setPoseDetected] = useState(false);
+  const [outOfFrameWarning, setOutOfFrameWarning] = useState(false);
+  const [lastSummary, setLastSummary] = useState<WorkoutSession | null>(null);
   const [activeSide, setActiveSide] = useState<"left" | "right">("right");
   const [metrics, setMetrics] = useState<JointMetricReading[]>(() =>
     buildIdleMetrics(exerciseId)
@@ -145,6 +147,8 @@ export function usePoseAnalysis({
   const fpsWindowStartRef = useRef<number>(0);
   const hasValidPoseRef = useRef<boolean>(false);
   const lastPoseDetectedAtRef = useRef<number>(0);
+  const lastOutOfFrameCueAtRef = useRef<number>(0);
+  const trackEndedCleanupRef = useRef<(() => void) | null>(null);
   const sessionTelemetryRef = useRef<SessionTelemetryAccumulator>(
     createEmptyTelemetry()
   );
@@ -223,6 +227,8 @@ export function usePoseAnalysis({
       setFormScore(null);
       setElapsedSeconds(0);
       setPoseDetected(false);
+      setOutOfFrameWarning(false);
+      setLastSummary(null);
       emitLivePose(null);
       setMetrics(buildIdleMetrics(nextExerciseId));
       pushLog(
@@ -246,6 +252,10 @@ export function usePoseAnalysis({
   }, []);
 
   const stopMediaTracks = useCallback((clearVideoSrc = false) => {
+    if (trackEndedCleanupRef.current) {
+      trackEndedCleanupRef.current();
+      trackEndedCleanupRef.current = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -301,16 +311,16 @@ export function usePoseAnalysis({
         validPlankSec >= 1 ||
         scoreAccumulatorRef.current.length >= 10;
 
-      if (
-        saveIfMeaningful &&
-        hasMeaningfulSession &&
-        scoreAccumulatorRef.current.length > 0 &&
-        onSessionComplete
-      ) {
-        const avgScore = Math.round(
-          scoreAccumulatorRef.current.reduce((a, b) => a + b, 0) /
-            scoreAccumulatorRef.current.length
-        );
+      const hadValidPose = hasValidPoseRef.current;
+
+      if (scoreAccumulatorRef.current.length > 0 || hadValidPose) {
+        const avgScore =
+          scoreAccumulatorRef.current.length > 0
+            ? Math.round(
+                scoreAccumulatorRef.current.reduce((a, b) => a + b, 0) /
+                  scoreAccumulatorRef.current.length
+              )
+            : 0;
         const avgPrimary =
           primaryAngleAccumulatorRef.current.length > 0
             ? Math.round(
@@ -364,7 +374,7 @@ export function usePoseAnalysis({
               incompleteReps > 0 ? ` ve ${incompleteReps} eksik/hatalı tekrar` : ""
             } ölçüldü; doğru formda kalma süresi ${validHoldSec} sn, ortalama form puanı ${avgScore}/100.`;
 
-        onSessionComplete({
+        const builtSession: WorkoutSession = {
           id: `sess-${Date.now()}`,
           dateIso: new Date().toISOString(),
           exerciseId,
@@ -380,17 +390,35 @@ export function usePoseAnalysis({
           metricsSummary,
           detectedErrors,
           summaryText,
-        });
-        pushLog(
-          `Oturum geçmişe kaydedildi: ${
-            isPlankHold
-              ? `${validHoldSec} sn geçerli duruş`
-              : `${correctReps} doğru${
-                  incompleteReps > 0 ? ` / ${incompleteReps} eksik` : ""
-                } tekrar`
-          }, ortalama ${avgScore} puan.`,
-          "success"
-        );
+          activeSide: poseContextRef.current.activeSide,
+          tracked3DJointCount: hadValidPose ? 33 : undefined,
+        };
+
+        setLastSummary(builtSession);
+
+        if (
+          saveIfMeaningful &&
+          hasMeaningfulSession &&
+          scoreAccumulatorRef.current.length > 0 &&
+          onSessionComplete
+        ) {
+          onSessionComplete(builtSession);
+          pushLog(
+            `Oturum geçmişe kaydedildi: ${
+              isPlankHold
+                ? `${validHoldSec} sn geçerli duruş`
+                : `${correctReps} doğru${
+                    incompleteReps > 0 ? ` / ${incompleteReps} eksik` : ""
+                  } tekrar`
+            }, ortalama ${avgScore} puan.`,
+            "success"
+          );
+        } else if (isAnalyzing) {
+          pushLog(
+            "Analiz durduruldu. Son 3B iskelet ve oturum özeti korunuyor.",
+            "info"
+          );
+        }
       } else if (isAnalyzing) {
         pushLog("Canlı analiz durduruldu.", "info");
       }
@@ -403,7 +431,10 @@ export function usePoseAnalysis({
       setIsModelLoading(false);
       setIsVideoPlaying(false);
       setPoseDetected(false);
-      emitLivePose(null);
+      setOutOfFrameWarning(false);
+      if (!hadValidPose) {
+        emitLivePose(null);
+      }
       setFps(null);
       setRuntimeCameraStatus((prev) =>
         prev === "denied" || prev === "unsupported" ? prev : null
@@ -615,6 +646,7 @@ export function usePoseAnalysis({
             if (now - lastUiSyncRef.current > 90) {
               lastUiSyncRef.current = now;
               setPoseDetected(true);
+              setOutOfFrameWarning(false);
               setActiveSide(evalResult.activeSide);
               setMetrics(evalResult.metrics);
               setValidHoldSeconds(
@@ -647,6 +679,19 @@ export function usePoseAnalysis({
                   : 9999;
               if (!hasValidPoseRef.current || missingMs >= 900) {
                 setPoseDetected(false);
+                if (hasValidPoseRef.current) {
+                  setOutOfFrameWarning(true);
+                  if (now - lastOutOfFrameCueAtRef.current > 8500) {
+                    lastOutOfFrameCueAtRef.current = now;
+                    pushLog(
+                      "Kişi kamera kadrajından çıktı — son 3B poz korunuyor.",
+                      "warning"
+                    );
+                    onVoiceCueRef.current?.(
+                      "Kamera kadrajından çıktınız, görüş alanına yerleşin."
+                    );
+                  }
+                }
               }
               setElapsedSeconds(
                 isVideoMode
@@ -683,12 +728,15 @@ export function usePoseAnalysis({
     activeVideoDurationMsRef.current = 0;
     hasValidPoseRef.current = false;
     lastPoseDetectedAtRef.current = 0;
+    lastOutOfFrameCueAtRef.current = 0;
     sessionTelemetryRef.current = createEmptyTelemetry();
     setRepCount(0);
     setValidHoldSeconds(0);
     setFormScore(null);
     setElapsedSeconds(0);
     setPoseDetected(false);
+    setOutOfFrameWarning(false);
+    setLastSummary(null);
     emitLivePose(null);
     setMetrics(buildIdleMetrics(exerciseId));
   }, [emitLivePose, exerciseId]);
@@ -860,6 +908,22 @@ export function usePoseAnalysis({
         audio: false,
       });
       streamRef.current = stream;
+      const videoTrack = stream.getVideoTracks()[0];
+      if (videoTrack) {
+        const handleTrackEnded = () => {
+          stopAnalysis(true);
+          setRuntimeCameraStatus("ready");
+          setErrorMessage(
+            "Kamera bağlantısı kesildi. Cihaz bağlantısını kontrol edip analizi yeniden başlatabilirsiniz."
+          );
+          pushLog("Kamera akışı kesildi.", "warning");
+          onVoiceCueRef.current?.("Kamera bağlantısı kesildi.");
+        };
+        videoTrack.addEventListener("ended", handleTrackEnded, { once: true });
+        trackEndedCleanupRef.current = () => {
+          videoTrack.removeEventListener("ended", handleTrackEnded);
+        };
+      }
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
@@ -910,6 +974,7 @@ export function usePoseAnalysis({
     resetSessionMetrics,
     startPoseLoop,
     startVideoAnalysis,
+    stopAnalysis,
     stopMediaTracks,
   ]);
 
@@ -1109,6 +1174,8 @@ export function usePoseAnalysis({
     isAnalyzing,
     isModelLoading,
     poseDetected,
+    outOfFrameWarning,
+    lastSummary,
     activeSide,
     metrics,
     repCount,

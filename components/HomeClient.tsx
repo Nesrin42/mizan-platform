@@ -36,6 +36,7 @@ import { FaqSection } from "@/components/FaqSection";
 import { PricingSection } from "@/components/PricingSection";
 import { useMizanData } from "@/hooks/useMizanData";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
+import { BIOMECHANICS_THRESHOLDS } from "@/lib/biomechanicsThresholds";
 import { EXERCISE_LIST } from "@/lib/exercises";
 import { INITIAL_SESSIONS } from "@/lib/storage";
 import type { ExerciseId } from "@/lib/types";
@@ -51,8 +52,14 @@ const DEMO_SAMPLE_SESSION = {
   avgAngleLabel: "88° (Dirsek)",
   durationSeconds: 185,
   errorBreakdown: [
-    { label: "Yarım iniş (95° dip eşiğine ulaşılmadı)", count: 2 },
-    { label: "Gövde hizası düşüşü (<158°)", count: 1 },
+    {
+      label: `Yarım iniş (${BIOMECHANICS_THRESHOLDS.pushup.targetDepthMax}° dip eşiğine ulaşılmadı)`,
+      count: 2,
+    },
+    {
+      label: `Gövde hizası düşüşü (<${BIOMECHANICS_THRESHOLDS.pushup.torsoTargetMin}°)`,
+      count: 1,
+    },
   ],
 };
 
@@ -132,9 +139,8 @@ const MODULE_TECHNICAL_META: Record<
     focusBadge: "Tam / Eksik Tekrar",
     accentPill:
       "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300",
-    phaseAngles: "Başlangıç ≥148° • Dip ≤95° • Gövde 158°–180°",
-    jointLogic:
-      "Omuz–Dirsek–Bilek açısı (≤95° tam iniş, 96°–127° eksik tekrar) ve Omuz–Kalça–Ayak Bileği düz hat hizası ölçülür.",
+    phaseAngles: BIOMECHANICS_THRESHOLDS.pushup.phaseAnglesSummary,
+    jointLogic: BIOMECHANICS_THRESHOLDS.pushup.jointLogicSummary,
     icon: Dumbbell,
   },
   situp: {
@@ -142,9 +148,8 @@ const MODULE_TECHNICAL_META: Record<
     focusBadge: "Gövde-Kalça Açısı",
     accentPill:
       "border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300",
-    phaseAngles: "Başlangıç ≥102° • Kalkış ≤72° • Diz 60°–130°",
-    jointLogic:
-      "Omuz–Kalça–Diz kapanış açısı (≤72° tam kalkış, 73°–91° eksik tekrar) ve Kalça–Diz–Ayak Bileği sabitliği ölçülür.",
+    phaseAngles: BIOMECHANICS_THRESHOLDS.situp.phaseAnglesSummary,
+    jointLogic: BIOMECHANICS_THRESHOLDS.situp.jointLogicSummary,
     icon: Activity,
   },
   plank: {
@@ -152,9 +157,8 @@ const MODULE_TECHNICAL_META: Record<
     focusBadge: "Doğru Form Süresi",
     accentPill:
       "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
-    phaseAngles: "Geçerli Hiza 152°–180° • Dirsek 78°–105°",
-    jointLogic:
-      "Omuz–Kalça–Ayak Bileği doğrusal hizası (152°–180° aralığında süre artar; 350 ms sapmada duraklar) ve dirsek desteği ölçülür.",
+    phaseAngles: BIOMECHANICS_THRESHOLDS.plank.phaseAnglesSummary,
+    jointLogic: BIOMECHANICS_THRESHOLDS.plank.jointLogicSummary,
     icon: Timer,
   },
   basketball_ft: {
@@ -162,9 +166,8 @@ const MODULE_TECHNICAL_META: Record<
     focusBadge: "Serbest Atış Mekaniği",
     accentPill:
       "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300",
-    phaseAngles: "Yükleme Dirsek 70°–105° / Diz 100°–135° • Bırakış >155°",
-    jointLogic:
-      "Hazırlıkta diz+dirsek yüklemesi sonrası dirsek >155°, diz >142° ve bileğin omuz/burun üstüne çıkışıyla atış sayılır.",
+    phaseAngles: BIOMECHANICS_THRESHOLDS.basketball_ft.phaseAnglesSummary,
+    jointLogic: BIOMECHANICS_THRESHOLDS.basketball_ft.jointLogicSummary,
     icon: CircleDot,
   },
   tennis_serve: {
@@ -172,9 +175,8 @@ const MODULE_TECHNICAL_META: Record<
     focusBadge: "Servis & Uzanım",
     accentPill:
       "border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-300",
-    phaseAngles: "Temas Tepesi >160° • Takip İnişi <145°",
-    jointLogic:
-      "El bileği burun üstündeyken dirsek >160° temas uzanımı ve ardından bilek omuz altına inerken <145° takip fazı izlenir.",
+    phaseAngles: BIOMECHANICS_THRESHOLDS.tennis_serve.phaseAnglesSummary,
+    jointLogic: BIOMECHANICS_THRESHOLDS.tennis_serve.jointLogicSummary,
     icon: Target,
   },
   dart_throw: {
@@ -182,9 +184,8 @@ const MODULE_TECHNICAL_META: Record<
     focusBadge: "Omuz Sabitliği",
     accentPill:
       "border-slate-300 bg-slate-100 text-slate-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200",
-    phaseAngles: "Kurulum 65°–95° • Bırakış >145° • Omuz Δy <0.045",
-    jointLogic:
-      "Omuz–Dirsek–Bilek kurulumundan >145° öne açılımı ile dikey omuz stabilitesi ve Omuz–Kalça–Ayak Bileği dengesi izlenir.",
+    phaseAngles: BIOMECHANICS_THRESHOLDS.dart_throw.phaseAnglesSummary,
+    jointLogic: BIOMECHANICS_THRESHOLDS.dart_throw.jointLogicSummary,
     icon: Crosshair,
   },
 };

@@ -28,23 +28,23 @@ export const metadata: Metadata = {
 
 const PRIVACY_PILLARS = [
   {
-    title: "1. Cihaz İçi (Edge) Görüntü İşleme",
-    desc: "Canlı analiz sırasında kamera görüntünüz yalnızca tarayıcınızın yerel belleğinde MediaPipe ile işlenir. Video akışı hiçbir harici sunucuya veya bulut depolamaya yüklenmez.",
+    title: "1. Cihaz İçi (Edge) Kamera ve Video İşleme",
+    desc: "Canlı kamera görüntünüz veya seçtiğiniz yerel video dosyaları yalnızca tarayıcınızın yerel belleğinde MediaPipe ile işlenir. Ham video akışı veya görüntü kareleri hiçbir sunucuya yüklenmez.",
     icon: CameraOff,
   },
   {
-    title: "2. Yerel Oturum Saklama (Şeffaf Depolama)",
-    desc: "Kaydettiğiniz antrenman özetleri (tarih, tekrar, form skoru, ölçülen eklem açıları ve tespit edilen hatalar) tarayıcınızın yerel depolama alanında (localStorage) tutulur ve istediğiniz an tek tek veya topluca silinebilir.",
+    title: "2. Bireysel ve Kurumsal Veri Saklama Ayrımı",
+    desc: "Bireysel modda antrenman özetleriniz (tarih, tekrar, doğru form süresi, eklem açıları ve tespit edilen hatalar) yalnızca tarayıcınızın yerel depolama alanında (localStorage) saklanır. Kurumsal çalışma alanında oturum özetleri kimlik doğrulamalı ve kiracıya (organizationId) izole edilmiş PostgreSQL veritabanında tutulur; kurumlar birbirinin verisine erişemez.",
     icon: HardDrive,
   },
   {
-    title: "3. İstemci Tarafında PDF Raporlama",
-    desc: "Antrenman geçmişinden indirilen PDF belgeleri doğrudan tarayıcınız içinde üretilir; rapor üretimi için üçüncü taraf bir sunucuya kişisel veri gönderilmez.",
+    title: "3. İstemci Tarafında PDF Raporlama ve Silme Hakkı",
+    desc: "Antrenman geçmişi ve gelişim ekranından indirilen/yazdırılan PDF belgeleri doğrudan tarayıcınızda üretilir. Kullanıcılar kayıtlarını diledikleri an tek tek silebilir veya yerel geçmişi tamamen temizleyebilir.",
     icon: FileCheck2,
   },
   {
-    title: "4. Uydurulmamış Ölçüm ve Veri Bütünlüğü",
-    desc: "Sistem yalnızca seans sırasında gerçekten ölçtüğü eklem açılarını, süreleri ve hataları kaydeder. Ölçülmeyen alanlar raporlarda varsayımsal değerlerle doldurulmaz.",
+    title: "4. İzinsiz Paylaşım Yok & Uydurulmamış Ölçüm",
+    desc: "Oturum özetleriniz üçüncü taraflarla paylaşılmaz. Sistem yalnızca gerçekte ölçtüğü eklem açılarını, süreleri ve hataları kaydeder; ölçülmeyen alanlar raporlarda 'Ölçülmedi' olarak belirtilir.",
     icon: Lock,
   },
 ];

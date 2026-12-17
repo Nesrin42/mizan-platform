@@ -1,3 +1,4 @@
+import { BIOMECHANICS_THRESHOLDS } from "./biomechanicsThresholds";
 import { EXERCISES } from "./exercises";
 import type {
   JointMetricReading,
@@ -35,6 +36,7 @@ export interface StrengthMovementState {
   lastCueAtMs: number | null;
   lastCueKind: string | null;
   baselineAngle?: number | null;
+  neckPullFrames?: number;
 }
 
 export interface StrengthJointAngles {
@@ -52,6 +54,7 @@ export interface StrengthBodyPoints {
   hip: PoseLandmark;
   knee: PoseLandmark;
   ankle: PoseLandmark;
+  nose?: PoseLandmark;
 }
 
 export interface StrengthEvaluationInput {
@@ -117,14 +120,14 @@ const STRENGTH_PROFILES: Record<StrengthExerciseId, StrengthProfile> = {
     primaryMetricId: "elbow",
     postureMetricId: "torso",
     auxMetricId: "shoulder",
-    readyThreshold: 148,
-    descentEnterThreshold: 136,
-    targetDepthMax: 95,
-    incompleteMinExcursion: 128,
+    readyThreshold: BIOMECHANICS_THRESHOLDS.pushup.readyThreshold,
+    descentEnterThreshold: BIOMECHANICS_THRESHOLDS.pushup.descentEnterThreshold,
+    targetDepthMax: BIOMECHANICS_THRESHOLDS.pushup.targetDepthMax,
+    incompleteMinExcursion: BIOMECHANICS_THRESHOLDS.pushup.incompleteMinExcursion + 1,
     minRepDurationMs: 320,
     minCooldownBetweenRepsMs: 350,
-    postureMinAngle: 158,
-    postureMaxAngle: 180,
+    postureMinAngle: BIOMECHANICS_THRESHOLDS.pushup.torsoTargetMin,
+    postureMaxAngle: BIOMECHANICS_THRESHOLDS.pushup.torsoTargetMax,
     smoothingTauSec: 0.022,
   },
   situp: {
@@ -132,23 +135,23 @@ const STRENGTH_PROFILES: Record<StrengthExerciseId, StrengthProfile> = {
     primaryMetricId: "torso",
     postureMetricId: "knee",
     auxMetricId: "shoulder",
-    readyThreshold: 102,
-    descentEnterThreshold: 96,
-    targetDepthMax: 72,
-    incompleteMinExcursion: 92,
+    readyThreshold: BIOMECHANICS_THRESHOLDS.situp.readyThreshold,
+    descentEnterThreshold: BIOMECHANICS_THRESHOLDS.situp.descentEnterThreshold,
+    targetDepthMax: BIOMECHANICS_THRESHOLDS.situp.targetDepthMax,
+    incompleteMinExcursion: BIOMECHANICS_THRESHOLDS.situp.incompleteMinExcursion + 1,
     minRepDurationMs: 260,
     minCooldownBetweenRepsMs: 350,
-    postureMinAngle: 60,
-    postureMaxAngle: 130,
+    postureMinAngle: BIOMECHANICS_THRESHOLDS.situp.kneeTargetMin,
+    postureMaxAngle: BIOMECHANICS_THRESHOLDS.situp.kneeTargetMax,
     smoothingTauSec: 0.025,
   },
   plank: {
     kind: "hold",
     primaryMetricId: "torso",
     auxMetricIds: ["elbow", "shoulder"],
-    validMinAngle: 152,
-    validMaxAngle: 180,
-    graceMs: 350,
+    validMinAngle: BIOMECHANICS_THRESHOLDS.plank.torsoTargetMin,
+    validMaxAngle: BIOMECHANICS_THRESHOLDS.plank.torsoTargetMax,
+    graceMs: BIOMECHANICS_THRESHOLDS.plank.graceMs,
     smoothingTauSec: 0.12,
   },
 };
@@ -180,6 +183,7 @@ export function createInitialStrengthState(
     lastCueAtMs: null,
     lastCueKind: null,
     baselineAngle: null,
+    neckPullFrames: 0,
   };
 }
 
@@ -476,8 +480,8 @@ function evaluateDynamicStrength(
         if (state.faultConfirmFrames >= 4) {
           const msg =
             exerciseId === "pushup"
-              ? "Kalçanı düşürme, omuz-kalça-ayak bileğini düz tut."
-              : "Diz açısını 75° ile 110° arasında sabit tut.";
+              ? "Kalçanı ve belini düşürme, omuz-kalça-ayak bileğini düz tut."
+              : `Diz açısını ${profile.postureMinAngle}° ile ${profile.postureMaxAngle}° arasında sabit tut.`;
           cue = emitThrottledCue(
             state,
             "idle_posture_warn",
@@ -506,8 +510,8 @@ function evaluateDynamicStrength(
         state.formFaultTriggeredDuringRep = true;
         const msg =
           exerciseId === "pushup"
-            ? "Kalçanı düşürme, omuz-kalça-ayak bileğini düz tut."
-            : "Diz açısını 75° ile 110° arasında sabit tut.";
+            ? "Kalçanı ve belini düşürme, omuz-kalça-ayak bileğini düz tut."
+            : `Diz açısını ${profile.postureMinAngle}° ile ${profile.postureMaxAngle}° arasında sabit tut.`;
         cue = emitThrottledCue(
           state,
           "active_posture_warn",
@@ -733,6 +737,27 @@ function evaluateSitupStrength(
     (points.ankle.visibility ?? 1) >= 0.3 &&
     (posture < profile.postureMinAngle || posture > profile.postureMaxAngle);
 
+  const torsoSpan = Math.hypot(
+    points.shoulder.x - points.hip.x,
+    points.shoulder.y - points.hip.y
+  );
+  const neckPoint = points.nose;
+  const isWristNearHeadAndTight =
+    Boolean(neckPoint) &&
+    (neckPoint?.visibility ?? 0) >= 0.35 &&
+    (points.wrist.visibility ?? 0) >= 0.35 &&
+    torsoSpan > 0.04 &&
+    Math.hypot(points.wrist.x - neckPoint!.x, points.wrist.y - neckPoint!.y) <=
+      torsoSpan * BIOMECHANICS_THRESHOLDS.situp.neckPullWristNoseRatioMax &&
+    angles.elbowAngle <= BIOMECHANICS_THRESHOLDS.situp.neckPullElbowMax;
+
+  if (state.stage !== "idle" && isWristNearHeadAndTight) {
+    state.neckPullFrames = (state.neckPullFrames ?? 0) + 1;
+  } else {
+    state.neckPullFrames = 0;
+  }
+  const isNeckPullFaultNow = (state.neckPullFrames ?? 0) >= 3;
+
   // Sırtüstü yatış baz açısını dinamik öğren (dizler yakın tutulduğunda 94°-108° arasında da çalışabilmesi için)
   const currentBaseline = state.baselineAngle ?? primary;
   if (state.stage === "idle" && primary >= 92) {
@@ -782,7 +807,7 @@ function evaluateSitupStrength(
             state,
             "idle_posture_warn",
             {
-              message: "Diz açısını 75° ile 110° arasında sabit tut.",
+              message: `Diz açısını ${profile.postureMinAngle}° ile ${profile.postureMaxAngle}° arasında sabit tut.`,
               severity: "info",
             },
             timestampMs
@@ -797,7 +822,20 @@ function evaluateSitupStrength(
       state.peakAngle === null ? primary : Math.min(state.peakAngle, primary);
     state.minPostureDuringRep = Math.min(state.minPostureDuringRep, posture);
 
-    if (isKneeFaultNow) {
+    if (isNeckPullFaultNow) {
+      state.formFaultTriggeredDuringRep = true;
+      cue = emitThrottledCue(
+        state,
+        "situp_neck_pull",
+        {
+          message:
+            "Boyundan çekme algılandı: Ellerini şakaklarına hafif koy veya göğsünde çaprazla.",
+          severity: "warning",
+        },
+        timestampMs,
+        3600
+      );
+    } else if (isKneeFaultNow) {
       state.faultConfirmFrames += 1;
       if (state.faultConfirmFrames >= 4) {
         state.formFaultTriggeredDuringRep = true;
@@ -805,7 +843,7 @@ function evaluateSitupStrength(
           state,
           "active_posture_warn",
           {
-            message: "Diz açısını 75° ile 110° arasında sabit tut.",
+            message: `Diz açısını ${profile.postureMinAngle}° ile ${profile.postureMaxAngle}° arasında sabit tut.`,
             severity: "info",
           },
           timestampMs
@@ -872,7 +910,7 @@ function evaluateSitupStrength(
               "rep_complete",
               hadFormFault
                 ? {
-                    message: `Mekik sayıldı (${peak}°); diz açısını 75°–110° arasında sabit tut.`,
+                    message: `Mekik sayıldı (${peak}°); boyun ve diz hizanı (${profile.postureMinAngle}°–${profile.postureMaxAngle}°) koru.`,
                     severity: "warning",
                   }
                 : {

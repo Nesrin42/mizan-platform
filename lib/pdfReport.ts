@@ -1,4 +1,5 @@
 import type {
+  Column,
   Content,
   TableCell,
   TDocumentDefinitions,
@@ -59,6 +60,65 @@ async function getPdfMakeClient() {
     vfsInitialized = true;
   }
   return pdfMake;
+}
+
+function buildMizanVectorLogo(): Column {
+  return {
+    width: 34,
+    canvas: [
+      {
+        type: "rect",
+        x: 0,
+        y: 0,
+        w: 30,
+        h: 30,
+        r: 6,
+        color: "#1e3a8a",
+      },
+      {
+        type: "line",
+        x1: 7,
+        y1: 21,
+        x2: 15,
+        y2: 9,
+        lineWidth: 2,
+        lineColor: "#60a5fa",
+      },
+      {
+        type: "line",
+        x1: 15,
+        y1: 9,
+        x2: 23,
+        y2: 21,
+        lineWidth: 2,
+        lineColor: "#ffffff",
+      },
+      {
+        type: "ellipse",
+        x: 15,
+        y: 9,
+        r1: 2.3,
+        r2: 2.3,
+        color: "#f97316",
+      },
+      {
+        type: "ellipse",
+        x: 7,
+        y: 21,
+        r1: 2,
+        r2: 2,
+        color: "#93c5fd",
+      },
+      {
+        type: "ellipse",
+        x: 23,
+        y: 21,
+        r1: 2,
+        r2: 2,
+        color: "#93c5fd",
+      },
+    ],
+  };
 }
 
 /**
@@ -178,6 +238,101 @@ export function buildWorkoutPdfDefinition(
     session.notes?.trim() ||
     "Genel özet kaydı bulunmuyor.";
 
+  const hasMeasuredAccuracy =
+    typeof session.correctReps === "number" &&
+    typeof session.incorrectReps === "number" &&
+    session.correctReps + session.incorrectReps > 0;
+  const accuracyPct = hasMeasuredAccuracy
+    ? Math.round(
+        (session.correctReps! /
+          (session.correctReps! + session.incorrectReps!)) *
+          100
+      )
+    : null;
+
+  const measuredMetrics = (session.metricsSummary ?? []).filter(
+    (m) => m.avgAngle !== null
+  );
+  const inRangeMetrics = measuredMetrics.filter(
+    (m) =>
+      m.avgAngle !== null &&
+      m.avgAngle >= m.targetMin &&
+      m.avgAngle <= m.targetMax
+  );
+  const outOfRangeMetrics = measuredMetrics.filter(
+    (m) =>
+      m.avgAngle !== null &&
+      (m.avgAngle < m.targetMin || m.avgAngle > m.targetMax)
+  );
+
+  const scoreTierText =
+    session.formScore >= 85
+      ? "Yüksek form tutarlılığı"
+      : session.formScore >= 70
+      ? "Orta-iyi form kararlılığı"
+      : "Geliştirilmesi gereken mekanik tutarlılık";
+
+  const perfParts: string[] = [
+    `Ölçülen ortalama form puanı ${session.formScore}/100 (${scoreTierText}).`,
+  ];
+  if (accuracyPct !== null) {
+    perfParts.push(
+      `Tekrar doğruluk oranı %${accuracyPct} (${session.correctReps} doğru, ${session.incorrectReps} eksik/hatalı).`
+    );
+  }
+  if (measuredMetrics.length > 0) {
+    perfParts.push(
+      `İzlenen ${measuredMetrics.length} eklem açısı göstergesinden ${inRangeMetrics.length} tanesi ortalama bazda hedef aralık içinde kaldı.`
+    );
+  } else {
+    perfParts.push(
+      "Ayrıntılı eklem açısı dağılımı (min/maks) bu kayıtta ölçülmediğinden yalnızca genel form skoru raporlanmıştır."
+    );
+  }
+
+  const recommendations: string[] = [];
+  if (session.detectedErrors && session.detectedErrors.length > 0) {
+    for (const err of session.detectedErrors.slice(0, 4)) {
+      recommendations.push(`Tespit edilen hata odağı (${err}): Tekrar hızını yavaşlatıp ilgili fazda form kontrolünü koruyun.`);
+    }
+  }
+  for (const m of outOfRangeMetrics.slice(0, 3)) {
+    recommendations.push(
+      `${m.label} ortalaması ${m.avgAngle}${m.unit} ölçüldü (hedef ${m.targetMin}–${m.targetMax}${m.unit}); bir sonraki oturumda hedef açı bandına odaklanın.`
+    );
+  }
+  if (recommendations.length === 0) {
+    if (measuredMetrics.length > 0 || session.formScore > 0) {
+      recommendations.push(
+        "Ölçülen göstergelerde kritik teknik hata görülmedi; mevcut hareket temposunu ve açı aralığını koruyarak hacmi kademeli artırabilirsiniz."
+      );
+    } else {
+      recommendations.push("Bu oturum için ayrıntılı öneri üretilebilecek eklem sapması ölçülmedi.");
+    }
+  }
+
+  const primaryMeasured = measuredMetrics[0];
+  const primaryRange3D =
+    primaryMeasured &&
+    primaryMeasured.minAngle !== null &&
+    primaryMeasured.maxAngle !== null
+      ? `${primaryMeasured.label}: ${primaryMeasured.minAngle}° – ${primaryMeasured.maxAngle}° (ort. ${primaryMeasured.avgAngle}°)`
+      : session.avgPrimaryAngle !== null
+      ? `Birincil ortalama açı: ${session.avgPrimaryAngle}°`
+      : "Ölçülmedi";
+
+  const activeSideLabel =
+    session.activeSide === "left"
+      ? "Sol Taraf"
+      : session.activeSide === "right"
+      ? "Sağ Taraf"
+      : "Ölçülmedi";
+
+  const threeDJointLabel =
+    typeof session.tracked3DJointCount === "number"
+      ? `${session.tracked3DJointCount} eklem noktası (MediaPipe 3B iskelet oturum boyunca izlendi)`
+      : "3B iskelet örnekleme kaydı bulunmuyor";
+
   const content: Content[] = [
     {
       table: {
@@ -185,27 +340,34 @@ export function buildWorkoutPdfDefinition(
         body: [
           [
             {
-              stack: [
+              columns: [
+                buildMizanVectorLogo(),
                 {
-                  text: headerKicker.toUpperCase(),
-                  fontSize: 9,
-                  bold: true,
-                  color: "#f97316",
-                  characterSpacing: 0.8,
-                },
-                {
-                  text: session.exerciseLabel,
-                  fontSize: 20,
-                  bold: true,
-                  color: "#ffffff",
-                  margin: [0, 4, 0, 2],
-                },
-                {
-                  text: `${formatDateTimeTr(session.dateIso)}${
-                    resolvedAthleteName ? `  •  Sporcu: ${resolvedAthleteName}` : ""
-                  }`,
-                  fontSize: 10,
-                  color: "#cbd5e1",
+                  width: "*",
+                  margin: [10, 0, 0, 0],
+                  stack: [
+                    {
+                      text: headerKicker.toUpperCase(),
+                      fontSize: 9,
+                      bold: true,
+                      color: "#60a5fa",
+                      characterSpacing: 0.8,
+                    },
+                    {
+                      text: session.exerciseLabel,
+                      fontSize: 20,
+                      bold: true,
+                      color: "#ffffff",
+                      margin: [0, 3, 0, 2],
+                    },
+                    {
+                      text: `${formatDateTimeTr(session.dateIso)}${
+                        resolvedAthleteName ? `  •  Sporcu: ${resolvedAthleteName}` : ""
+                      }`,
+                      fontSize: 10,
+                      color: "#cbd5e1",
+                    },
+                  ],
                 },
               ],
               fillColor: "#0f172a",
@@ -332,6 +494,70 @@ export function buildWorkoutPdfDefinition(
             {
               text: summaryContent,
               style: "bodyText",
+              fillColor: "#f8fafc",
+              margin: [10, 8, 10, 8],
+            },
+          ],
+        ],
+      },
+      layout: {
+        hLineColor: () => "#e2e8f0",
+        vLineColor: () => "#e2e8f0",
+      },
+      margin: [0, 6, 0, 14],
+    },
+    {
+      text: "Performans Değerlendirmesi ve 3B Analiz Özeti",
+      style: "sectionTitle",
+    },
+    {
+      table: {
+        widths: ["*", "*"],
+        body: [
+          [
+            {
+              stack: [
+                { text: "PERFORMANS DEĞERLENDİRMESİ", style: "kpiLabel" },
+                { text: perfParts.join(" "), style: "bodyText" },
+              ],
+              fillColor: "#f8fafc",
+              margin: [10, 8, 10, 8],
+            },
+            {
+              stack: [
+                { text: "3B İSKELET ANALİZ ÖZETİ", style: "kpiLabel" },
+                {
+                  text: `Takip Kapsamı: ${threeDJointLabel}\nBaskın Taraf: ${activeSideLabel}\nBirincil Hareket Aralığı: ${primaryRange3D}\nGizlilik: Ham 3B poz koordinatları cihaz içinde işlenir; sunucuda ham kare tutulmaz.`,
+                  style: "bodyText",
+                },
+              ],
+              fillColor: "#eff6ff",
+              margin: [10, 8, 10, 8],
+            },
+          ],
+        ],
+      },
+      layout: {
+        hLineColor: () => "#cbd5e1",
+        vLineColor: () => "#cbd5e1",
+      },
+      margin: [0, 6, 0, 14],
+    },
+    {
+      text: "Ölçümlere Dayalı Gelişim Önerileri",
+      style: "sectionTitle",
+    },
+    {
+      table: {
+        widths: ["*"],
+        body: [
+          [
+            {
+              ul: recommendations.map((rec) => ({
+                text: rec,
+                style: "bodyText",
+                margin: [0, 2, 0, 2],
+              })),
               fillColor: "#f8fafc",
               margin: [10, 8, 10, 8],
             },
@@ -834,6 +1060,17 @@ export async function downloadWorkoutPdf(
   await created.download(fileName);
 }
 
+export async function printWorkoutPdf(
+  session: WorkoutSession,
+  athlete?: AthleteProfile,
+  brand?: PdfBrandOptions
+): Promise<void> {
+  const pdfMake = await getPdfMakeClient();
+  const docDef = buildWorkoutPdfDefinition(session, athlete, brand);
+  const created = pdfMake.createPdf(docDef);
+  created.print();
+}
+
 export async function downloadProgressPdf(
   sessions: WorkoutSession[],
   brand?: PdfBrandOptions
@@ -846,4 +1083,14 @@ export async function downloadProgressPdf(
 
   const created = pdfMake.createPdf(docDef);
   await created.download(fileName);
+}
+
+export async function printProgressPdf(
+  sessions: WorkoutSession[],
+  brand?: PdfBrandOptions
+): Promise<void> {
+  const pdfMake = await getPdfMakeClient();
+  const docDef = buildProgressPdfDefinition(sessions, brand);
+  const created = pdfMake.createPdf(docDef);
+  created.print();
 }

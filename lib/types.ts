@@ -100,6 +100,8 @@ export interface WorkoutSession {
   metricsSummary?: SessionMetricSummary[];
   detectedErrors?: string[];
   summaryText?: string;
+  activeSide?: "left" | "right";
+  tracked3DJointCount?: number;
   // B2B Çok Kiracılı (Multi-Tenant) Bağlam Alanları
   organizationId?: string;
   athleteId?: string;
