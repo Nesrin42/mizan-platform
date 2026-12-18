@@ -4,8 +4,11 @@ import {
   getSessionCookieOptions,
   SESSION_COOKIE_NAME,
 } from "@/lib/server/auth";
-import { jsonError } from "@/lib/server/http";
-import { checkApiRateLimit } from "@/lib/server/rateLimit";
+import { jsonError, rateLimitErrorResponse } from "@/lib/server/http";
+import {
+  checkApiRateLimit,
+  hashRateLimitIdentifier,
+} from "@/lib/server/rateLimit";
 import { acceptOrgMemberInvite } from "@/lib/server/store";
 
 export async function POST(req: Request) {
@@ -14,10 +17,9 @@ export async function POST(req: Request) {
     windowMs: 300_000,
   });
   if (!rl.allowed) {
-    return jsonError(
+    return rateLimitErrorResponse(
       "Çok fazla deneme yapıldı. Lütfen biraz bekleyin.",
-      429,
-      { retryAfterSeconds: rl.retryAfterSeconds }
+      rl
     );
   }
 
@@ -35,6 +37,22 @@ export async function POST(req: Request) {
 
   if (!token) {
     return jsonError("Davet belirteci eksik.", 400);
+  }
+  const tokenLimit = await checkApiRateLimit(
+    req,
+    "auth_accept_invite_token",
+    {
+      limit: 5,
+      windowMs: 300_000,
+    },
+    undefined,
+    hashRateLimitIdentifier(token)
+  );
+  if (!tokenLimit.allowed) {
+    return rateLimitErrorResponse(
+      "Bu davet bağlantısı için çok fazla deneme yapıldı. Lütfen biraz bekleyin.",
+      tokenLimit
+    );
   }
   if (password.length < 8) {
     return jsonError("Şifre en az 8 karakter olmalıdır.", 400);

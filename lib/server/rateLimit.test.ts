@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { rateLimitErrorResponse } from "./http";
 import {
   checkApiRateLimit,
+  extractClientIp,
   getRateLimitBackendMode,
   hashRateLimitIdentifier,
   InMemorySlidingWindowLimiter,
+  resetApiRateLimit,
   UpstashRedisRateLimitAdapter,
 } from "./rateLimit";
 
@@ -12,47 +15,96 @@ describe("rateLimit güvenlik testleri", () => {
     vi.unstubAllEnvs();
   });
 
-  it("IP ve hesap anahtarlarını ayrı kovalarda sınırlar", async () => {
+  it("x-vercel-forwarded-for başlığına öncelik verir ve geçersiz IP girdisini reddeder", () => {
+    const reqVercel = new Request("https://example.com/api/auth/login", {
+      headers: {
+        "x-forwarded-for": "1.2.3.4",
+        "x-real-ip": "5.6.7.8",
+        "x-vercel-forwarded-for": "198.51.100.42",
+      },
+    });
+    expect(extractClientIp(reqVercel)).toBe("198.51.100.42");
+
+    const reqSpoof = new Request("https://example.com/api/auth/login", {
+      headers: {
+        "x-forwarded-for": "invalid<script>, 203.0.113.7",
+      },
+    });
+    expect(extractClientIp(reqSpoof)).toBe("203.0.113.7");
+
+    const reqMalformed = new Request("https://example.com/api/auth/login", {
+      headers: { "x-forwarded-for": "not-an-ip-value!!" },
+    });
+    expect(extractClientIp(reqMalformed)).toBe("unknown-ip");
+  });
+
+  it("IP+emailHash kovasını ayrı tutar ve başarılı girişte kovayı sıfırlar", async () => {
     const limiter = new InMemorySlidingWindowLimiter();
-    const req = new Request("https://example.com/api/auth/login", {
-      headers: { "x-forwarded-for": "203.0.113.10" },
+    const reqIp1 = new Request("https://example.com/api/auth/login", {
+      headers: { "x-vercel-forwarded-for": "203.0.113.10" },
+    });
+    const reqIp2 = new Request("https://example.com/api/auth/login", {
+      headers: { "x-vercel-forwarded-for": "203.0.113.99" },
     });
 
     const emailHash = hashRateLimitIdentifier("User@Example.com");
     expect(emailHash).not.toContain("user@example.com");
     expect(emailHash).toHaveLength(16);
 
-    const r1 = await checkApiRateLimit(
-      req,
-      "login_acct",
-      { limit: 2, windowMs: 60_000 },
-      limiter,
-      emailHash
-    );
-    const r2 = await checkApiRateLimit(
-      req,
-      "login_acct",
-      { limit: 2, windowMs: 60_000 },
-      limiter,
-      emailHash
-    );
-    const r3 = await checkApiRateLimit(
-      req,
-      "login_acct",
-      { limit: 2, windowMs: 60_000 },
-      limiter,
-      emailHash
-    );
+    const keyIp1 = `${extractClientIp(reqIp1)}:${emailHash}`;
+    const keyIp2 = `${extractClientIp(reqIp2)}:${emailHash}`;
 
-    expect(r1.allowed).toBe(true);
-    expect(r2.allowed).toBe(true);
-    expect(r3.allowed).toBe(false);
-    expect(r3.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+    await checkApiRateLimit(
+      reqIp1,
+      "auth_login_ip_acct",
+      { limit: 2, windowMs: 60_000 },
+      limiter,
+      keyIp1
+    );
+    await checkApiRateLimit(
+      reqIp1,
+      "auth_login_ip_acct",
+      { limit: 2, windowMs: 60_000 },
+      limiter,
+      keyIp1
+    );
+    const blockedIp1 = await checkApiRateLimit(
+      reqIp1,
+      "auth_login_ip_acct",
+      { limit: 2, windowMs: 60_000 },
+      limiter,
+      keyIp1
+    );
+    expect(blockedIp1.allowed).toBe(false);
+    expect(blockedIp1.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+
+    // Farklı IP'deki meşru kullanıcı aynı hesap kovasında kilitlenmez
+    const allowedIp2 = await checkApiRateLimit(
+      reqIp2,
+      "auth_login_ip_acct",
+      { limit: 2, windowMs: 60_000 },
+      limiter,
+      keyIp2
+    );
+    expect(allowedIp2.allowed).toBe(true);
+
+    // Başarılı giriş sonrasında IP1 kovası sıfırlanır
+    await resetApiRateLimit(reqIp1, "auth_login_ip_acct", limiter, keyIp1);
+    const afterReset = await checkApiRateLimit(
+      reqIp1,
+      "auth_login_ip_acct",
+      { limit: 2, windowMs: 60_000 },
+      limiter,
+      keyIp1
+    );
+    expect(afterReset.allowed).toBe(true);
   });
 
-  it("Upstash Redis yanıtını işler ve bağlantı hatasında bellek içi fallback moduna düşer", async () => {
+  it("Upstash Redis yanıtını ve reset komutunu işler, hata durumunda fallback moduna düşer", async () => {
     const fallback = new InMemorySlidingWindowLimiter();
-    const mockOkFetch: typeof fetch = vi.fn(async () => {
+    const calls: string[] = [];
+    const mockOkFetch: typeof fetch = vi.fn(async (_url, init) => {
+      calls.push(String(init?.body || ""));
       return new Response(JSON.stringify([{ result: [1, 4, 0] }]), {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -70,6 +122,9 @@ describe("rateLimit güvenlik testleri", () => {
       windowMs: 60_000,
     });
     expect(okRes).toEqual({ allowed: true, remaining: 4, retryAfterSeconds: 0 });
+    await adapterOk.reset("auth_login:ip");
+    expect(calls[1]).toContain("DEL");
+    expect(calls[1]).toContain("mizan:rl:auth_login:ip");
 
     const mockFailFetch: typeof fetch = vi.fn(async () => {
       throw new Error("network down");
@@ -90,6 +145,28 @@ describe("rateLimit güvenlik testleri", () => {
     });
     expect(fb1.allowed).toBe(true);
     expect(fb2.allowed).toBe(false);
+    expect(adapterFail.didFallbackOnLastCall()).toBe(true);
+  });
+
+  it("429 yanıtında standart Retry-After ve X-RateLimit-Remaining başlıklarını ekler", async () => {
+    const res = rateLimitErrorResponse("Çok fazla istek", {
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: 42,
+    });
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("42");
+    expect(res.headers.get("X-RateLimit-Remaining")).toBe("0");
+
+    const body = (await res.json()) as {
+      error: string;
+      retryAfterSeconds: number;
+    };
+    expect(body).toEqual({
+      error: "Çok fazla istek",
+      retryAfterSeconds: 42,
+    });
   });
 
   it("Upstash ortam değişkenleri yoksa fallback modunu açıkça raporlar", () => {

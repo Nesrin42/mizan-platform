@@ -7,7 +7,7 @@ import {
   readSessionPayloadFromCookies,
   SESSION_COOKIE_NAME,
 } from "@/lib/server/auth";
-import { jsonError } from "@/lib/server/http";
+import { jsonError, rateLimitErrorResponse } from "@/lib/server/http";
 import { checkApiRateLimit } from "@/lib/server/rateLimit";
 import { getAuthContextByUserId, switchToDemoAccount } from "@/lib/server/store";
 
@@ -40,10 +40,9 @@ export async function POST(req: Request) {
     windowMs: 60_000,
   });
   if (!rl.allowed) {
-    return jsonError(
+    return rateLimitErrorResponse(
       "Çok fazla demo geçiş denemesi yapıldı. Lütfen bekleyin.",
-      429,
-      { retryAfterSeconds: rl.retryAfterSeconds }
+      rl
     );
   }
 

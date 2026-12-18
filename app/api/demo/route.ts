@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { isPlatformAdminEmail } from "@/lib/server/auth";
-import { jsonError, requireApiAuth } from "@/lib/server/http";
+import {
+  jsonError,
+  rateLimitErrorResponse,
+  requireApiAuth,
+} from "@/lib/server/http";
 import { checkApiRateLimit } from "@/lib/server/rateLimit";
 import { createDemoRequestRecord, listDemoRequests } from "@/lib/server/store";
 import { validateDemoRequestInput } from "@/lib/server/validators";
@@ -28,10 +32,9 @@ export async function POST(req: Request) {
     windowMs: 300_000,
   });
   if (!rl.allowed) {
-    return jsonError(
+    return rateLimitErrorResponse(
       "Çok fazla talep gönderildi. Lütfen birkaç dakika sonra tekrar deneyin.",
-      429,
-      { retryAfterSeconds: rl.retryAfterSeconds }
+      rl
     );
   }
 

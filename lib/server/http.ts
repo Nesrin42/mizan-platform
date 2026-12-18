@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { AuthSessionContext, UserRole } from "@/lib/types";
 import { readSessionPayloadFromCookies } from "./auth";
+import type { RateLimitDecision } from "./rateLimit";
 import { getAuthContextByUserId } from "./store";
 
 export type GuardResult =
@@ -16,6 +17,25 @@ export function jsonError(
     { error: message, ...(extra ?? {}) },
     { status }
   );
+}
+
+export function rateLimitErrorResponse(
+  message: string,
+  decision: RateLimitDecision,
+  extra?: Record<string, unknown>
+): NextResponse {
+  const retryAfter = Math.max(1, decision.retryAfterSeconds);
+  const res = NextResponse.json(
+    {
+      error: message,
+      retryAfterSeconds: retryAfter,
+      ...(extra ?? {}),
+    },
+    { status: 429 }
+  );
+  res.headers.set("Retry-After", String(retryAfter));
+  res.headers.set("X-RateLimit-Remaining", String(Math.max(0, decision.remaining)));
+  return res;
 }
 
 export async function requireApiAuth(

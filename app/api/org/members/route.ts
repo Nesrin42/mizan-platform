@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
-import { jsonError, requireApiAuth } from "@/lib/server/http";
+import {
+  jsonError,
+  rateLimitErrorResponse,
+  requireApiAuth,
+} from "@/lib/server/http";
 import { sendOrganizationInviteEmail } from "@/lib/server/mailer";
+import { checkApiRateLimit } from "@/lib/server/rateLimit";
 import {
   inviteOrgMember,
   removeInvitedMemberRollback,
@@ -17,6 +22,34 @@ const ROLE_LABELS: Record<UserRole, string> = {
 export async function POST(req: Request) {
   const guard = await requireApiAuth(["ORG_ADMIN"]);
   if (!guard.ok) return guard.response;
+
+  const actorLimit = await checkApiRateLimit(
+    req,
+    "org_member_invite_actor",
+    { limit: 15, windowMs: 3_600_000 },
+    undefined,
+    `${guard.ctx.organization.id}:${guard.ctx.user.id}`
+  );
+  if (!actorLimit.allowed) {
+    return rateLimitErrorResponse(
+      "Saatlik davet gönderme sınırına ulaşıldı. Lütfen biraz bekleyin.",
+      actorLimit
+    );
+  }
+
+  const orgLimit = await checkApiRateLimit(
+    req,
+    "org_member_invite_org",
+    { limit: 40, windowMs: 86_400_000 },
+    undefined,
+    guard.ctx.organization.id
+  );
+  if (!orgLimit.allowed) {
+    return rateLimitErrorResponse(
+      "Kurum günlük davet gönderme sınırına ulaşıldı.",
+      orgLimit
+    );
+  }
 
   let body: unknown;
   try {

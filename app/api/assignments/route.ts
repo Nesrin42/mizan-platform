@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { jsonError, requireApiAuth } from "@/lib/server/http";
+import {
+  jsonError,
+  rateLimitErrorResponse,
+  requireApiAuth,
+} from "@/lib/server/http";
+import { checkApiRateLimit } from "@/lib/server/rateLimit";
 import {
   createAssignmentForOrg,
   listAssignmentsForOrg,
@@ -24,6 +29,20 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const guard = await requireApiAuth(["ORG_ADMIN", "COACH"]);
   if (!guard.ok) return guard.response;
+
+  const rl = await checkApiRateLimit(
+    req,
+    "assignments_write_org",
+    { limit: 40, windowMs: 60_000 },
+    undefined,
+    `${guard.ctx.organization.id}:${guard.ctx.user.id}`
+  );
+  if (!rl.allowed) {
+    return rateLimitErrorResponse(
+      "Çok fazla program atama isteği gönderildi. Lütfen kısa süre bekleyin.",
+      rl
+    );
+  }
 
   let body: unknown;
   try {

@@ -4,10 +4,12 @@ import {
   getSessionCookieOptions,
   SESSION_COOKIE_NAME,
 } from "@/lib/server/auth";
-import { jsonError } from "@/lib/server/http";
+import { jsonError, rateLimitErrorResponse } from "@/lib/server/http";
 import {
   checkApiRateLimit,
+  extractClientIp,
   hashRateLimitIdentifier,
+  resetApiRateLimit,
 } from "@/lib/server/rateLimit";
 import { authenticateWithPassword } from "@/lib/server/store";
 import { validateLoginInput } from "@/lib/server/validators";
@@ -18,10 +20,9 @@ export async function POST(req: Request) {
     windowMs: 60_000,
   });
   if (!ipLimit.allowed) {
-    return jsonError(
+    return rateLimitErrorResponse(
       "Çok fazla giriş denemesi yapıldı. Lütfen biraz bekleyin.",
-      429,
-      { retryAfterSeconds: ipLimit.retryAfterSeconds }
+      ipLimit
     );
   }
 
@@ -37,22 +38,41 @@ export async function POST(req: Request) {
     return jsonError(parsed.error, 400, { fieldErrors: parsed.fieldErrors });
   }
 
-  const accountKey = hashRateLimitIdentifier(parsed.data.email);
-  const accountLimit = await checkApiRateLimit(
+  const clientIp = extractClientIp(req);
+  const emailHash = hashRateLimitIdentifier(parsed.data.email);
+  const ipEmailKey = `${clientIp}:${emailHash}`;
+
+  const ipAccountLimit = await checkApiRateLimit(
     req,
-    "auth_login_acct",
+    "auth_login_ip_acct",
     {
       limit: 6,
       windowMs: 900_000,
     },
     undefined,
-    accountKey
+    ipEmailKey
   );
-  if (!accountLimit.allowed) {
-    return jsonError(
+  if (!ipAccountLimit.allowed) {
+    return rateLimitErrorResponse(
       "Bu hesap için çok fazla giriş denemesi yapıldı. Lütfen biraz bekleyin.",
-      429,
-      { retryAfterSeconds: accountLimit.retryAfterSeconds }
+      ipAccountLimit
+    );
+  }
+
+  const globalAccountLimit = await checkApiRateLimit(
+    req,
+    "auth_login_acct_global",
+    {
+      limit: 25,
+      windowMs: 900_000,
+    },
+    undefined,
+    emailHash
+  );
+  if (!globalAccountLimit.allowed) {
+    return rateLimitErrorResponse(
+      "Bu hesap için çok fazla giriş denemesi yapıldı. Lütfen biraz bekleyin.",
+      globalAccountLimit
     );
   }
 
@@ -63,6 +83,8 @@ export async function POST(req: Request) {
   if (!auth) {
     return jsonError("E-posta veya şifre hatalı.", 401);
   }
+
+  await resetApiRateLimit(req, "auth_login_ip_acct", undefined, ipEmailKey);
 
   const token = createSessionToken({
     userId: auth.user.id,

@@ -17,6 +17,7 @@ export interface RateLimitStoreAdapter {
     key: string,
     policy: RateLimitPolicy
   ) => Promise<RateLimitDecision> | RateLimitDecision;
+  reset?: (key: string) => Promise<void> | void;
 }
 
 const SLIDING_WINDOW_LUA = `
@@ -85,6 +86,10 @@ export class InMemorySlidingWindowLimiter implements RateLimitStoreAdapter {
       remaining: Math.max(0, policy.limit - active.length),
       retryAfterSeconds: 0,
     };
+  }
+
+  public reset(key: string): void {
+    this.buckets.delete(key);
   }
 }
 
@@ -192,6 +197,28 @@ export class UpstashRedisRateLimitAdapter implements RateLimitStoreAdapter {
       clearTimeout(timer);
     }
   }
+
+  public async reset(key: string): Promise<void> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      await this.fetchImpl(`${this.restUrl}/pipeline`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.restToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify([["DEL", `mizan:rl:${key}`]]),
+        signal: controller.signal,
+        cache: "no-store",
+      });
+    } catch {
+      // Silme hatasında fallback kovası yine temizlenir
+    } finally {
+      clearTimeout(timer);
+      await this.fallback.reset?.(key);
+    }
+  }
 }
 
 const memoryFallbackLimiter = new InMemorySlidingWindowLimiter();
@@ -224,20 +251,40 @@ function resolveDefaultLimiter(): RateLimitStoreAdapter {
   if (isStrictProductionRuntime() && !warnedMissingRedis) {
     warnedMissingRedis = true;
     console.warn(
-      "[MİZAN RateLimit] UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN tanımlı değil; örnek içi bellek fallback hız sınırlayıcı kullanılıyor."
+      "[MİZAN RateLimit] UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN tanımlı değil; tekil örnek içi bellek fallback kullanılıyor (serverless ortamlarda örnekler arasında paylaşılmaz)."
     );
   }
   return memoryFallbackLimiter;
 }
 
+function sanitizeIpCandidate(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const candidate = raw.trim();
+  if (!candidate || candidate.length > 64) return null;
+  return /^[0-9a-fA-F:.]+$/.test(candidate) ? candidate : null;
+}
+
 export function extractClientIp(req: Request): string {
+  // Vercel Edge tarafından doğrulanan istemci IP başlığına öncelik ver
+  const vercelIp = sanitizeIpCandidate(
+    req.headers.get("x-vercel-forwarded-for")?.split(",")[0]
+  );
+  if (vercelIp) return vercelIp;
+
+  const cfIp = sanitizeIpCandidate(req.headers.get("cf-connecting-ip"));
+  if (cfIp) return cfIp;
+
+  const realIp = sanitizeIpCandidate(req.headers.get("x-real-ip"));
+  if (realIp) return realIp;
+
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+    const parts = forwarded.split(",");
+    for (const part of parts) {
+      const cleaned = sanitizeIpCandidate(part);
+      if (cleaned) return cleaned;
+    }
   }
-  const realIp = req.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
   return "unknown-ip";
 }
 
@@ -257,4 +304,14 @@ export async function checkApiRateLimit(
 ): Promise<RateLimitDecision> {
   const id = customIdentifier ?? extractClientIp(req);
   return limiter.consume(`${bucketPrefix}:${id}`, policy);
+}
+
+export async function resetApiRateLimit(
+  req: Request,
+  bucketPrefix: string,
+  limiter: RateLimitStoreAdapter = resolveDefaultLimiter(),
+  customIdentifier?: string
+): Promise<void> {
+  const id = customIdentifier ?? extractClientIp(req);
+  await limiter.reset?.(`${bucketPrefix}:${id}`);
 }
