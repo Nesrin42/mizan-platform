@@ -39,18 +39,6 @@ const EMPTY_POSE_RESULT: PoseLandmarkerResult = {
   close: () => {},
 };
 
-async function isLocalAssetReachable(url: string): Promise<boolean> {
-  if (typeof window === "undefined") return false;
-  try {
-    const res = await fetch(url, { method: "HEAD", cache: "no-store" });
-    if (!res.ok) return false;
-    const contentType = (res.headers.get("content-type") || "").toLowerCase();
-    return !contentType.includes("text/html");
-  } catch {
-    return false;
-  }
-}
-
 async function createPoseLandmarkerWithPaths(
   wasmBaseUrl: string,
   modelAssetPath: string
@@ -83,25 +71,10 @@ async function createPoseLandmarkerWithPaths(
   }
 }
 
-async function resolveWasmBaseUrl(): Promise<string> {
-  const hasLocalWasm = await isLocalAssetReachable(
-    `${LOCAL_MEDIAPIPE_WASM_BASE}/vision_wasm_internal.js`
-  );
-  return hasLocalWasm ? LOCAL_MEDIAPIPE_WASM_BASE : CDN_MEDIAPIPE_WASM_URL;
-}
-
-async function resolveModelAssetPath(
-  complexity: PoseModelComplexity
-): Promise<string> {
-  const spec = MODEL_PATHS[complexity];
-  const hasLocalModel = await isLocalAssetReachable(spec.local);
-  return hasLocalModel ? spec.local : spec.cdn;
-}
-
 /**
  * MediaPipe PoseLandmarker örneğini VIDEO modunda tekil (singleton) olarak başlatır.
- * Önce yerel `/mediapipe/wasm` ve `/mediapipe/models` varlıklarını kullanır,
- * eksik/erişilemez durumda sabitlenmiş (1.3.0) CDN ve modele güvenli fallback yapar.
+ * Ön HEAD kontrolü yapmadan doğrudan yerel `/mediapipe/wasm` ve `/mediapipe/models` varlıklarını yükler;
+ * yükleme başarısız olursa sabitlenmiş (1.3.0) CDN ve modele güvenli fallback yapar.
  * GPU delegesi desteklenmezse otomatik olarak CPU delegesine geçer.
  */
 export async function getPoseLandmarker(
@@ -127,34 +100,23 @@ export async function getPoseLandmarker(
 
   initializingComplexity = complexity;
   initializationPromise = (async () => {
-    const [wasmBaseUrl, modelAssetPath] = await Promise.all([
-      resolveWasmBaseUrl(),
-      resolveModelAssetPath(complexity),
-    ]);
-
+    const spec = MODEL_PATHS[complexity];
     try {
       const instance = await createPoseLandmarkerWithPaths(
-        wasmBaseUrl,
-        modelAssetPath
+        LOCAL_MEDIAPIPE_WASM_BASE,
+        spec.local
       );
       landmarkerInstance = instance;
       activeComplexity = complexity;
       return instance;
-    } catch (localErr) {
-      const cdnModel = MODEL_PATHS[complexity].cdn;
-      if (
-        wasmBaseUrl !== CDN_MEDIAPIPE_WASM_URL ||
-        modelAssetPath !== cdnModel
-      ) {
-        const fallbackInstance = await createPoseLandmarkerWithPaths(
-          CDN_MEDIAPIPE_WASM_URL,
-          cdnModel
-        );
-        landmarkerInstance = fallbackInstance;
-        activeComplexity = complexity;
-        return fallbackInstance;
-      }
-      throw localErr;
+    } catch {
+      const fallbackInstance = await createPoseLandmarkerWithPaths(
+        CDN_MEDIAPIPE_WASM_URL,
+        spec.cdn
+      );
+      landmarkerInstance = fallbackInstance;
+      activeComplexity = complexity;
+      return fallbackInstance;
     }
   })();
 
