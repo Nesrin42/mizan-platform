@@ -17,7 +17,20 @@ export interface RateLimitStoreAdapter {
     key: string,
     policy: RateLimitPolicy
   ) => Promise<RateLimitDecision> | RateLimitDecision;
+  peek?: (
+    key: string,
+    policy: RateLimitPolicy
+  ) => Promise<RateLimitDecision> | RateLimitDecision;
   reset?: (key: string) => Promise<void> | void;
+}
+
+export function resolveRateLimitEnvScope(): string {
+  const raw =
+    process.env.VERCEL_ENV?.trim() ||
+    process.env.NODE_ENV?.trim() ||
+    "local";
+  const cleaned = raw.toLowerCase().replace(/[^a-z0-9_-]/g, "");
+  return cleaned || "local";
 }
 
 const SLIDING_WINDOW_LUA = `
@@ -43,6 +56,28 @@ end
 redis.call('ZADD', key, now_ms, member)
 redis.call('PEXPIRE', key, window_ms)
 return {1, math.max(0, limit - (count + 1)), 0}
+`.trim();
+
+const SLIDING_WINDOW_PEEK_LUA = `
+local key = KEYS[1]
+local window_start = tonumber(ARGV[1])
+local now_ms = tonumber(ARGV[2])
+local limit = tonumber(ARGV[3])
+local window_ms = tonumber(ARGV[4])
+
+redis.call('ZREMRANGEBYSCORE', key, '-inf', window_start)
+local count = redis.call('ZCARD', key)
+if count >= limit then
+  local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+  local oldest_ts = now_ms
+  if oldest[2] then
+    oldest_ts = tonumber(oldest[2])
+  end
+  local retry_ms = math.max(1000, (oldest_ts + window_ms) - now_ms)
+  return {0, 0, retry_ms}
+end
+
+return {1, math.max(0, limit - count), 0}
 `.trim();
 
 /**
@@ -79,6 +114,29 @@ export class InMemorySlidingWindowLimiter implements RateLimitStoreAdapter {
           this.buckets.delete(k);
         }
       }
+    }
+
+    return {
+      allowed: true,
+      remaining: Math.max(0, policy.limit - active.length),
+      retryAfterSeconds: 0,
+    };
+  }
+
+  public peek(key: string, policy: RateLimitPolicy): RateLimitDecision {
+    const now = Date.now();
+    const windowStart = now - policy.windowMs;
+    const existing = this.buckets.get(key) ?? [];
+    const active = existing.filter((ts) => ts > windowStart);
+
+    if (active.length >= policy.limit) {
+      const oldest = active[0] ?? now;
+      const retryAfterMs = Math.max(1000, oldest + policy.windowMs - now);
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterSeconds: Math.ceil(retryAfterMs / 1000),
+      };
     }
 
     return {
@@ -127,15 +185,18 @@ export class UpstashRedisRateLimitAdapter implements RateLimitStoreAdapter {
     return this.lastCallUsedFallback;
   }
 
-  public async consume(
+  private buildNamespacedKey(key: string): string {
+    return `mizan:rl:${resolveRateLimitEnvScope()}:${key}`;
+  }
+
+  private async runLuaDecision(
+    script: string,
     key: string,
-    policy: RateLimitPolicy
+    policy: RateLimitPolicy,
+    args: string[],
+    fallbackFn: () => Promise<RateLimitDecision> | RateLimitDecision
   ): Promise<RateLimitDecision> {
     this.lastCallUsedFallback = false;
-    const now = Date.now();
-    const windowStart = now - policy.windowMs;
-    const member = `${now}-${Math.random().toString(36).slice(2, 10)}`;
-
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
@@ -147,17 +208,7 @@ export class UpstashRedisRateLimitAdapter implements RateLimitStoreAdapter {
           "Content-Type": "application/json",
         },
         body: JSON.stringify([
-          [
-            "EVAL",
-            SLIDING_WINDOW_LUA,
-            "1",
-            `mizan:rl:${key}`,
-            String(windowStart),
-            String(now),
-            String(policy.limit),
-            String(policy.windowMs),
-            member,
-          ],
+          ["EVAL", script, "1", this.buildNamespacedKey(key), ...args],
         ]),
         signal: controller.signal,
         cache: "no-store",
@@ -192,10 +243,46 @@ export class UpstashRedisRateLimitAdapter implements RateLimitStoreAdapter {
           "[MİZAN RateLimit] Dağıtık Redis erişilemedi; güvenli bellek içi yedek moda düşüldü."
         );
       }
-      return this.fallback.consume(key, policy);
+      return fallbackFn();
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  public async consume(
+    key: string,
+    policy: RateLimitPolicy
+  ): Promise<RateLimitDecision> {
+    const now = Date.now();
+    const windowStart = now - policy.windowMs;
+    const member = `${now}-${Math.random().toString(36).slice(2, 10)}`;
+
+    return this.runLuaDecision(
+      SLIDING_WINDOW_LUA,
+      key,
+      policy,
+      [String(windowStart), String(now), String(policy.limit), String(policy.windowMs), member],
+      () => this.fallback.consume(key, policy)
+    );
+  }
+
+  public async peek(
+    key: string,
+    policy: RateLimitPolicy
+  ): Promise<RateLimitDecision> {
+    const now = Date.now();
+    const windowStart = now - policy.windowMs;
+
+    return this.runLuaDecision(
+      SLIDING_WINDOW_PEEK_LUA,
+      key,
+      policy,
+      [String(windowStart), String(now), String(policy.limit), String(policy.windowMs)],
+      () =>
+        this.fallback.peek
+          ? this.fallback.peek(key, policy)
+          : { allowed: true, remaining: policy.limit, retryAfterSeconds: 0 }
+    );
   }
 
   public async reset(key: string): Promise<void> {
@@ -208,7 +295,7 @@ export class UpstashRedisRateLimitAdapter implements RateLimitStoreAdapter {
           Authorization: `Bearer ${this.restToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify([["DEL", `mizan:rl:${key}`]]),
+        body: JSON.stringify([["DEL", this.buildNamespacedKey(key)]]),
         signal: controller.signal,
         cache: "no-store",
       });
@@ -304,6 +391,20 @@ export async function checkApiRateLimit(
 ): Promise<RateLimitDecision> {
   const id = customIdentifier ?? extractClientIp(req);
   return limiter.consume(`${bucketPrefix}:${id}`, policy);
+}
+
+export async function peekApiRateLimit(
+  req: Request,
+  bucketPrefix: string,
+  policy: RateLimitPolicy,
+  limiter: RateLimitStoreAdapter = resolveDefaultLimiter(),
+  customIdentifier?: string
+): Promise<RateLimitDecision> {
+  const id = customIdentifier ?? extractClientIp(req);
+  if (!limiter.peek) {
+    return { allowed: true, remaining: policy.limit, retryAfterSeconds: 0 };
+  }
+  return limiter.peek(`${bucketPrefix}:${id}`, policy);
 }
 
 export async function resetApiRateLimit(

@@ -12,6 +12,7 @@ import { MEDIAPIPE_POSE_CONNECTIONS } from "@/services/poseLandmarkerService";
 export interface LiveSkeleton3DPayload {
   landmarks: PoseLandmark[];
   worldLandmarks?: PoseLandmark[];
+  referenceLandmarks?: PoseLandmark[];
   mirror: boolean;
   activeSide: "left" | "right";
   hasWarning: boolean;
@@ -22,6 +23,8 @@ interface Skeleton3DViewerProps {
   theme: ThemeMode;
   isAnalyzing: boolean;
   poseDetected: boolean;
+  title?: string;
+  referenceLabel?: string;
   subscribeLivePose: (
     listener: (payload: LiveSkeleton3DPayload | null) => void
   ) => () => void;
@@ -80,6 +83,8 @@ interface SharedMaterials {
   baseBone: THREE.MeshStandardMaterial;
   activeBone: THREE.MeshStandardMaterial;
   warningBone: THREE.MeshStandardMaterial;
+  refJoint: THREE.MeshStandardMaterial;
+  refBone: THREE.MeshStandardMaterial;
 }
 
 function syncMaterialPalette(mats: SharedMaterials, mode: ThemeMode): void {
@@ -91,6 +96,8 @@ function syncMaterialPalette(mats: SharedMaterials, mode: ThemeMode): void {
   mats.baseBone.color.setHex(isDark ? 0x94a3b8 : 0x64748b);
   mats.activeBone.color.setHex(isDark ? 0x22d3ee : 0x1d4ed8);
   mats.warningBone.color.setHex(isDark ? 0xf59e0b : 0xf97316);
+  mats.refJoint.color.setHex(isDark ? 0x34d399 : 0x059669);
+  mats.refBone.color.setHex(isDark ? 0x10b981 : 0x10b981);
 }
 
 function Skeleton3DViewerImpl({
@@ -98,16 +105,20 @@ function Skeleton3DViewerImpl({
   theme,
   isAnalyzing,
   poseDetected,
+  title,
+  referenceLabel,
   subscribeLivePose,
 }: Skeleton3DViewerProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglError, setWebglError] = useState(false);
   const [hasSnapshot, setHasSnapshot] = useState(false);
+  const [hasReferenceOverlay, setHasReferenceOverlay] = useState(false);
 
   const exerciseRef = useRef(exerciseId);
   const themeRef = useRef(theme);
   const livePayloadRef = useRef<LiveSkeleton3DPayload | null>(null);
   const hasSnapshotRef = useRef(false);
+  const hasReferenceRef = useRef(false);
   const poseDirtyRef = useRef(false);
   const needsRenderRef = useRef(true);
   const highlightMaskRef = useRef(new Uint8Array(33));
@@ -151,6 +162,13 @@ function Skeleton3DViewerImpl({
       if (hasSnapshotRef.current !== nextHas) {
         hasSnapshotRef.current = nextHas;
         setHasSnapshot(nextHas);
+      }
+      const nextHasRef = Boolean(
+        payload?.referenceLandmarks && payload.referenceLandmarks.length >= 33
+      );
+      if (hasReferenceRef.current !== nextHasRef) {
+        hasReferenceRef.current = nextHasRef;
+        setHasReferenceOverlay(nextHasRef);
       }
     });
   }, [subscribeLivePose]);
@@ -224,6 +242,16 @@ function Skeleton3DViewerImpl({
       baseBone: new THREE.MeshStandardMaterial({ roughness: 0.45 }),
       activeBone: new THREE.MeshStandardMaterial({ roughness: 0.4 }),
       warningBone: new THREE.MeshStandardMaterial({ roughness: 0.4 }),
+      refJoint: new THREE.MeshStandardMaterial({
+        roughness: 0.4,
+        transparent: true,
+        opacity: 0.65,
+      }),
+      refBone: new THREE.MeshStandardMaterial({
+        roughness: 0.45,
+        transparent: true,
+        opacity: 0.52,
+      }),
     };
     syncMaterialPalette(mats, themeRef.current);
     materialsRef.current = mats;
@@ -231,6 +259,7 @@ function Skeleton3DViewerImpl({
     // Tekil geometri + yeniden kullanılan mesh havuzu
     const sphereGeo = new THREE.SphereGeometry(0.024, 12, 10);
     const jointMeshes: THREE.Mesh[] = new Array(33);
+    const refJointMeshes: THREE.Mesh[] = new Array(33);
     for (let i = 0; i < 33; i++) {
       const mesh = new THREE.Mesh(
         sphereGeo,
@@ -239,6 +268,11 @@ function Skeleton3DViewerImpl({
       mesh.visible = false;
       scene.add(mesh);
       jointMeshes[i] = mesh;
+
+      const refMesh = new THREE.Mesh(sphereGeo, mats.refJoint);
+      refMesh.visible = false;
+      scene.add(refMesh);
+      refJointMeshes[i] = refMesh;
     }
 
     const boneCylGeo = new THREE.CylinderGeometry(0.01, 0.01, 1, 6);
@@ -249,9 +283,20 @@ function Skeleton3DViewerImpl({
         scene.add(mesh);
         return { mesh, a: conn.start, b: conn.end };
       });
+    const refBoneMeshes: Array<{ mesh: THREE.Mesh; a: number; b: number }> =
+      MEDIAPIPE_POSE_CONNECTIONS.map((conn) => {
+        const mesh = new THREE.Mesh(boneCylGeo, mats.refBone);
+        mesh.visible = false;
+        scene.add(mesh);
+        return { mesh, a: conn.start, b: conn.end };
+      });
 
     // Kare başına 0 bellek tahsisi için önceden ayrılmış vektör havuzu
     const coords: THREE.Vector3[] = Array.from(
+      { length: 33 },
+      () => new THREE.Vector3()
+    );
+    const refCoords: THREE.Vector3[] = Array.from(
       { length: 33 },
       () => new THREE.Vector3()
     );
@@ -259,6 +304,16 @@ function Skeleton3DViewerImpl({
     const dirVec = new THREE.Vector3();
     const midVec = new THREE.Vector3();
     const visibilityFlags = new Uint8Array(33);
+    const refVisibilityFlags = new Uint8Array(33);
+
+    const hideReferenceSkeleton = () => {
+      for (let i = 0; i < 33; i++) {
+        refJointMeshes[i].visible = false;
+      }
+      for (let i = 0; i < refBoneMeshes.length; i++) {
+        refBoneMeshes[i].mesh.visible = false;
+      }
+    };
 
     const hideSkeleton = () => {
       for (let i = 0; i < 33; i++) {
@@ -267,6 +322,7 @@ function Skeleton3DViewerImpl({
       for (let i = 0; i < boneMeshes.length; i++) {
         boneMeshes[i].mesh.visible = false;
       }
+      hideReferenceSkeleton();
     };
 
     const applyPoseToScene = (payload: LiveSkeleton3DPayload | null) => {
@@ -372,6 +428,63 @@ function Skeleton3DViewerImpl({
           mask[a] === 1 && mask[b] === 1 ? activeBoneMat : mats.baseBone;
         if (mesh.material !== targetMat) mesh.material = targetMat;
       }
+
+      // Referans / kalibrasyon iskeleti varsa ikinci renkle (yeşil) kalça merkezli örtüştür
+      const refLm = payload.referenceLandmarks;
+      if (!refLm || refLm.length < 33) {
+        hideReferenceSkeleton();
+        return;
+      }
+
+      const rHipL = refLm[23];
+      const rHipR = refLm[24];
+      const rHipX = ((rHipL?.x ?? 0.5) + (rHipR?.x ?? 0.5)) * 0.5;
+      const rHipY = ((rHipL?.y ?? 0.5) + (rHipR?.y ?? 0.5)) * 0.5;
+      const rHipZ = ((rHipL?.z ?? 0) + (rHipR?.z ?? 0)) * 0.5;
+
+      for (let i = 0; i < 33; i++) {
+        const pt = refLm[i];
+        const vis = pt?.visibility ?? 1;
+        const visible = vis > 0.2;
+        refVisibilityFlags[i] = visible ? 1 : 0;
+
+        const mesh = refJointMeshes[i];
+        if (!visible) {
+          mesh.visible = false;
+          continue;
+        }
+
+        const pos = refCoords[i];
+        pos.set(
+          (pt.x - rHipX) * scaleXY * mirrorSign,
+          -(pt.y - rHipY) * scaleXY,
+          -((pt.z ?? 0) - rHipZ) * scaleZ
+        );
+        mesh.position.copy(pos);
+        mesh.visible = true;
+        mesh.scale.setScalar(mask[i] === 1 ? 1.15 : 0.8);
+      }
+
+      for (let i = 0; i < refBoneMeshes.length; i++) {
+        const { mesh, a, b } = refBoneMeshes[i];
+        if (refVisibilityFlags[a] === 0 || refVisibilityFlags[b] === 0) {
+          mesh.visible = false;
+          continue;
+        }
+        const va = refCoords[a];
+        const vb = refCoords[b];
+        dirVec.subVectors(vb, va);
+        const len = dirVec.length();
+        if (len < 0.001) {
+          mesh.visible = false;
+          continue;
+        }
+        mesh.visible = true;
+        midVec.addVectors(va, vb).multiplyScalar(0.5);
+        mesh.position.copy(midVec);
+        mesh.scale.set(0.85, len, 0.85);
+        mesh.quaternion.setFromUnitVectors(upVec, dirVec.divideScalar(len));
+      }
     };
 
     let rafId = 0;
@@ -461,7 +574,7 @@ function Skeleton3DViewerImpl({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-xs font-bold text-slate-900 sm:text-sm dark:text-zinc-100">
-                3B Canlı İskelet Modeli (33 Nokta)
+                {title || "3B Canlı İskelet Modeli (33 Nokta)"}
               </h2>
               <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
                 {exerciseLabel}
@@ -528,6 +641,19 @@ function Skeleton3DViewerImpl({
         {!webglError && !isAnalyzing && hasSnapshot && (
           <div className="pointer-events-none absolute top-3 left-3 z-10 rounded-md border border-blue-200 bg-blue-50/95 px-3 py-1.5 text-[11px] font-medium text-blue-900 dark:border-blue-800 dark:bg-zinc-900/95 dark:text-blue-200">
             Analiz durduruldu — son iskelet modeli korunuyor.
+          </div>
+        )}
+
+        {!webglError && hasReferenceOverlay && (
+          <div className="pointer-events-none absolute right-3 bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-white/90 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-200">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-blue-600 dark:bg-sky-400" />
+              <span>Kayıtlı Oturum</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+              <span>{referenceLabel || "Referans İskelet"}</span>
+            </span>
           </div>
         )}
 

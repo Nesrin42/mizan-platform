@@ -12,7 +12,9 @@
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
     "security:demo-audit": "tsx scripts/demo-accounts-audit.ts",
-    "security:verify-redis": "tsx scripts/verify-redis-ratelimit.ts"
+    "security:verify-redis": "tsx scripts/verify-redis-ratelimit.ts",
+    "mediapipe:sync": "node scripts/sync-mediapipe-assets.mjs",
+    "postinstall": "node scripts/sync-mediapipe-assets.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

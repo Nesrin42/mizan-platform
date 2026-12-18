@@ -9,6 +9,7 @@ import {
   checkApiRateLimit,
   extractClientIp,
   hashRateLimitIdentifier,
+  peekApiRateLimit,
   resetApiRateLimit,
 } from "@/lib/server/rateLimit";
 import { authenticateWithPassword } from "@/lib/server/store";
@@ -59,7 +60,9 @@ export async function POST(req: Request) {
     );
   }
 
-  const globalAccountLimit = await checkApiRateLimit(
+  // Küresel hesap kilidini parola öncesi yalnızca oku (başarılı girişler kotayı tüketmesin,
+  // ancak dağıtık hatalı deneme birikimi başarılı bir girişle de sıfırlanmasın).
+  const globalAccountLimit = await peekApiRateLimit(
     req,
     "auth_login_acct_global",
     {
@@ -81,6 +84,16 @@ export async function POST(req: Request) {
     parsed.data.password
   );
   if (!auth) {
+    await checkApiRateLimit(
+      req,
+      "auth_login_acct_global",
+      {
+        limit: 25,
+        windowMs: 900_000,
+      },
+      undefined,
+      emailHash
+    );
     return jsonError("E-posta veya şifre hatalı.", 401);
   }
 

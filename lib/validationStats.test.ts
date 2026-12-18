@@ -28,4 +28,24 @@ describe("validationStats", () => {
     expect(parsed[1].label).toBe("Test 2");
     expect(parsed[1].camera).toBe(118);
   });
+
+  it("boş listede null döner ve başlık satırlı noktalı virgül CSV'yi temiz ayrıştırır", () => {
+    expect(parseValidationCsv("")).toEqual([]);
+    expect(computeValidationStatistics([])).toBeNull();
+
+    const zeroVar = computeValidationStatistics([
+      { reference: 90, camera: 92 },
+      { reference: 90, camera: 92 },
+    ]);
+    expect(zeroVar?.mae).toBe(2);
+    expect(zeroVar?.rmse).toBe(2);
+    expect(zeroVar?.pearsonR).toBeNull();
+
+    const semi = parseValidationCsv(
+      "Etiket;Referans;Kamera\nŞınav 1;85,5;87,0\nMekik 1;60,0;61,5"
+    );
+    expect(semi).toHaveLength(2);
+    expect(semi[0]).toEqual({ label: "Şınav 1", reference: 85.5, camera: 87 });
+    expect(semi[1]).toEqual({ label: "Mekik 1", reference: 60, camera: 61.5 });
+  });
 });

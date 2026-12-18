@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Archived legacy prototype & runtime local store:
     "mizan_v6/**",
     ".mizan-data/**",
+    // Vendored MediaPipe WASM/model assets copied from node_modules:
+    "public/mediapipe/**",
   ]),
 ]);
 

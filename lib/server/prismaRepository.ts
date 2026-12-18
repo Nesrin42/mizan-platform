@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import type {
   AthleteLevel,
   AuditLogEntry,
+  CalibrationProfileRecord,
   DemoRequestRecord,
   ExerciseId,
   MemberStatus,
@@ -17,7 +18,13 @@ import type {
   UserRole,
   WorkoutSession,
 } from "@/lib/types";
+import { buildCalibrationFromSessions } from "@/lib/calibration";
 import { EXERCISES } from "@/lib/exercises";
+import {
+  isSessionMeaningfulForAssignment,
+  selectAutoMatchingAssignment,
+  type CompletedAssignmentInfo,
+} from "./assignmentMatcher";
 import {
   createInviteToken,
   hashPassword,
@@ -26,6 +33,7 @@ import {
 } from "./auth";
 import { getPrismaClient } from "./prisma";
 import { PLAN_QUOTAS } from "./quotas";
+import type { ValidatedCalibrationUpsert } from "./validators";
 
 function toOrganization(row: {
   id: string;
@@ -194,6 +202,52 @@ function toSession(row: {
       row.reviewStatus === "PENDING" || row.reviewStatus === "REVIEWED"
         ? row.reviewStatus
         : undefined,
+  };
+}
+
+function toCalibrationProfile(row: {
+  id: string;
+  organizationId: string;
+  athleteId: string;
+  exerciseKey: string;
+  sampleCount: number;
+  meanAnglesJson: Prisma.JsonValue;
+  stdAnglesJson: Prisma.JsonValue;
+  referenceCurveJson: Prisma.JsonValue | null;
+  sourceSessionIdsJson: Prisma.JsonValue | null;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}): CalibrationProfileRecord {
+  const meanAngles =
+    row.meanAnglesJson &&
+    typeof row.meanAnglesJson === "object" &&
+    !Array.isArray(row.meanAnglesJson)
+      ? (row.meanAnglesJson as Record<string, number>)
+      : {};
+  const stdAngles =
+    row.stdAnglesJson &&
+    typeof row.stdAnglesJson === "object" &&
+    !Array.isArray(row.stdAnglesJson)
+      ? (row.stdAnglesJson as Record<string, number>)
+      : {};
+  return {
+    id: row.id,
+    organizationId: row.organizationId,
+    athleteId: row.athleteId,
+    exerciseKey: row.exerciseKey as ExerciseId,
+    sampleCount: row.sampleCount,
+    meanAngles,
+    stdAngles,
+    referenceCurve: Array.isArray(row.referenceCurveJson)
+      ? (row.referenceCurveJson as number[])
+      : undefined,
+    sourceSessionIds: Array.isArray(row.sourceSessionIdsJson)
+      ? (row.sourceSessionIdsJson as string[])
+      : undefined,
+    isActive: row.isActive,
+    createdAtIso: row.createdAt.toISOString(),
+    updatedAtIso: row.updatedAt.toISOString(),
   };
 }
 
@@ -858,7 +912,11 @@ export async function createSessionForOrgDb(
     "id" | "organizationId" | "coachId" | "athleteName" | "reviewStatus"
   > & { id?: string }
 ): Promise<
-  | { ok: true; session: WorkoutSession }
+  | {
+      ok: true;
+      session: WorkoutSession;
+      completedAssignment?: CompletedAssignmentInfo;
+    }
   | { ok: false; status?: number; error: string }
 > {
   const prisma = getPrismaClient();
@@ -953,8 +1011,12 @@ export async function createSessionForOrgDb(
     summary: `${created.exerciseLabel} (${created.reps} tekrar) oturumu kaydedildi.`,
   });
 
-  // Bağlı program görevi varsa oturumla doğrulanmış olarak otomatik tamamla
-  if (input.assignmentId) {
+  // Bağlı veya aynı sporcu+branşa ait uygun program görevi varsa otomatik tamamla ve ilişkilendir
+  let finalRow = created;
+  let completedAssignment: CompletedAssignmentInfo | undefined;
+  const createdSession = toSession(created);
+
+  if (input.assignmentId && isSessionMeaningfulForAssignment(createdSession)) {
     const targetAsg = await prisma.programAssignment.findFirst({
       where: {
         id: input.assignmentId,
@@ -979,10 +1041,71 @@ export async function createSessionForOrgDb(
         targetId: targetAsg.id,
         summary: `"${targetAsg.title}" görevi analiz oturumu (${created.id}) ile otomatik tamamlandı.`,
       });
+      completedAssignment = {
+        id: targetAsg.id,
+        title: targetAsg.title,
+        exerciseId: targetAsg.exerciseId as ExerciseId,
+        exerciseLabel: targetAsg.exerciseLabel,
+        autoMatched: false,
+      };
+    }
+  } else if (
+    !input.assignmentId &&
+    resolvedAthlete &&
+    isSessionMeaningfulForAssignment(createdSession)
+  ) {
+    const pendingRows = await prisma.programAssignment.findMany({
+      where: {
+        organizationId,
+        athleteId: resolvedAthlete.id,
+        exerciseId: input.exerciseId,
+        status: "assigned",
+      },
+    });
+    const matched = selectAutoMatchingAssignment(
+      pendingRows.map(toAssignment),
+      createdSession
+    );
+    if (matched) {
+      const completedAtIso = new Date().toISOString();
+      const [, updatedSessionRow] = await Promise.all([
+        prisma.programAssignment.update({
+          where: { id: matched.id },
+          data: {
+            status: "completed",
+            completedAtIso,
+          },
+        }),
+        prisma.workoutSession.update({
+          where: { id: created.id },
+          data: { assignmentId: matched.id },
+        }),
+      ]);
+      finalRow = updatedSessionRow;
+      await appendAuditDb(organizationId, {
+        actorId: actor.id,
+        actorName: actor.name,
+        actorRole: actor.role,
+        action: "ASSIGNMENT_AUTO_COMPLETED",
+        targetType: "assignment",
+        targetId: matched.id,
+        summary: `"${matched.title}" görevi sporcu/branş eşleşmesiyle analiz oturumu (${created.id}) üzerinden otomatik tamamlandı.`,
+      });
+      completedAssignment = {
+        id: matched.id,
+        title: matched.title,
+        exerciseId: matched.exerciseId,
+        exerciseLabel: matched.exerciseLabel,
+        autoMatched: true,
+      };
     }
   }
 
-  return { ok: true, session: toSession(created) };
+  return {
+    ok: true,
+    session: toSession(finalRow),
+    ...(completedAssignment ? { completedAssignment } : {}),
+  };
 }
 
 export async function deleteSessionForOrgDb(
@@ -1409,4 +1532,261 @@ export async function cleanupExpiredRetentionRecordsDb(): Promise<{
     sessionsDeleted,
     auditLogsDeleted,
   };
+}
+
+export async function listCalibrationProfilesForAthleteDb(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser,
+  exerciseKey?: ExerciseId
+): Promise<
+  | { ok: true; profiles: CalibrationProfileRecord[] }
+  | { ok: false; status: number; error: string }
+> {
+  const prisma = getPrismaClient();
+  const athlete = await prisma.athleteProfile.findFirst({
+    where: { id: athleteId, organizationId },
+    select: { id: true, userId: true },
+  });
+  if (!athlete) {
+    return { ok: false, status: 404, error: "Sporcu bu kurumda bulunamadı." };
+  }
+  if (actor.role === "ATHLETE" && athlete.userId !== actor.id) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Yalnızca kendi kalibrasyon profilinizi görüntüleyebilirsiniz.",
+    };
+  }
+
+  const rows = await prisma.calibrationProfile.findMany({
+    where: {
+      organizationId,
+      athleteId: athlete.id,
+      ...(exerciseKey ? { exerciseKey } : {}),
+    },
+    orderBy: { updatedAt: "desc" },
+  });
+
+  return { ok: true, profiles: rows.map(toCalibrationProfile) };
+}
+
+export async function upsertCalibrationProfileForAthleteDb(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser,
+  input: ValidatedCalibrationUpsert
+): Promise<
+  | { ok: true; profile: CalibrationProfileRecord }
+  | { ok: false; status: number; error: string }
+> {
+  const prisma = getPrismaClient();
+  const athlete = await prisma.athleteProfile.findFirst({
+    where: { id: athleteId, organizationId },
+    select: { id: true, userId: true, fullName: true },
+  });
+  if (!athlete) {
+    return { ok: false, status: 404, error: "Sporcu bu kurumda bulunamadı." };
+  }
+  if (actor.role === "ATHLETE" && athlete.userId !== actor.id) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Yalnızca kendi kalibrasyon profilinizi güncelleyebilirsiniz.",
+    };
+  }
+
+  let sampleCount = 0;
+  let meanAngles: Record<string, number> = {};
+  let stdAngles: Record<string, number> = {};
+  let referenceCurve: number[] | undefined;
+  let sourceSessionIds: string[] | undefined;
+  const isActive = input.isActive ?? true;
+
+  if (input.mode === "from_sessions") {
+    const dbSessions = await prisma.workoutSession.findMany({
+      where: {
+        organizationId,
+        athleteId: athlete.id,
+        exerciseId: input.exerciseKey,
+        ...(input.sessionIds && input.sessionIds.length > 0
+          ? { id: { in: input.sessionIds } }
+          : {}),
+      },
+      orderBy: { dateIso: "desc" },
+      take: 25,
+    });
+
+    const built = buildCalibrationFromSessions({
+      exerciseKey: input.exerciseKey,
+      sessions: dbSessions.map(toSession),
+      minFormScore: input.minFormScore,
+    });
+    if (!built.ok) {
+      return { ok: false, status: 400, error: built.error };
+    }
+    sampleCount = built.corridor.sampleCount;
+    meanAngles = built.corridor.meanAngles;
+    stdAngles = built.corridor.stdAngles;
+    referenceCurve = built.corridor.referenceCurve;
+    sourceSessionIds = built.corridor.sourceSessionIds;
+  } else {
+    sampleCount = input.sampleCount;
+    meanAngles = input.meanAngles;
+    stdAngles = input.stdAngles;
+    referenceCurve = input.referenceCurve;
+    sourceSessionIds = input.sourceSessionIds;
+  }
+
+  const saved = await prisma.calibrationProfile.upsert({
+    where: {
+      athleteId_exerciseKey: {
+        athleteId: athlete.id,
+        exerciseKey: input.exerciseKey,
+      },
+    },
+    create: {
+      id: `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      organizationId,
+      athleteId: athlete.id,
+      exerciseKey: input.exerciseKey,
+      sampleCount,
+      meanAnglesJson: meanAngles as unknown as Prisma.InputJsonValue,
+      stdAnglesJson: stdAngles as unknown as Prisma.InputJsonValue,
+      referenceCurveJson: referenceCurve
+        ? (referenceCurve as unknown as Prisma.InputJsonValue)
+        : Prisma.DbNull,
+      sourceSessionIdsJson: sourceSessionIds
+        ? (sourceSessionIds as unknown as Prisma.InputJsonValue)
+        : Prisma.DbNull,
+      isActive,
+    },
+    update: {
+      sampleCount,
+      meanAnglesJson: meanAngles as unknown as Prisma.InputJsonValue,
+      stdAnglesJson: stdAngles as unknown as Prisma.InputJsonValue,
+      referenceCurveJson: referenceCurve
+        ? (referenceCurve as unknown as Prisma.InputJsonValue)
+        : Prisma.DbNull,
+      sourceSessionIdsJson: sourceSessionIds
+        ? (sourceSessionIds as unknown as Prisma.InputJsonValue)
+        : Prisma.DbNull,
+      isActive,
+    },
+  });
+
+  await appendAuditDb(organizationId, {
+    actorId: actor.id,
+    actorName: actor.name,
+    actorRole: actor.role,
+    action: "CALIBRATION_UPDATED",
+    targetType: "calibration",
+    targetId: saved.id,
+    summary: `${athlete.fullName} için ${EXERCISES[input.exerciseKey].label} kişisel kalibrasyonu güncellendi (${sampleCount} örnek).`,
+  });
+
+  return { ok: true, profile: toCalibrationProfile(saved) };
+}
+
+export async function toggleCalibrationProfileForAthleteDb(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser,
+  exerciseKey: ExerciseId,
+  isActive: boolean
+): Promise<
+  | { ok: true; profile: CalibrationProfileRecord }
+  | { ok: false; status: number; error: string }
+> {
+  const prisma = getPrismaClient();
+  const athlete = await prisma.athleteProfile.findFirst({
+    where: { id: athleteId, organizationId },
+    select: { id: true, userId: true, fullName: true },
+  });
+  if (!athlete) {
+    return { ok: false, status: 404, error: "Sporcu bu kurumda bulunamadı." };
+  }
+  if (actor.role === "ATHLETE" && athlete.userId !== actor.id) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Yalnızca kendi kalibrasyon profilinizi güncelleyebilirsiniz.",
+    };
+  }
+
+  const existing = await prisma.calibrationProfile.findFirst({
+    where: { organizationId, athleteId: athlete.id, exerciseKey },
+  });
+  if (!existing) {
+    return {
+      ok: false,
+      status: 404,
+      error: "Bu branş için kayıtlı kalibrasyon profili bulunamadı.",
+    };
+  }
+
+  const updated = await prisma.calibrationProfile.update({
+    where: { id: existing.id },
+    data: { isActive },
+  });
+
+  await appendAuditDb(organizationId, {
+    actorId: actor.id,
+    actorName: actor.name,
+    actorRole: actor.role,
+    action: "CALIBRATION_TOGGLED",
+    targetType: "calibration",
+    targetId: updated.id,
+    summary: `${athlete.fullName} (${EXERCISES[exerciseKey].label}) kalibrasyonu ${isActive ? "etkinleştirildi" : "pasife alındı"}.`,
+  });
+
+  return { ok: true, profile: toCalibrationProfile(updated) };
+}
+
+export async function deleteCalibrationProfileForAthleteDb(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser,
+  exerciseKey: ExerciseId
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const prisma = getPrismaClient();
+  const athlete = await prisma.athleteProfile.findFirst({
+    where: { id: athleteId, organizationId },
+    select: { id: true, userId: true, fullName: true },
+  });
+  if (!athlete) {
+    return { ok: false, status: 404, error: "Sporcu bu kurumda bulunamadı." };
+  }
+  if (actor.role === "ATHLETE" && athlete.userId !== actor.id) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Yalnızca kendi kalibrasyon profilinizi silebilirsiniz.",
+    };
+  }
+
+  const existing = await prisma.calibrationProfile.findFirst({
+    where: { organizationId, athleteId: athlete.id, exerciseKey },
+  });
+  if (!existing) {
+    return {
+      ok: false,
+      status: 404,
+      error: "Bu branş için kayıtlı kalibrasyon profili bulunamadı.",
+    };
+  }
+
+  await prisma.calibrationProfile.delete({ where: { id: existing.id } });
+
+  await appendAuditDb(organizationId, {
+    actorId: actor.id,
+    actorName: actor.name,
+    actorRole: actor.role,
+    action: "CALIBRATION_DELETED",
+    targetType: "calibration",
+    targetId: existing.id,
+    summary: `${athlete.fullName} (${EXERCISES[exerciseKey].label}) kalibrasyon profili sıfırlandı.`,
+  });
+
+  return { ok: true };
 }

@@ -404,10 +404,37 @@ export function validateCreateSessionInput(body: unknown): ValidationResult<{
               (f) =>
                 f &&
                 typeof f.tMs === "number" &&
+                Number.isFinite(f.tMs) &&
+                f.tMs >= 0 &&
                 Array.isArray(f.joints) &&
-                f.joints.length === 33
+                f.joints.length === 33 &&
+                f.joints.every(
+                  (j) =>
+                    Array.isArray(j) &&
+                    j.length >= 2 &&
+                    Number.isFinite(Number(j[0])) &&
+                    Number.isFinite(Number(j[1])) &&
+                    Number.isFinite(Number(j[2] ?? 0))
+                )
             )
             .slice(0, 450)
+            .map((f) => ({
+              tMs: Math.round(f.tMs),
+              joints: f.joints.map((j) => [
+                Math.round(Number(j[0]) * 1000) / 1000,
+                Math.round(Number(j[1]) * 1000) / 1000,
+                Math.round(Number(j[2] ?? 0) * 1000) / 1000,
+              ]) as Array<[number, number, number]>,
+              ...(f.activeSide === "left" || f.activeSide === "right"
+                ? { activeSide: f.activeSide }
+                : {}),
+              ...(typeof f.hasWarning === "boolean"
+                ? { hasWarning: f.hasWarning }
+                : {}),
+              ...(typeof f.formScore === "number" && Number.isFinite(f.formScore)
+                ? { formScore: Math.max(0, Math.min(100, Math.round(f.formScore))) }
+                : {}),
+            }))
         : undefined,
       shotOutcome: VALID_SHOT_OUTCOMES.has(trimmedStr(obj.shotOutcome) as ShotOutcome)
         ? (trimmedStr(obj.shotOutcome) as ShotOutcome)
@@ -656,6 +683,161 @@ export function validateUpdateSessionReviewInput(body: unknown): ValidationResul
     data: {
       coachNotes,
       reviewStatus: reviewStatusRaw,
+    },
+  };
+}
+
+export type ValidatedCalibrationUpsert =
+  | {
+      mode: "from_sessions";
+      exerciseKey: ExerciseId;
+      sessionIds?: string[];
+      minFormScore?: number;
+      isActive?: boolean;
+    }
+  | {
+      mode: "manual";
+      exerciseKey: ExerciseId;
+      sampleCount: number;
+      meanAngles: Record<string, number>;
+      stdAngles: Record<string, number>;
+      referenceCurve?: number[];
+      sourceSessionIds?: string[];
+      isActive: boolean;
+    };
+
+function parseAngleMap(
+  raw: unknown
+): Record<string, number> | null {
+  const obj = asObject(raw);
+  if (!obj) return null;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    const num = Number(v);
+    if (!Number.isFinite(num) || num < 0 || num > 360) {
+      return null;
+    }
+    out[k.slice(0, 32)] = Math.round(num * 10) / 10;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+export function isValidExerciseKey(val: string): val is ExerciseId {
+  return VALID_EXERCISES.has(val as ExerciseId);
+}
+
+export function validateCalibrationUpsertInput(
+  body: unknown
+): ValidationResult<ValidatedCalibrationUpsert> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz kalibrasyon verisi." };
+
+  const exerciseKey = trimmedStr(obj.exerciseKey) as ExerciseId;
+  if (!VALID_EXERCISES.has(exerciseKey)) {
+    return { ok: false, error: "Geçersiz branş veya egzersiz anahtarı." };
+  }
+
+  const mode = trimmedStr(obj.mode) || (obj.meanAngles ? "manual" : "from_sessions");
+  if (mode === "from_sessions") {
+    const sessionIds = Array.isArray(obj.sessionIds)
+      ? obj.sessionIds
+          .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+          .slice(0, 10)
+      : undefined;
+    const minFormScoreRaw =
+      obj.minFormScore !== undefined ? Number(obj.minFormScore) : undefined;
+    if (
+      minFormScoreRaw !== undefined &&
+      (!Number.isFinite(minFormScoreRaw) || minFormScoreRaw < 0 || minFormScoreRaw > 100)
+    ) {
+      return { ok: false, error: "Minimum form puanı 0 ile 100 arasında olmalıdır." };
+    }
+    const isActive =
+      typeof obj.isActive === "boolean" ? obj.isActive : true;
+
+    return {
+      ok: true,
+      data: {
+        mode: "from_sessions",
+        exerciseKey,
+        sessionIds,
+        minFormScore:
+          minFormScoreRaw !== undefined ? Math.round(minFormScoreRaw) : undefined,
+        isActive,
+      },
+    };
+  }
+
+  const sampleCount = Number(obj.sampleCount);
+  if (!Number.isFinite(sampleCount) || sampleCount < 3 || sampleCount > 500) {
+    return {
+      ok: false,
+      error: "Kalibrasyon örnek sayısı 3 ile 500 arasında olmalıdır.",
+    };
+  }
+
+  const meanAngles = parseAngleMap(obj.meanAngles);
+  const stdAngles = parseAngleMap(obj.stdAngles);
+  if (!meanAngles || !stdAngles) {
+    return {
+      ok: false,
+      error: "meanAngles ve stdAngles geçerli sayısal eklem açıları içermelidir.",
+    };
+  }
+
+  let referenceCurve: number[] | undefined;
+  if (obj.referenceCurve !== undefined) {
+    if (!Array.isArray(obj.referenceCurve)) {
+      return { ok: false, error: "referenceCurve bir sayı dizisi olmalıdır." };
+    }
+    referenceCurve = obj.referenceCurve
+      .slice(0, 120)
+      .map((n) => Number(n))
+      .filter((n) => Number.isFinite(n) && n >= 0 && n <= 360)
+      .map((n) => Math.round(n * 10) / 10);
+  }
+
+  const sourceSessionIds = Array.isArray(obj.sourceSessionIds)
+    ? obj.sourceSessionIds
+        .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+        .slice(0, 20)
+    : undefined;
+
+  return {
+    ok: true,
+    data: {
+      mode: "manual",
+      exerciseKey,
+      sampleCount: Math.round(sampleCount),
+      meanAngles,
+      stdAngles,
+      referenceCurve,
+      sourceSessionIds,
+      isActive: typeof obj.isActive === "boolean" ? obj.isActive : true,
+    },
+  };
+}
+
+export function validateCalibrationToggleInput(body: unknown): ValidationResult<{
+  exerciseKey: ExerciseId;
+  isActive: boolean;
+}> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz güncelleme verisi." };
+
+  const exerciseKey = trimmedStr(obj.exerciseKey) as ExerciseId;
+  if (!VALID_EXERCISES.has(exerciseKey)) {
+    return { ok: false, error: "Geçersiz branş veya egzersiz anahtarı." };
+  }
+  if (typeof obj.isActive !== "boolean") {
+    return { ok: false, error: "isActive alanı boolean olmalıdır." };
+  }
+
+  return {
+    ok: true,
+    data: {
+      exerciseKey,
+      isActive: obj.isActive,
     },
   };
 }

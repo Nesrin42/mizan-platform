@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { jsonError, requireApiAuth } from "@/lib/server/http";
+import {
+  jsonError,
+  rateLimitErrorResponse,
+  requireApiAuth,
+} from "@/lib/server/http";
+import { checkApiRateLimit } from "@/lib/server/rateLimit";
 import {
   deleteSessionForOrg,
   updateSessionReviewForOrg,
@@ -12,6 +17,20 @@ export async function PATCH(
 ) {
   const guard = await requireApiAuth(["ORG_ADMIN", "COACH"]);
   if (!guard.ok) return guard.response;
+
+  const rl = await checkApiRateLimit(
+    req,
+    "sessions_patch_user",
+    { limit: 60, windowMs: 60_000 },
+    undefined,
+    `${guard.ctx.organization.id}:${guard.ctx.user.id}`
+  );
+  if (!rl.allowed) {
+    return rateLimitErrorResponse(
+      "Çok fazla seans güncelleme isteği gönderildi. Lütfen kısa süre bekleyin.",
+      rl
+    );
+  }
 
   const { id } = await context.params;
   if (!id) return jsonError("Oturum kimliği belirtilmedi.", 400);
@@ -42,11 +61,25 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const guard = await requireApiAuth(["ORG_ADMIN", "COACH"]);
   if (!guard.ok) return guard.response;
+
+  const rl = await checkApiRateLimit(
+    req,
+    "sessions_delete_user",
+    { limit: 30, windowMs: 60_000 },
+    undefined,
+    `${guard.ctx.organization.id}:${guard.ctx.user.id}`
+  );
+  if (!rl.allowed) {
+    return rateLimitErrorResponse(
+      "Çok fazla seans silme isteği gönderildi. Lütfen kısa süre bekleyin.",
+      rl
+    );
+  }
 
   const { id } = await context.params;
   if (!id) return jsonError("Oturum kimliği belirtilmedi.", 400);

@@ -11,8 +11,20 @@ import {
   saveCompletedPlanIds,
   saveWorkoutSessions,
 } from "@/lib/storage";
-import type { AthleteProfile, WorkoutSession } from "@/lib/types";
+import type {
+  AthleteProfile,
+  ExerciseId,
+  WorkoutSession,
+} from "@/lib/types";
 import { useWorkspaceAuth } from "./useWorkspaceAuth";
+
+export interface CompletedAssignmentNotice {
+  id: string;
+  title: string;
+  exerciseId: ExerciseId;
+  exerciseLabel: string;
+  autoMatched: boolean;
+}
 
 const DATA_EVENT = "mizan-data-change";
 const AUTH_EVENT = "mizan-auth-change";
@@ -164,20 +176,36 @@ export function useMizanData() {
   }, []);
 
   const addSession = useCallback(
-    (session: WorkoutSession) => {
+    async (
+      session: WorkoutSession
+    ): Promise<{
+      session: WorkoutSession;
+      completedAssignment?: CompletedAssignmentNotice;
+    } | null> => {
       if (orgKey) {
         cachedServerSessions = [...cachedServerSessions, session];
         window.dispatchEvent(new Event(DATA_EVENT));
-        void fetch("/api/sessions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(session),
-        }).then(async (res) => {
+        try {
+          const res = await fetch("/api/sessions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(session),
+          });
           if (res.ok) {
+            const json = (await res.json()) as {
+              session?: WorkoutSession;
+              completedAssignment?: CompletedAssignmentNotice;
+            };
             await refreshServerSessions(orgKey);
+            return {
+              session: json.session ?? session,
+              completedAssignment: json.completedAssignment,
+            };
           }
-        });
-        return;
+        } catch {
+          // Ağ hatasında yerel anlık önbellek korunur
+        }
+        return null;
       }
 
       const current = loadWorkoutSessions();
@@ -185,6 +213,7 @@ export function useMizanData() {
       saveWorkoutSessions(updated);
       cachedSessionsRaw = null;
       window.dispatchEvent(new Event(DATA_EVENT));
+      return null;
     },
     [orgKey]
   );

@@ -62,5 +62,13 @@ export async function POST(req: Request) {
     return jsonError(result.error, result.status ?? 400);
   }
 
-  return NextResponse.json({ session: result.session }, { status: 201 });
+  return NextResponse.json(
+    {
+      session: result.session,
+      ...(result.completedAssignment
+        ? { completedAssignment: result.completedAssignment }
+        : {}),
+    },
+    { status: 201 }
+  );
 }

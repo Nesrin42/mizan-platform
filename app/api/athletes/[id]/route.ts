@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { jsonError, requireApiAuth } from "@/lib/server/http";
+import {
+  jsonError,
+  rateLimitErrorResponse,
+  requireApiAuth,
+} from "@/lib/server/http";
+import { checkApiRateLimit } from "@/lib/server/rateLimit";
 import {
   getAthleteDetailForOrg,
   updateAthleteForOrg,
@@ -39,6 +44,20 @@ export async function PATCH(
 ) {
   const guard = await requireApiAuth(["ORG_ADMIN", "COACH"]);
   if (!guard.ok) return guard.response;
+
+  const rl = await checkApiRateLimit(
+    req,
+    "athletes_patch_user",
+    { limit: 40, windowMs: 60_000 },
+    undefined,
+    `${guard.ctx.organization.id}:${guard.ctx.user.id}`
+  );
+  if (!rl.allowed) {
+    return rateLimitErrorResponse(
+      "Çok fazla sporcu güncelleme isteği gönderildi. Lütfen kısa süre bekleyin.",
+      rl
+    );
+  }
 
   const { id } = await context.params;
   if (!id) return jsonError("Sporcu kimliği belirtilmedi.", 400);

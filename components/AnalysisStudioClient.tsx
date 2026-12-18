@@ -15,6 +15,7 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
   Square,
   Upload,
   Users,
@@ -25,13 +26,15 @@ import {
 import { Skeleton3DViewer } from "@/components/Skeleton3DViewer";
 import { useTheme } from "@/components/ThemeProvider";
 import { WorkoutHistoryPanel } from "@/components/WorkoutHistoryPanel";
-import { useMizanData } from "@/hooks/useMizanData";
+import { useMizanData, type CompletedAssignmentNotice } from "@/hooks/useMizanData";
 import { usePoseAnalysis } from "@/hooks/usePoseAnalysis";
 import { useScreenWakeLock } from "@/hooks/useScreenWakeLock";
 import { useSpeechFeedback } from "@/hooks/useSpeechFeedback";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST, EXERCISES, isValidExerciseId } from "@/lib/exercises";
+import { isStrengthExerciseId } from "@/lib/strengthMovementEngine";
 import type {
+  CalibrationProfileRecord,
   ExerciseId,
   RosterAthlete,
   ShotOutcome,
@@ -68,6 +71,94 @@ export function AnalysisStudioClient() {
   const [shotOutcome, setShotOutcome] = useState<"" | ShotOutcome>("");
   const [stressProtocol, setStressProtocol] = useState<StressProtocol>("normal");
   const [showCameraTip, setShowCameraTip] = useState(false);
+  const [calibrationProfile, setCalibrationProfile] =
+    useState<CalibrationProfileRecord | null>(null);
+  const [calibrationBusy, setCalibrationBusy] = useState(false);
+  const [calibrationFeedback, setCalibrationFeedback] = useState<string | null>(
+    null
+  );
+  const [completedAssignmentNotice, setCompletedAssignmentNotice] =
+    useState<CompletedAssignmentNotice | null>(null);
+
+  useEffect(() => {
+    if (!authenticated || !selectedAthleteId) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/athletes/${encodeURIComponent(
+            selectedAthleteId
+          )}/calibration?exerciseKey=${encodeURIComponent(selectedExercise)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) {
+          if (!cancelled) setCalibrationProfile(null);
+          return;
+        }
+        const json = (await res.json()) as {
+          profiles?: CalibrationProfileRecord[];
+        };
+        if (!cancelled) {
+          setCalibrationProfile(json.profiles?.[0] ?? null);
+          setCalibrationFeedback(null);
+        }
+      } catch {
+        if (!cancelled) setCalibrationProfile(null);
+      }
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [authenticated, organization?.id, selectedAthleteId, selectedExercise]);
+
+  const activeCalibrationProfile =
+    authenticated &&
+    selectedAthleteId &&
+    calibrationProfile &&
+    calibrationProfile.athleteId === selectedAthleteId &&
+    calibrationProfile.exerciseKey === selectedExercise
+      ? calibrationProfile
+      : null;
+
+  const handleRunCalibration = useCallback(async () => {
+    if (!authenticated || !selectedAthleteId || calibrationBusy) return;
+    setCalibrationBusy(true);
+    setCalibrationFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/athletes/${encodeURIComponent(selectedAthleteId)}/calibration`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            exerciseKey: selectedExercise,
+            mode: "from_sessions",
+          }),
+        }
+      );
+      const json = (await res.json()) as {
+        error?: string;
+        profile?: CalibrationProfileRecord;
+      };
+      if (!res.ok || !json.profile) {
+        setCalibrationFeedback(
+          json.error || "Kalibrasyon oluşturulamadı."
+        );
+      } else {
+        setCalibrationProfile(json.profile);
+        setCalibrationFeedback(
+          `Kişisel koridor ${json.profile.sampleCount} oturumdan güncellendi.`
+        );
+      }
+    } catch {
+      setCalibrationFeedback("Kalibrasyon sırasında ağ hatası oluştu.");
+    } finally {
+      setCalibrationBusy(false);
+    }
+  }, [authenticated, calibrationBusy, selectedAthleteId, selectedExercise]);
 
   useEffect(() => {
     if (!authenticated) {
@@ -102,21 +193,27 @@ export function AnalysisStudioClient() {
 
   const handleSessionComplete = useCallback(
     (session: WorkoutSession) => {
+      setCompletedAssignmentNotice(null);
       const enriched: WorkoutSession = {
         ...session,
         shotOutcome: shotOutcome || undefined,
         stressProtocol,
         assignmentId: queryAssignmentId || undefined,
       };
-      if (authenticated && selectedAthleteId) {
-        addSession({
-          ...enriched,
-          athleteId: selectedAthleteId,
-          coachNotes: sessionTag.trim() || undefined,
-        });
-        return;
-      }
-      addSession(enriched);
+      const payload: WorkoutSession =
+        authenticated && selectedAthleteId
+          ? {
+              ...enriched,
+              athleteId: selectedAthleteId,
+              coachNotes: sessionTag.trim() || undefined,
+            }
+          : enriched;
+
+      void addSession(payload).then((res) => {
+        if (res?.completedAssignment) {
+          setCompletedAssignmentNotice(res.completedAssignment);
+        }
+      });
     },
     [
       addSession,
@@ -136,6 +233,7 @@ export function AnalysisStudioClient() {
     facingMode,
     modelComplexity,
     fatigueDetected,
+    activeWindowInfo,
     videoObjectUrl,
     videoFileName,
     isVideoPlaying,
@@ -180,7 +278,8 @@ export function AnalysisStudioClient() {
     mirrorCamera: profile.mirrorCamera,
     theme,
     targetGoal,
-    onVoiceCue: (msg) => announce(msg),
+    calibrationProfile: activeCalibrationProfile,
+    onVoiceCue: (msg, force) => announce(msg, force),
     onSessionComplete: handleSessionComplete,
   });
 
@@ -342,13 +441,77 @@ export function AnalysisStudioClient() {
             )}
           </div>
 
+          <div className="flex items-center gap-2">
+            {selectedAthleteId && (
+              <div className="flex items-center gap-1.5">
+                <span
+                  title={
+                    activeCalibrationProfile?.isActive
+                      ? `Kişisel hareket koridoru aktif (${activeCalibrationProfile.sampleCount} oturum ortalaması ± standart sapma)`
+                      : "Kişisel kalibrasyon yoksa merkezi biyomekanik eşikler uygulanır."
+                  }
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                    activeCalibrationProfile?.isActive
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                      : "border-slate-200 bg-slate-50 text-slate-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3 w-3" />
+                  <span>
+                    {activeCalibrationProfile?.isActive
+                      ? `Kişisel Koridor (${activeCalibrationProfile.sampleCount} oturum)`
+                      : "Standart Eşik"}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  disabled={isBusy || calibrationBusy}
+                  onClick={() => void handleRunCalibration()}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-blue-600 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                >
+                  {calibrationBusy
+                    ? "Hesaplanıyor..."
+                    : activeCalibrationProfile
+                    ? "Koridoru Yenile"
+                    : "Kalibre Et"}
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowCameraTip((p) => !p)}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+            >
+              <Camera className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+              <span>Kamera Açısı Rehberi</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {calibrationFeedback && (
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+          {calibrationFeedback}
+        </div>
+      )}
+
+      {completedAssignmentNotice && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>
+              İlgili program görevi otomatik tamamlandı:{" "}
+              <strong>{completedAssignmentNotice.title}</strong> (
+              {completedAssignmentNotice.exerciseLabel}).
+            </span>
+          </div>
           <button
             type="button"
-            onClick={() => setShowCameraTip((p) => !p)}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+            onClick={() => setCompletedAssignmentNotice(null)}
+            className="text-[11px] font-semibold underline hover:opacity-80"
           >
-            <Camera className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
-            <span>Kamera Açısı Rehberi</span>
+            Gizle
           </button>
         </div>
       )}
@@ -437,25 +600,50 @@ export function AnalysisStudioClient() {
               ))}
             </div>
 
-            <label className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
-              <span>Hedef:</span>
-              <input
-                type="number"
-                aria-label="Antrenman hedef tekrar veya süre"
-                min={3}
-                max={300}
-                disabled={isBusy}
-                value={targetGoal}
-                onChange={(e) => {
-                  const val = Math.max(3, Math.min(300, Number(e.target.value) || 3));
-                  setTargetGoal(val);
-                }}
-                className="w-12 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-center font-mono text-[11px] font-bold text-slate-900 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
-              />
-              <span className="text-slate-500 dark:text-zinc-400">
-                {exerciseDef.isStaticHold ? "sn" : "tekrar"}
-              </span>
-            </label>
+            {isStrengthExerciseId(selectedExercise) && (
+              <div className="inline-flex flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+                <span>Hedef:</span>
+                {(exerciseDef.isStaticHold ? [30, 45, 60] : [10, 15, 20]).map(
+                  (preset) => {
+                    const activePreset = targetGoal === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => setTargetGoal(preset)}
+                        className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-bold transition-colors ${
+                          activePreset
+                            ? "bg-blue-700 text-white dark:bg-blue-600"
+                            : "bg-white text-slate-700 border border-slate-200 hover:border-blue-600 dark:bg-zinc-800 dark:text-zinc-200 dark:border-zinc-700"
+                        } ${isBusy ? "opacity-50 cursor-not-allowed" : ""}`}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  }
+                )}
+                <input
+                  type="number"
+                  aria-label="Antrenman hedef tekrar veya süre"
+                  min={3}
+                  max={300}
+                  disabled={isBusy}
+                  value={targetGoal}
+                  onChange={(e) => {
+                    const val = Math.max(
+                      3,
+                      Math.min(300, Number(e.target.value) || 3)
+                    );
+                    setTargetGoal(val);
+                  }}
+                  className="w-12 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-center font-mono text-[11px] font-bold text-slate-900 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                />
+                <span className="text-slate-500 dark:text-zinc-400">
+                  {exerciseDef.isStaticHold ? "sn" : "tekrar"}
+                </span>
+              </div>
+            )}
 
             {sourceMode === "video" && videoFileName && (
               <div className="inline-flex max-w-[260px] items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
@@ -820,6 +1008,15 @@ export function AnalysisStudioClient() {
               <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
                 {lastSummary.summaryText}
               </p>
+              {activeWindowInfo && activeWindowInfo.activeFrameCount > 0 && (
+                <p className="mt-1.5 text-[11px] font-medium text-blue-800 dark:text-blue-300">
+                  Aktif pencere: {activeWindowInfo.startSec.toFixed(1)} sn –{" "}
+                  {activeWindowInfo.endSec.toFixed(1)} sn
+                  {activeWindowInfo.trimmed
+                    ? ` (toplam ${activeWindowInfo.totalDurationSec.toFixed(1)} sn videoda boş/bekleme kareleri hariç tutuldu)`
+                    : " (tüm kareler aktif)"}
+                </p>
+              )}
             </div>
           )}
         </section>

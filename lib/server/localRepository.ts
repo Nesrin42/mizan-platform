@@ -5,6 +5,7 @@ import path from "path";
 import type {
   AthleteLevel,
   AuditLogEntry,
+  CalibrationProfileRecord,
   DemoRequestRecord,
   ExerciseId,
   MemberStatus,
@@ -17,8 +18,14 @@ import type {
   UserRole,
   WorkoutSession,
 } from "@/lib/types";
+import { buildCalibrationFromSessions } from "@/lib/calibration";
 import { EXERCISES } from "@/lib/exercises";
 import { INITIAL_SESSIONS } from "@/lib/storage";
+import {
+  isSessionMeaningfulForAssignment,
+  selectAutoMatchingAssignment,
+  type CompletedAssignmentInfo,
+} from "./assignmentMatcher";
 import {
   createInviteToken,
   hashPassword,
@@ -26,6 +33,7 @@ import {
   verifyPassword,
 } from "./auth";
 import { PLAN_QUOTAS } from "./quotas";
+import type { ValidatedCalibrationUpsert } from "./validators";
 
 interface StoredUser extends MemberUser {
   passwordHash: string;
@@ -39,6 +47,7 @@ interface MizanServerStoreData {
   athletes: RosterAthlete[];
   sessions: WorkoutSession[];
   assignments?: ProgramAssignment[];
+  calibrationProfiles?: CalibrationProfileRecord[];
   demoRequests: DemoRequestRecord[];
   auditLogs: AuditLogEntry[];
 }
@@ -384,6 +393,9 @@ async function readStore(): Promise<MizanServerStoreData> {
     }
     if (!Array.isArray(parsed.assignments)) {
       parsed.assignments = createSeedAssignments();
+    }
+    if (!Array.isArray(parsed.calibrationProfiles)) {
+      parsed.calibrationProfiles = [];
     }
     return parsed;
   } catch {
@@ -948,7 +960,11 @@ export async function createSessionForOrg(
     "id" | "organizationId" | "coachId" | "athleteName" | "reviewStatus"
   > & { id?: string }
 ): Promise<
-  | { ok: true; session: WorkoutSession }
+  | {
+      ok: true;
+      session: WorkoutSession;
+      completedAssignment?: CompletedAssignmentInfo;
+    }
   | { ok: false; status?: number; error: string }
 > {
   return mutateStore((data) => {
@@ -1000,8 +1016,13 @@ export async function createSessionForOrg(
 
     data.sessions.push(created);
 
-    // İlişkili program görevi varsa oturumla doğrulanmış şekilde otomatik tamamla
-    if (input.assignmentId && Array.isArray(data.assignments)) {
+    // Bağlı veya aynı sporcu+branşa ait uygun program görevi varsa otomatik tamamla ve ilişkilendir
+    let completedAssignment: CompletedAssignmentInfo | undefined;
+    if (
+      input.assignmentId &&
+      Array.isArray(data.assignments) &&
+      isSessionMeaningfulForAssignment(created)
+    ) {
       const targetAsg = data.assignments.find(
         (a) =>
           a.id === input.assignmentId &&
@@ -1021,6 +1042,49 @@ export async function createSessionForOrg(
           targetId: targetAsg.id,
           summary: `"${targetAsg.title}" görevi analiz oturumu (${created.id}) ile otomatik tamamlandı.`,
         });
+        completedAssignment = {
+          id: targetAsg.id,
+          title: targetAsg.title,
+          exerciseId: targetAsg.exerciseId,
+          exerciseLabel: targetAsg.exerciseLabel,
+          autoMatched: false,
+        };
+      }
+    } else if (
+      !input.assignmentId &&
+      resolvedAthlete &&
+      Array.isArray(data.assignments) &&
+      isSessionMeaningfulForAssignment(created)
+    ) {
+      const pending = data.assignments.filter(
+        (a) =>
+          a.organizationId === organizationId &&
+          a.athleteId === resolvedAthlete!.id &&
+          a.exerciseId === input.exerciseId &&
+          a.status === "assigned"
+      );
+      const matched = selectAutoMatchingAssignment(pending, created);
+      if (matched) {
+        matched.status = "completed";
+        matched.completedAtIso = new Date().toISOString();
+        created.assignmentId = matched.id;
+        appendAudit(data, {
+          organizationId,
+          actorId: actor.id,
+          actorName: actor.name,
+          actorRole: actor.role,
+          action: "ASSIGNMENT_AUTO_COMPLETED",
+          targetType: "assignment",
+          targetId: matched.id,
+          summary: `"${matched.title}" görevi sporcu/branş eşleşmesiyle analiz oturumu (${created.id}) üzerinden otomatik tamamlandı.`,
+        });
+        completedAssignment = {
+          id: matched.id,
+          title: matched.title,
+          exerciseId: matched.exerciseId,
+          exerciseLabel: matched.exerciseLabel,
+          autoMatched: true,
+        };
       }
     }
 
@@ -1035,7 +1099,11 @@ export async function createSessionForOrg(
       summary: `${created.exerciseLabel} (${created.reps} tekrar) oturumu kaydedildi.`,
     });
 
-    return { ok: true, session: created };
+    return {
+      ok: true,
+      session: created,
+      ...(completedAssignment ? { completedAssignment } : {}),
+    };
   });
 }
 
@@ -1440,5 +1508,274 @@ export async function cleanupExpiredRetentionRecords(): Promise<{
       sessionsDeleted,
       auditLogsDeleted,
     };
+  });
+}
+
+export async function listCalibrationProfilesForAthlete(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser,
+  exerciseKey?: ExerciseId
+): Promise<
+  | { ok: true; profiles: CalibrationProfileRecord[] }
+  | { ok: false; status: number; error: string }
+> {
+  const data = await readStore();
+  const athlete = data.athletes.find(
+    (a) => a.id === athleteId && a.organizationId === organizationId
+  );
+  if (!athlete) {
+    return { ok: false, status: 404, error: "Sporcu bu kurumda bulunamadı." };
+  }
+  if (actor.role === "ATHLETE" && athlete.userId !== actor.id) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Yalnızca kendi kalibrasyon profilinizi görüntüleyebilirsiniz.",
+    };
+  }
+
+  const profiles = (data.calibrationProfiles ?? [])
+    .filter(
+      (c) =>
+        c.organizationId === organizationId &&
+        c.athleteId === athlete.id &&
+        (!exerciseKey || c.exerciseKey === exerciseKey)
+    )
+    .sort((a, b) => b.updatedAtIso.localeCompare(a.updatedAtIso));
+
+  return { ok: true, profiles };
+}
+
+export async function upsertCalibrationProfileForAthlete(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser,
+  input: ValidatedCalibrationUpsert
+): Promise<
+  | { ok: true; profile: CalibrationProfileRecord }
+  | { ok: false; status: number; error: string }
+> {
+  return mutateStore((data) => {
+    const athlete = data.athletes.find(
+      (a) => a.id === athleteId && a.organizationId === organizationId
+    );
+    if (!athlete) {
+      return { ok: false, status: 404, error: "Sporcu bu kurumda bulunamadı." };
+    }
+    if (actor.role === "ATHLETE" && athlete.userId !== actor.id) {
+      return {
+        ok: false,
+        status: 403,
+        error: "Yalnızca kendi kalibrasyon profilinizi güncelleyebilirsiniz.",
+      };
+    }
+
+    let sampleCount = 0;
+    let meanAngles: Record<string, number> = {};
+    let stdAngles: Record<string, number> = {};
+    let referenceCurve: number[] | undefined;
+    let sourceSessionIds: string[] | undefined;
+    const isActive = input.isActive ?? true;
+
+    if (input.mode === "from_sessions") {
+      const candidateSessions = data.sessions.filter(
+        (s) =>
+          s.organizationId === organizationId &&
+          s.athleteId === athlete.id &&
+          s.exerciseId === input.exerciseKey &&
+          (!input.sessionIds ||
+            input.sessionIds.length === 0 ||
+            input.sessionIds.includes(s.id))
+      );
+
+      const built = buildCalibrationFromSessions({
+        exerciseKey: input.exerciseKey,
+        sessions: candidateSessions,
+        minFormScore: input.minFormScore,
+      });
+      if (!built.ok) {
+        return { ok: false, status: 400, error: built.error };
+      }
+
+      sampleCount = built.corridor.sampleCount;
+      meanAngles = built.corridor.meanAngles;
+      stdAngles = built.corridor.stdAngles;
+      referenceCurve = built.corridor.referenceCurve;
+      sourceSessionIds = built.corridor.sourceSessionIds;
+    } else {
+      sampleCount = input.sampleCount;
+      meanAngles = input.meanAngles;
+      stdAngles = input.stdAngles;
+      referenceCurve = input.referenceCurve;
+      sourceSessionIds = input.sourceSessionIds;
+    }
+
+    if (!Array.isArray(data.calibrationProfiles)) {
+      data.calibrationProfiles = [];
+    }
+
+    const nowIso = new Date().toISOString();
+    const existingIdx = data.calibrationProfiles.findIndex(
+      (c) =>
+        c.organizationId === organizationId &&
+        c.athleteId === athlete.id &&
+        c.exerciseKey === input.exerciseKey
+    );
+
+    let saved: CalibrationProfileRecord;
+    if (existingIdx >= 0) {
+      const prev = data.calibrationProfiles[existingIdx];
+      saved = {
+        ...prev,
+        sampleCount,
+        meanAngles,
+        stdAngles,
+        referenceCurve,
+        sourceSessionIds,
+        isActive,
+        updatedAtIso: nowIso,
+      };
+      data.calibrationProfiles[existingIdx] = saved;
+    } else {
+      saved = {
+        id: `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        organizationId,
+        athleteId: athlete.id,
+        exerciseKey: input.exerciseKey,
+        sampleCount,
+        meanAngles,
+        stdAngles,
+        referenceCurve,
+        sourceSessionIds,
+        isActive,
+        createdAtIso: nowIso,
+        updatedAtIso: nowIso,
+      };
+      data.calibrationProfiles.push(saved);
+    }
+
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "CALIBRATION_UPDATED",
+      targetType: "calibration",
+      targetId: saved.id,
+      summary: `${athlete.fullName} için ${EXERCISES[input.exerciseKey].label} kişisel kalibrasyonu güncellendi (${sampleCount} örnek).`,
+    });
+
+    return { ok: true, profile: saved };
+  });
+}
+
+export async function toggleCalibrationProfileForAthlete(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser,
+  exerciseKey: ExerciseId,
+  isActive: boolean
+): Promise<
+  | { ok: true; profile: CalibrationProfileRecord }
+  | { ok: false; status: number; error: string }
+> {
+  return mutateStore((data) => {
+    const athlete = data.athletes.find(
+      (a) => a.id === athleteId && a.organizationId === organizationId
+    );
+    if (!athlete) {
+      return { ok: false, status: 404, error: "Sporcu bu kurumda bulunamadı." };
+    }
+    if (actor.role === "ATHLETE" && athlete.userId !== actor.id) {
+      return {
+        ok: false,
+        status: 403,
+        error: "Yalnızca kendi kalibrasyon profilinizi güncelleyebilirsiniz.",
+      };
+    }
+
+    const target = (data.calibrationProfiles ?? []).find(
+      (c) =>
+        c.organizationId === organizationId &&
+        c.athleteId === athlete.id &&
+        c.exerciseKey === exerciseKey
+    );
+    if (!target) {
+      return {
+        ok: false,
+        status: 404,
+        error: "Bu branş için kayıtlı kalibrasyon profili bulunamadı.",
+      };
+    }
+
+    target.isActive = isActive;
+    target.updatedAtIso = new Date().toISOString();
+
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "CALIBRATION_TOGGLED",
+      targetType: "calibration",
+      targetId: target.id,
+      summary: `${athlete.fullName} (${EXERCISES[exerciseKey].label}) kalibrasyonu ${isActive ? "etkinleştirildi" : "pasife alındı"}.`,
+    });
+
+    return { ok: true, profile: { ...target } };
+  });
+}
+
+export async function deleteCalibrationProfileForAthlete(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser,
+  exerciseKey: ExerciseId
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  return mutateStore((data) => {
+    const athlete = data.athletes.find(
+      (a) => a.id === athleteId && a.organizationId === organizationId
+    );
+    if (!athlete) {
+      return { ok: false, status: 404, error: "Sporcu bu kurumda bulunamadı." };
+    }
+    if (actor.role === "ATHLETE" && athlete.userId !== actor.id) {
+      return {
+        ok: false,
+        status: 403,
+        error: "Yalnızca kendi kalibrasyon profilinizi silebilirsiniz.",
+      };
+    }
+
+    const list = data.calibrationProfiles ?? [];
+    const idx = list.findIndex(
+      (c) =>
+        c.organizationId === organizationId &&
+        c.athleteId === athlete.id &&
+        c.exerciseKey === exerciseKey
+    );
+    if (idx < 0) {
+      return {
+        ok: false,
+        status: 404,
+        error: "Bu branş için kayıtlı kalibrasyon profili bulunamadı.",
+      };
+    }
+
+    const [removed] = list.splice(idx, 1);
+
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "CALIBRATION_DELETED",
+      targetType: "calibration",
+      targetId: removed.id,
+      summary: `${athlete.fullName} (${EXERCISES[exerciseKey].label}) kalibrasyon profili sıfırlandı.`,
+    });
+
+    return { ok: true };
   });
 }

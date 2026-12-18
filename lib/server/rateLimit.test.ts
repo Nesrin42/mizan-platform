@@ -6,7 +6,9 @@ import {
   getRateLimitBackendMode,
   hashRateLimitIdentifier,
   InMemorySlidingWindowLimiter,
+  peekApiRateLimit,
   resetApiRateLimit,
+  resolveRateLimitEnvScope,
   UpstashRedisRateLimitAdapter,
 } from "./rateLimit";
 
@@ -124,7 +126,9 @@ describe("rateLimit güvenlik testleri", () => {
     expect(okRes).toEqual({ allowed: true, remaining: 4, retryAfterSeconds: 0 });
     await adapterOk.reset("auth_login:ip");
     expect(calls[1]).toContain("DEL");
-    expect(calls[1]).toContain("mizan:rl:auth_login:ip");
+    expect(calls[1]).toContain(
+      `mizan:rl:${resolveRateLimitEnvScope()}:auth_login:ip`
+    );
 
     const mockFailFetch: typeof fetch = vi.fn(async () => {
       throw new Error("network down");
@@ -177,5 +181,83 @@ describe("rateLimit güvenlik testleri", () => {
     vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.upstash.example");
     vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "secret");
     expect(getRateLimitBackendMode()).toBe("upstash-redis");
+  });
+
+  it("Production ve Preview ortamlarını Redis anahtar ön ekiyle izole eder", async () => {
+    const fallback = new InMemorySlidingWindowLimiter();
+    const sentBodies: string[] = [];
+    const mockFetch: typeof fetch = vi.fn(async (_url, init) => {
+      sentBodies.push(String(init?.body || ""));
+      return new Response(JSON.stringify([{ result: [1, 4, 0] }]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    const adapter = new UpstashRedisRateLimitAdapter({
+      restUrl: "https://redis.upstash.example",
+      restToken: "token",
+      fallback,
+      fetchImpl: mockFetch,
+    });
+
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(resolveRateLimitEnvScope()).toBe("production");
+    await adapter.consume("auth_login:ip", { limit: 5, windowMs: 60_000 });
+
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect(resolveRateLimitEnvScope()).toBe("preview");
+    await adapter.consume("auth_login:ip", { limit: 5, windowMs: 60_000 });
+
+    expect(sentBodies[0]).toContain("mizan:rl:production:auth_login:ip");
+    expect(sentBodies[1]).toContain("mizan:rl:preview:auth_login:ip");
+  });
+
+  it("peekApiRateLimit sayacı artırmadan mevcut küresel sınırı denetler", async () => {
+    const limiter = new InMemorySlidingWindowLimiter();
+    const req = new Request("https://example.com/api/auth/login");
+
+    // 2 kez peek çağrısı yapıldığında kota tüketilmemeli
+    const p1 = await peekApiRateLimit(
+      req,
+      "auth_login_acct_global",
+      { limit: 2, windowMs: 60_000 },
+      limiter,
+      "hash1"
+    );
+    const p2 = await peekApiRateLimit(
+      req,
+      "auth_login_acct_global",
+      { limit: 2, windowMs: 60_000 },
+      limiter,
+      "hash1"
+    );
+    expect(p1).toEqual({ allowed: true, remaining: 2, retryAfterSeconds: 0 });
+    expect(p2).toEqual({ allowed: true, remaining: 2, retryAfterSeconds: 0 });
+
+    // 2 başarısız deneme sonrası peek limit aşımını yakalamalı
+    await checkApiRateLimit(
+      req,
+      "auth_login_acct_global",
+      { limit: 2, windowMs: 60_000 },
+      limiter,
+      "hash1"
+    );
+    await checkApiRateLimit(
+      req,
+      "auth_login_acct_global",
+      { limit: 2, windowMs: 60_000 },
+      limiter,
+      "hash1"
+    );
+    const pBlocked = await peekApiRateLimit(
+      req,
+      "auth_login_acct_global",
+      { limit: 2, windowMs: 60_000 },
+      limiter,
+      "hash1"
+    );
+    expect(pBlocked.allowed).toBe(false);
+    expect(pBlocked.retryAfterSeconds).toBeGreaterThanOrEqual(1);
   });
 });

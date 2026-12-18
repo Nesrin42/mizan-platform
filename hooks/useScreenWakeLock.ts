@@ -73,11 +73,24 @@ export function useScreenWakeLock(enabled: boolean) {
       }
     };
 
+    const releaseLock = () => {
+      if (sentinelRef.current && !sentinelRef.current.released) {
+        void sentinelRef.current.release().catch(() => {});
+      }
+      sentinelRef.current = null;
+      if (!cancelled) {
+        setIsActive(false);
+      }
+    };
+
     void requestLock();
 
     const handleVisibilityChange = () => {
+      if (typeof document === "undefined") return;
       if (document.visibilityState === "visible" && enabled && !cancelled) {
         void requestLock();
+      } else {
+        releaseLock();
       }
     };
 

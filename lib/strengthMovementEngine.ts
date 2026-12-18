@@ -1,7 +1,12 @@
 import { BIOMECHANICS_THRESHOLDS } from "./biomechanicsThresholds";
+import {
+  resolveCalibratedMetricConfigs,
+  toXaiReferenceStats,
+} from "./calibration";
 import { EXERCISES } from "./exercises";
 import { evaluateWithXai, type XaiEvaluationOutput } from "./xaiScore";
 import type {
+  CalibrationProfileRecord,
   JointMetricReading,
   PoseLandmark,
 } from "./types";
@@ -76,6 +81,7 @@ export interface StrengthEvaluationInput {
   dtSeconds: number;
   baselineAngle?: number | null;
   targetGoal?: number;
+  calibrationProfile?: CalibrationProfileRecord | null;
 }
 
 export interface StrengthCue {
@@ -316,7 +322,7 @@ function evaluateMilestoneCountdown(
 
   const remaining = targetGoal - currentProgress;
   if (remaining <= 0 && !announced.has("done")) {
-    return mark("done", "Hedef tamamlandı, tebrikler!");
+    return mark("done", "Hedef tamamlandı");
   }
   if (remaining === 1 && !announced.has("cd1")) {
     return mark("cd1", "1");
@@ -325,14 +331,14 @@ function evaluateMilestoneCountdown(
     return mark("cd2", "2");
   }
   if (remaining === 3 && !announced.has("cd3")) {
-    return mark("cd3", "Hedefe son 3!");
+    return mark("cd3", "3");
   }
   if (
     remaining === 5 &&
     ((isStaticHold && targetGoal >= 20) || (!isStaticHold && targetGoal >= 10)) &&
     !announced.has("last5")
   ) {
-    return mark("last5", "Son 5!");
+    return mark("last5", "Son 5");
   }
   const halfwayThreshold = Math.ceil(targetGoal / 2);
   if (
@@ -341,7 +347,7 @@ function evaluateMilestoneCountdown(
     ((isStaticHold && targetGoal >= 20) || (!isStaticHold && targetGoal >= 6)) &&
     !announced.has("halfway")
   ) {
-    return mark("halfway", "Yarı yoldasın, harika tempo!");
+    return mark("halfway", "Yarı yoldasın");
   }
   return undefined;
 }
@@ -1328,10 +1334,17 @@ export function evaluateStrengthMovement(
       ? evaluateDynamicStrength(profile, input, baseState)
       : evaluateHoldStrength(profile, input, baseState);
 
+  const calibrated = resolveCalibratedMetricConfigs(
+    input.exerciseId,
+    input.calibrationProfile
+  );
+  const referenceStats = toXaiReferenceStats(input.calibrationProfile);
+
   const xai = evaluateWithXai({
     exerciseId: input.exerciseId,
-    metricDefs: EXERCISES[input.exerciseId].metrics,
+    metricDefs: calibrated.metrics,
     computedAngles: res.computedAngles,
+    referenceStats,
   });
 
   const spokenMilestone =

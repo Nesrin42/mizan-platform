@@ -28,7 +28,12 @@ import {
   printWorkoutPdf,
 } from "@/lib/pdfReport";
 import { INITIAL_SESSIONS } from "@/lib/storage";
-import type { ExerciseId, RosterAthlete, WorkoutSession } from "@/lib/types";
+import type {
+  CalibrationProfileRecord,
+  ExerciseId,
+  RosterAthlete,
+  WorkoutSession,
+} from "@/lib/types";
 
 const DEMO_SEED_IDS = new Set(INITIAL_SESSIONS.map((s) => s.id));
 
@@ -75,6 +80,8 @@ export default function GelisimPage() {
   const [compareBId, setCompareBId] = useState<string>("");
   const [selectedDetailSession, setSelectedDetailSession] =
     useState<WorkoutSession | null>(null);
+  const [detailCalibration, setDetailCalibration] =
+    useState<CalibrationProfileRecord | null>(null);
   const [nowMs, setNowMs] = useState<number>(0);
 
   useEffect(() => {
@@ -104,6 +111,66 @@ export default function GelisimPage() {
     }, 0);
     return () => window.clearTimeout(t);
   }, [authenticated, isStaff, organization?.id]);
+
+  useEffect(() => {
+    const athId = selectedDetailSession?.athleteId;
+    const exId = selectedDetailSession?.exerciseId;
+    if (!authenticated || !athId || !exId) {
+      return;
+    }
+    let cancelled = false;
+    const t = window.setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/athletes/${encodeURIComponent(
+            athId
+          )}/calibration?exerciseKey=${encodeURIComponent(exId)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          profiles?: CalibrationProfileRecord[];
+        };
+        if (!cancelled) {
+          setDetailCalibration(json.profiles?.[0] ?? null);
+        }
+      } catch {
+        // Ağ hatasında yalnızca oturum 3B tekrarı oynatılır
+      }
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [
+    authenticated,
+    selectedDetailSession?.athleteId,
+    selectedDetailSession?.exerciseId,
+  ]);
+
+  const activeDetailCalibration =
+    authenticated &&
+    selectedDetailSession?.athleteId &&
+    detailCalibration &&
+    detailCalibration.athleteId === selectedDetailSession.athleteId &&
+    detailCalibration.exerciseKey === selectedDetailSession.exerciseId &&
+    detailCalibration.isActive
+      ? detailCalibration
+      : null;
+
+  const detailReferenceSession = useMemo(() => {
+    if (!selectedDetailSession) return null;
+    const candidates = sessions.filter(
+      (s) =>
+        s.id !== selectedDetailSession.id &&
+        s.exerciseId === selectedDetailSession.exerciseId &&
+        (!selectedDetailSession.athleteId ||
+          s.athleteId === selectedDetailSession.athleteId) &&
+        (s.skeletonFrames?.length ?? 0) >= 2
+    );
+    if (candidates.length === 0) return null;
+    return [...candidates].sort((a, b) => b.formScore - a.formScore)[0];
+  }, [selectedDetailSession, sessions]);
 
   const orderedAsc = useMemo(() => {
     const cutoffMs =
@@ -1045,7 +1112,11 @@ export default function GelisimPage() {
             {selectedDetailSession.summaryText || selectedDetailSession.notes}
           </p>
 
-          <Replay3DViewer session={selectedDetailSession} />
+          <Replay3DViewer
+            session={selectedDetailSession}
+            calibrationProfile={activeDetailCalibration}
+            referenceSession={detailReferenceSession}
+          />
         </div>
       )}
         </>

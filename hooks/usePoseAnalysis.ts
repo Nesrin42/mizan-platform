@@ -6,12 +6,23 @@ import {
   createInitialPoseContext,
   drawSkeletonOverlay,
   evaluatePoseFrame,
+  POSE_INDEX,
   type PoseStateContext,
 } from "@/lib/biomechanics";
 import type { LiveSkeleton3DPayload } from "@/components/Skeleton3DViewer";
+import {
+  compareSessionFramesWithCalibration,
+  resolveCalibratedMetricConfigs,
+} from "@/lib/calibration";
 import { EXERCISES } from "@/lib/exercises";
+import {
+  segmentActiveVideoFrames,
+  type ActiveVideoWindowSummary,
+  type VideoFrameTelemetry,
+} from "@/lib/shotSegmentation";
 import type {
   AnalysisSourceMode,
+  CalibrationProfileRecord,
   CameraFacingMode,
   CameraStatus,
   CoachingLogEntry,
@@ -33,7 +44,8 @@ interface UsePoseAnalysisOptions {
   mirrorCamera: boolean;
   theme: ThemeMode;
   targetGoal?: number;
-  onVoiceCue?: (message: string) => void;
+  calibrationProfile?: CalibrationProfileRecord | null;
+  onVoiceCue?: (message: string, force?: boolean) => void;
   onSessionComplete?: (session: WorkoutSession) => void;
 }
 
@@ -65,12 +77,17 @@ function createEmptyTelemetry(): SessionTelemetryAccumulator {
   };
 }
 
-function buildIdleMetrics(exerciseId: ExerciseId): JointMetricReading[] {
-  return EXERCISES[exerciseId].metrics.map((m) => ({
-    ...m,
-    angle: null,
-    status: "idle",
-  }));
+function buildIdleMetrics(
+  exerciseId: ExerciseId,
+  calibrationProfile?: CalibrationProfileRecord | null
+): JointMetricReading[] {
+  return resolveCalibratedMetricConfigs(exerciseId, calibrationProfile).metrics.map(
+    (m) => ({
+      ...m,
+      angle: null,
+      status: "idle",
+    })
+  );
 }
 
 function formatNowTime(): string {
@@ -95,6 +112,7 @@ export function usePoseAnalysis({
   mirrorCamera,
   theme,
   targetGoal,
+  calibrationProfile,
   onVoiceCue,
   onSessionComplete,
 }: UsePoseAnalysisOptions) {
@@ -119,6 +137,8 @@ export function usePoseAnalysis({
   const [modelComplexity, setModelComplexityState] =
     useState<PoseModelComplexity>("lite");
   const [fatigueDetected, setFatigueDetected] = useState(false);
+  const [activeWindowInfo, setActiveWindowInfo] =
+    useState<ActiveVideoWindowSummary | null>(null);
   const [videoObjectUrl, setVideoObjectUrl] = useState<string | null>(null);
   const [videoFileName, setVideoFileName] = useState<string | null>(null);
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
@@ -133,7 +153,7 @@ export function usePoseAnalysis({
   const [lastSummary, setLastSummary] = useState<WorkoutSession | null>(null);
   const [activeSide, setActiveSide] = useState<"left" | "right">("right");
   const [metrics, setMetrics] = useState<JointMetricReading[]>(() =>
-    buildIdleMetrics(exerciseId)
+    buildIdleMetrics(exerciseId, calibrationProfile)
   );
   const [repCount, setRepCount] = useState(0);
   const [validHoldSeconds, setValidHoldSeconds] = useState(0);
@@ -175,6 +195,9 @@ export function usePoseAnalysis({
   const targetGoalRef = useRef<number>(
     targetGoal ?? (EXERCISES[exerciseId].isStaticHold ? 30 : 12)
   );
+  const calibrationProfileRef = useRef<CalibrationProfileRecord | null | undefined>(
+    calibrationProfile
+  );
   const skeletonRecorderRef = useRef<{
     lastSampleMs: number;
     sampleStepMs: number;
@@ -188,6 +211,12 @@ export function usePoseAnalysis({
   const playbackRateRef = useRef<0.5 | 1>(1);
   const activeVideoDurationMsRef = useRef<number>(0);
   const evalClockMsRef = useRef<number>(1000);
+  const videoFramesRef = useRef<VideoFrameTelemetry[]>([]);
+  const prevVideoWristRef = useRef<{
+    x: number;
+    y: number;
+    timeSec: number;
+  } | null>(null);
   const videoLoadTokenRef = useRef<number>(0);
 
   const onVoiceCueRef = useRef(onVoiceCue);
@@ -235,6 +264,10 @@ export function usePoseAnalysis({
       targetGoal ?? (EXERCISES[exerciseId].isStaticHold ? 30 : 12);
   }, [exerciseId, targetGoal]);
 
+  useEffect(() => {
+    calibrationProfileRef.current = calibrationProfile;
+  }, [calibrationProfile]);
+
   const setModelComplexity = useCallback((next: PoseModelComplexity) => {
     modelComplexityRef.current = next;
     setModelComplexityState(next);
@@ -276,7 +309,7 @@ export function usePoseAnalysis({
       setFatigueDetected(false);
       setLastSummary(null);
       emitLivePose(null);
-      setMetrics(buildIdleMetrics(nextExerciseId));
+      setMetrics(buildIdleMetrics(nextExerciseId, calibrationProfileRef.current));
       pushLog(
         `${EXERCISES[nextExerciseId].label} seçildi. ${EXERCISES[nextExerciseId].cameraPlacement}.`,
         "info"
@@ -360,48 +393,73 @@ export function usePoseAnalysis({
       const hadValidPose = hasValidPoseRef.current;
 
       if (scoreAccumulatorRef.current.length > 0 || hadValidPose) {
-        const avgScore =
-          scoreAccumulatorRef.current.length > 0
-            ? Math.round(
-                scoreAccumulatorRef.current.reduce((a, b) => a + b, 0) /
-                  scoreAccumulatorRef.current.length
-              )
-            : 0;
-        const avgPrimary =
-          primaryAngleAccumulatorRef.current.length > 0
-            ? Math.round(
-                primaryAngleAccumulatorRef.current.reduce((a, b) => a + b, 0) /
-                  primaryAngleAccumulatorRef.current.length
-              )
-            : null;
+        const isVideoSession =
+          sourceModeRef.current === "video" &&
+          videoFramesRef.current.length > 0;
+        const segmentedVideo = isVideoSession
+          ? segmentActiveVideoFrames(videoFramesRef.current)
+          : null;
 
-        const metricsSummary: SessionMetricSummary[] = EXERCISES[
-          exerciseId
-        ].metrics.map((m) => {
-          const stat = telemetry.metricStats[m.id];
-          if (!stat || stat.count === 0) {
+        const avgScore = segmentedVideo
+          ? segmentedVideo.avgScore
+          : scoreAccumulatorRef.current.length > 0
+          ? Math.round(
+              scoreAccumulatorRef.current.reduce((a, b) => a + b, 0) /
+                scoreAccumulatorRef.current.length
+            )
+          : 0;
+        const avgPrimary = segmentedVideo
+          ? segmentedVideo.avgPrimary
+          : primaryAngleAccumulatorRef.current.length > 0
+          ? Math.round(
+              primaryAngleAccumulatorRef.current.reduce((a, b) => a + b, 0) /
+                primaryAngleAccumulatorRef.current.length
+            )
+          : null;
+
+        const activeMetricStats = segmentedVideo
+          ? segmentedVideo.metricStats
+          : telemetry.metricStats;
+
+        const calibratedConfig = resolveCalibratedMetricConfigs(
+          exerciseId,
+          calibrationProfileRef.current
+        );
+        const metricsSummary: SessionMetricSummary[] = calibratedConfig.metrics.map(
+          (m) => {
+            const stat = activeMetricStats[m.id];
+            if (!stat || stat.count === 0) {
+              return {
+                id: m.id,
+                label: m.label,
+                unit: m.unit,
+                targetMin: m.targetMin,
+                targetMax: m.targetMax,
+                avgAngle: null,
+                minAngle: null,
+                maxAngle: null,
+              };
+            }
             return {
               id: m.id,
               label: m.label,
               unit: m.unit,
               targetMin: m.targetMin,
               targetMax: m.targetMax,
-              avgAngle: null,
-              minAngle: null,
-              maxAngle: null,
+              avgAngle: Math.round(stat.sum / stat.count),
+              minAngle: Math.round(stat.min),
+              maxAngle: Math.round(stat.max),
             };
           }
-          return {
-            id: m.id,
-            label: m.label,
-            unit: m.unit,
-            targetMin: m.targetMin,
-            targetMax: m.targetMax,
-            avgAngle: Math.round(stat.sum / stat.count),
-            minAngle: Math.round(stat.min),
-            maxAngle: Math.round(stat.max),
-          };
-        });
+        );
+
+        setActiveWindowInfo(segmentedVideo ? segmentedVideo.windowSummary : null);
+        if (segmentedVideo?.windowSummary.trimmed) {
+          pushLog(
+            `Aktif pencere: ${segmentedVideo.windowSummary.startSec.toFixed(1)} sn – ${segmentedVideo.windowSummary.endSec.toFixed(1)} sn (bekleme kareleri hariç tutuldu).`,
+            "info"
+          );
+        }
 
         const detectedErrors = Object.entries(telemetry.errorCounts).map(
           ([msg, count]) => (count > 1 ? `${msg} (${count} kez)` : msg)
@@ -414,13 +472,22 @@ export function usePoseAnalysis({
         );
         const correctReps = isPlankHold ? recordedReps : repCountRef.current;
 
-        const summaryText = isPlankHold
+        const recordedSkeleton = skeletonRecorderRef.current.frames;
+        const dtwMatch = compareSessionFramesWithCalibration(
+          recordedSkeleton,
+          exerciseId,
+          calibrationProfileRef.current
+        );
+        const dtwNote = dtwMatch
+          ? ` Kişisel DTW eğri uyumu %${dtwMatch.similarityScore} (ort. sapma ${dtwMatch.normalizedMeanErrorDeg}°).`
+          : "";
+
+        const baseSummaryText = isPlankHold
           ? `${EXERCISES[exerciseId].label} oturumunda ${durationSec} sn toplam sürede ${validHoldSec} sn geçerli duruş korundu; ortalama form puanı ${avgScore}/100.`
           : `${EXERCISES[exerciseId].label} oturumunda ${correctReps} doğru tekrar${
               incompleteReps > 0 ? ` ve ${incompleteReps} eksik/hatalı tekrar` : ""
             } ölçüldü; doğru formda kalma süresi ${validHoldSec} sn, ortalama form puanı ${avgScore}/100.`;
-
-        const recordedSkeleton = skeletonRecorderRef.current.frames;
+        const summaryText = `${baseSummaryText}${dtwNote}`;
 
         const builtSession: WorkoutSession = {
           id: `sess-${Date.now()}`,
@@ -482,6 +549,8 @@ export function usePoseAnalysis({
         frames: [],
       };
       activeVideoDurationMsRef.current = 0;
+      videoFramesRef.current = [];
+      prevVideoWristRef.current = null;
       setIsAnalyzing(false);
       setIsModelLoading(false);
       setIsVideoPlaying(false);
@@ -603,7 +672,8 @@ export function usePoseAnalysis({
               poseContextRef.current,
               evalTimestampMs,
               result.worldLandmarks?.[0],
-              targetGoalRef.current
+              targetGoalRef.current,
+              calibrationProfileRef.current
             );
             poseContextRef.current = evalResult.nextContext;
 
@@ -616,7 +686,7 @@ export function usePoseAnalysis({
             }
             if (evalResult.spokenMilestone) {
               pushLog(`Hedef geri sayımı: ${evalResult.spokenMilestone}`, "info");
-              onVoiceCueRef.current?.(evalResult.spokenMilestone);
+              onVoiceCueRef.current?.(evalResult.spokenMilestone, true);
             }
 
             // Oturum sonrası 3B tekrar için saniyede ~10 kare (en fazla 450 kare) örnekle
@@ -706,6 +776,50 @@ export function usePoseAnalysis({
               );
             }
 
+            if (isVideoMode && landmarks.length >= 29) {
+              const timeSec = Number.isFinite(video.currentTime)
+                ? video.currentTime
+                : activeVideoDurationMsRef.current / 1000;
+              const wristIdx =
+                evalResult.activeSide === "left"
+                  ? POSE_INDEX.LEFT_WRIST
+                  : POSE_INDEX.RIGHT_WRIST;
+              const elbowIdx =
+                evalResult.activeSide === "left"
+                  ? POSE_INDEX.LEFT_ELBOW
+                  : POSE_INDEX.RIGHT_ELBOW;
+              const wLm = landmarks[wristIdx];
+              const eLm = landmarks[elbowIdx];
+              const trackX = wLm && eLm ? wLm.x * 0.7 + eLm.x * 0.3 : wLm?.x ?? 0;
+              const trackY = wLm && eLm ? wLm.y * 0.7 + eLm.y * 0.3 : wLm?.y ?? 0;
+
+              let wristSpeedNorm = 0;
+              const prevW = prevVideoWristRef.current;
+              if (prevW && timeSec > prevW.timeSec) {
+                const dtW = Math.max(0.01, timeSec - prevW.timeSec);
+                wristSpeedNorm =
+                  Math.hypot(trackX - prevW.x, trackY - prevW.y) / dtW;
+              }
+              prevVideoWristRef.current = { x: trackX, y: trackY, timeSec };
+
+              const metricAngles: Record<string, number> = {};
+              for (const m of evalResult.metrics) {
+                if (m.angle !== null) {
+                  metricAngles[m.id] = m.angle;
+                }
+              }
+
+              if (videoFramesRef.current.length < 5400) {
+                videoFramesRef.current.push({
+                  timeSec,
+                  primaryAngle: evalResult.metrics[0]?.angle ?? 0,
+                  wristSpeedNorm,
+                  score: evalResult.instantScore,
+                  metricAngles,
+                });
+              }
+            }
+
             drawSkeletonOverlay(
               ctx,
               canvas.width,
@@ -727,8 +841,13 @@ export function usePoseAnalysis({
             );
             emitLivePose(livePayload);
 
+            const suppressPositiveCueForMilestone =
+              Boolean(evalResult.spokenMilestone) &&
+              evalResult.cue?.severity !== "warning";
+
             if (
               evalResult.cue &&
+              !suppressPositiveCueForMilestone &&
               (evalResult.repIncremented ||
                 evalResult.incompleteRepDetected ||
                 now - lastLogTimeRef.current > 2400)
@@ -827,6 +946,9 @@ export function usePoseAnalysis({
     primaryAngleAccumulatorRef.current = [];
     lastVideoTimeRef.current = -1;
     activeVideoDurationMsRef.current = 0;
+    videoFramesRef.current = [];
+    prevVideoWristRef.current = null;
+    setActiveWindowInfo(null);
     hasValidPoseRef.current = false;
     lastPoseDetectedAtRef.current = 0;
     lastOutOfFrameCueAtRef.current = 0;
@@ -1289,52 +1411,68 @@ export function usePoseAnalysis({
         streamRef.current = null;
       }
 
-      const nextStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: nextFacing,
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-        audio: false,
-      });
-      streamRef.current = nextStream;
+      const openFacingStream = async (
+        targetFacing: CameraFacingMode,
+        strict: boolean
+      ) => {
+        const nextStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: strict ? { exact: targetFacing } : targetFacing,
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        });
+        streamRef.current = nextStream;
 
-      const videoTrack = nextStream.getVideoTracks()[0];
-      if (videoTrack) {
-        const handleTrackEnded = () => {
-          stopAnalysis(true);
-          setRuntimeCameraStatus("ready");
-          setErrorMessage(
-            "Kamera bağlantısı kesildi. Cihaz bağlantısını kontrol edip analizi yeniden başlatabilirsiniz."
-          );
-          pushLog("Kamera akışı kesildi.", "warning");
-          onVoiceCueRef.current?.("Kamera bağlantısı kesildi.");
-        };
-        videoTrack.addEventListener("ended", handleTrackEnded, { once: true });
-        trackEndedCleanupRef.current = () => {
-          videoTrack.removeEventListener("ended", handleTrackEnded);
-        };
-      }
+        const videoTrack = nextStream.getVideoTracks()[0];
+        if (videoTrack) {
+          const handleTrackEnded = () => {
+            stopAnalysis(true);
+            setRuntimeCameraStatus("ready");
+            setErrorMessage(
+              "Kamera bağlantısı kesildi. Cihaz bağlantısını kontrol edip analizi yeniden başlatabilirsiniz."
+            );
+            pushLog("Kamera akışı kesildi.", "warning");
+            onVoiceCueRef.current?.("Kamera bağlantısı kesildi.");
+          };
+          videoTrack.addEventListener("ended", handleTrackEnded, { once: true });
+          trackEndedCleanupRef.current = () => {
+            videoTrack.removeEventListener("ended", handleTrackEnded);
+          };
+        }
 
-      if (videoRef.current) {
-        videoRef.current.srcObject = nextStream;
-        await videoRef.current.play();
+        if (videoRef.current) {
+          videoRef.current.srcObject = nextStream;
+          await videoRef.current.play();
+        }
+      };
+
+      try {
+        await openFacingStream(nextFacing, true);
+        pushLog(
+          nextFacing === "environment"
+            ? "Arka kameraya geçildi."
+            : "Ön kameraya geçildi.",
+          "info"
+        );
+      } catch {
+        const fallbackFacing: CameraFacingMode =
+          nextFacing === "environment" ? "user" : "environment";
+        facingModeRef.current = fallbackFacing;
+        setFacingMode(fallbackFacing);
+        await openFacingStream(fallbackFacing, false);
+        pushLog(
+          "Diğer kamera bulunamadı; önceki kamera ile devam ediliyor.",
+          "warning"
+        );
       }
-      pushLog(
-        nextFacing === "environment"
-          ? "Arka kameraya geçildi."
-          : "Ön kameraya geçildi.",
-        "info"
-      );
     } catch {
-      pushLog(
-        "Diğer kamera açılamadı; mevcut kamera yönü geri yükleniyor.",
-        "warning"
+      stopAnalysis(true);
+      setErrorMessage(
+        "Kamera değiştirilirken bağlantı kurulamadı. Lütfen kamerayı yeniden başlatın."
       );
-      const fallbackFacing: CameraFacingMode =
-        nextFacing === "environment" ? "user" : "environment";
-      facingModeRef.current = fallbackFacing;
-      setFacingMode(fallbackFacing);
+      pushLog("Kamera değiştirme başarısız oldu.", "warning");
     }
   }, [isAnalyzing, pushLog, stopAnalysis]);
 
@@ -1354,6 +1492,7 @@ export function usePoseAnalysis({
     facingMode,
     modelComplexity,
     fatigueDetected,
+    activeWindowInfo,
     videoObjectUrl,
     videoFileName,
     isVideoPlaying,

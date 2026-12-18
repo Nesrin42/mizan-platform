@@ -15,6 +15,21 @@ export type PoseModelComplexity = "lite" | "full";
 export type ShotOutcome = "isabet" | "kacirma" | "kisa" | "uzun" | "sapma";
 export type StressProtocol = "normal" | "baski";
 
+export interface CalibrationProfileRecord {
+  id: string;
+  organizationId: string;
+  athleteId: string;
+  exerciseKey: ExerciseId;
+  sampleCount: number;
+  meanAngles: Record<string, number>;
+  stdAngles: Record<string, number>;
+  referenceCurve?: number[];
+  sourceSessionIds?: string[];
+  isActive: boolean;
+  createdAtIso: string;
+  updatedAtIso: string;
+}
+
 export interface RecordedSkeletonFrame {
   tMs: number;
   joints: Array<[number, number, number]>;

@@ -14,6 +14,7 @@ import type {
 import * as localRepo from "./localRepository";
 import { isPostgresConfigured } from "./prisma";
 import * as prismaRepo from "./prismaRepository";
+import type { ValidatedCalibrationUpsert } from "./validators";
 
 export function getActiveDatabaseMode(): "postgresql" | "local-fallback" {
   return isPostgresConfigured() ? "postgresql" : "local-fallback";
@@ -322,5 +323,92 @@ export async function updateSessionReviewForOrg(
         sessionId,
         actor,
         updates
+      );
+}
+
+export async function listCalibrationProfilesForAthlete(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser,
+  exerciseKey?: ExerciseId
+) {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.listCalibrationProfilesForAthleteDb(
+        organizationId,
+        athleteId,
+        actor,
+        exerciseKey
+      )
+    : localRepo.listCalibrationProfilesForAthlete(
+        organizationId,
+        athleteId,
+        actor,
+        exerciseKey
+      );
+}
+
+export async function upsertCalibrationProfileForAthlete(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser,
+  input: ValidatedCalibrationUpsert
+) {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.upsertCalibrationProfileForAthleteDb(
+        organizationId,
+        athleteId,
+        actor,
+        input
+      )
+    : localRepo.upsertCalibrationProfileForAthlete(
+        organizationId,
+        athleteId,
+        actor,
+        input
+      );
+}
+
+export async function toggleCalibrationProfileForAthlete(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser,
+  exerciseKey: ExerciseId,
+  isActive: boolean
+) {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.toggleCalibrationProfileForAthleteDb(
+        organizationId,
+        athleteId,
+        actor,
+        exerciseKey,
+        isActive
+      )
+    : localRepo.toggleCalibrationProfileForAthlete(
+        organizationId,
+        athleteId,
+        actor,
+        exerciseKey,
+        isActive
+      );
+}
+
+export async function deleteCalibrationProfileForAthlete(
+  organizationId: string,
+  athleteId: string,
+  actor: MemberUser,
+  exerciseKey: ExerciseId
+) {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.deleteCalibrationProfileForAthleteDb(
+        organizationId,
+        athleteId,
+        actor,
+        exerciseKey
+      )
+    : localRepo.deleteCalibrationProfileForAthlete(
+        organizationId,
+        athleteId,
+        actor,
+        exerciseKey
       );
 }

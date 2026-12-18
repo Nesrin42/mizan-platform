@@ -128,4 +128,87 @@ describe("strengthMovementEngine Faz 2 regresyon testleri", () => {
     }
     expect(sawSymmetry).toBe(true);
   });
+
+  it("hedef tekrar ve plank süre kilometre taşlarını sırayla ve set başına en fazla bir kez tetikler", () => {
+    // 12 tekrarlı şınavda tüm kilometre taşları: Yarı yoldasın (6), Son 5 (7), 3 (9), 2 (10), 1 (11), Hedef tamamlandı (12)
+    let state = createInitialStrengthState("pushup");
+    let t = 1000;
+    const milestones: string[] = [];
+
+    const doCleanRep = () => {
+      for (const elbowDeg of [165, 165, 120, 82, 82, 125, 165, 165]) {
+        t += 80;
+        const out = evaluateStrengthMovement({
+          exerciseId: "pushup",
+          angles: {
+            elbowAngle: elbowDeg,
+            shoulderAngle: 50,
+            kneeAngle: 175,
+            torsoHipKneeAngle: 172,
+            torsoHipAnkleAngle: 172,
+          },
+          points: baseSidePoints,
+          prevState: state,
+          holdValidSeconds: 0,
+          timestampMs: t,
+          dtSeconds: 0.08,
+          targetGoal: 12,
+        });
+        state = out.nextState;
+        if (out.spokenMilestone) {
+          milestones.push(out.spokenMilestone);
+        }
+      }
+    };
+
+    for (let rep = 0; rep < 14; rep++) {
+      doCleanRep();
+    }
+
+    expect(milestones).toEqual([
+      "Yarı yoldasın",
+      "Son 5",
+      "3",
+      "2",
+      "1",
+      "Hedef tamamlandı",
+    ]);
+
+    // 30 sn plankta kilometre taşları tek seferlik ve doğru saniyelerde tetiklenir
+    let plankState = createInitialStrengthState("plank");
+    const plankMilestones: string[] = [];
+    let holdSec = 0;
+    for (let step = 1; step <= 32; step++) {
+      holdSec = step;
+      const out = evaluateStrengthMovement({
+        exerciseId: "plank",
+        angles: {
+          elbowAngle: 90,
+          shoulderAngle: 85,
+          kneeAngle: 175,
+          torsoHipKneeAngle: 172,
+          torsoHipAnkleAngle: 172,
+        },
+        points: baseSidePoints,
+        prevState: plankState,
+        holdValidSeconds: holdSec,
+        timestampMs: 1000 + step * 1000,
+        dtSeconds: 1,
+        targetGoal: 30,
+      });
+      plankState = out.nextState;
+      if (out.spokenMilestone) {
+        plankMilestones.push(out.spokenMilestone);
+      }
+    }
+
+    expect(plankMilestones).toEqual([
+      "Yarı yoldasın",
+      "Son 5",
+      "3",
+      "2",
+      "1",
+      "Hedef tamamlandı",
+    ]);
+  });
 });

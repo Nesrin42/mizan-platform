@@ -43,9 +43,43 @@ async function isLocalAssetReachable(url: string): Promise<boolean> {
   if (typeof window === "undefined") return false;
   try {
     const res = await fetch(url, { method: "HEAD", cache: "no-store" });
-    return res.ok;
+    if (!res.ok) return false;
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    return !contentType.includes("text/html");
   } catch {
     return false;
+  }
+}
+
+async function createPoseLandmarkerWithPaths(
+  wasmBaseUrl: string,
+  modelAssetPath: string
+): Promise<PoseLandmarker> {
+  const vision = await FilesetResolver.forVisionTasks(wasmBaseUrl);
+  try {
+    return await PoseLandmarker.createFromOptions(vision, {
+      baseOptions: {
+        modelAssetPath,
+        delegate: "GPU",
+      },
+      runningMode: "VIDEO",
+      numPoses: 1,
+      minPoseDetectionConfidence: 0.5,
+      minPosePresenceConfidence: 0.5,
+      minTrackingConfidence: 0.5,
+    });
+  } catch {
+    return await PoseLandmarker.createFromOptions(vision, {
+      baseOptions: {
+        modelAssetPath,
+        delegate: "CPU",
+      },
+      runningMode: "VIDEO",
+      numPoses: 1,
+      minPoseDetectionConfidence: 0.5,
+      minPosePresenceConfidence: 0.5,
+      minTrackingConfidence: 0.5,
+    });
   }
 }
 
@@ -66,7 +100,8 @@ async function resolveModelAssetPath(
 
 /**
  * MediaPipe PoseLandmarker örneğini VIDEO modunda tekil (singleton) olarak başlatır.
- * Önce yerel `/mediapipe/` önbelleğini kontrol eder, bulunmazsa sabitlenmiş (1.3.0) CDN'e düşer.
+ * Önce yerel `/mediapipe/wasm` ve `/mediapipe/models` varlıklarını kullanır,
+ * eksik/erişilemez durumda sabitlenmiş (1.3.0) CDN ve modele güvenli fallback yapar.
  * GPU delegesi desteklenmezse otomatik olarak CPU delegesine geçer.
  */
 export async function getPoseLandmarker(
@@ -97,38 +132,29 @@ export async function getPoseLandmarker(
       resolveModelAssetPath(complexity),
     ]);
 
-    const vision = await FilesetResolver.forVisionTasks(wasmBaseUrl);
-
     try {
-      const gpuInstance = await PoseLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath,
-          delegate: "GPU",
-        },
-        runningMode: "VIDEO",
-        numPoses: 1,
-        minPoseDetectionConfidence: 0.5,
-        minPosePresenceConfidence: 0.5,
-        minTrackingConfidence: 0.5,
-      });
-      landmarkerInstance = gpuInstance;
+      const instance = await createPoseLandmarkerWithPaths(
+        wasmBaseUrl,
+        modelAssetPath
+      );
+      landmarkerInstance = instance;
       activeComplexity = complexity;
-      return gpuInstance;
-    } catch {
-      const cpuInstance = await PoseLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath,
-          delegate: "CPU",
-        },
-        runningMode: "VIDEO",
-        numPoses: 1,
-        minPoseDetectionConfidence: 0.5,
-        minPosePresenceConfidence: 0.5,
-        minTrackingConfidence: 0.5,
-      });
-      landmarkerInstance = cpuInstance;
-      activeComplexity = complexity;
-      return cpuInstance;
+      return instance;
+    } catch (localErr) {
+      const cdnModel = MODEL_PATHS[complexity].cdn;
+      if (
+        wasmBaseUrl !== CDN_MEDIAPIPE_WASM_URL ||
+        modelAssetPath !== cdnModel
+      ) {
+        const fallbackInstance = await createPoseLandmarkerWithPaths(
+          CDN_MEDIAPIPE_WASM_URL,
+          cdnModel
+        );
+        landmarkerInstance = fallbackInstance;
+        activeComplexity = complexity;
+        return fallbackInstance;
+      }
+      throw localErr;
     }
   })();
 

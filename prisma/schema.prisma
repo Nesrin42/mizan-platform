@@ -205,19 +205,23 @@ model AuditLog {
 }
 
 model CalibrationProfile {
-  id             String   @id
-  organizationId String
-  athleteId      String
-  sport          String
-  sampleCount    Int      @default(0)
-  referenceStats Json
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                   String   @id
+  organizationId       String
+  athleteId            String
+  exerciseKey          String
+  sampleCount          Int      @default(0)
+  meanAnglesJson       Json
+  stdAnglesJson        Json
+  referenceCurveJson   Json?
+  sourceSessionIdsJson Json?
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   athlete      AthleteProfile @relation(fields: [athleteId], references: [id], onDelete: Cascade)
 
-  @@unique([athleteId, sport])
+  @@unique([athleteId, exerciseKey])
   @@index([organizationId, athleteId])
+  @@index([organizationId, athleteId, exerciseKey])
 }

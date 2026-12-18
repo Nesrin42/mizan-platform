@@ -1,5 +1,9 @@
 import { MEDIAPIPE_POSE_CONNECTIONS } from "@/services/poseLandmarkerService";
 import { BIOMECHANICS_THRESHOLDS } from "./biomechanicsThresholds";
+import {
+  resolveCalibratedMetricConfigs,
+  toXaiReferenceStats,
+} from "./calibration";
 import { EXERCISES } from "./exercises";
 import { OneEuroFilter, calculateAngle3D } from "./filters";
 import {
@@ -9,6 +13,7 @@ import {
 } from "./strengthMovementEngine";
 import { evaluateWithXai, type XaiEvaluationOutput } from "./xaiScore";
 import type {
+  CalibrationProfileRecord,
   ExerciseId,
   JointMetricReading,
   PoseLandmark,
@@ -50,6 +55,7 @@ export interface PoseStateContext {
   supportWarnFrames?: number;
   faultInRep?: boolean;
   angleFilters?: Record<string, OneEuroFilter>;
+  coordinateFilters?: Record<string, OneEuroFilter>;
 }
 
 export function createInitialPoseContext(): PoseStateContext {
@@ -67,6 +73,7 @@ export function createInitialPoseContext(): PoseStateContext {
     supportWarnFrames: 0,
     faultInRep: false,
     angleFilters: {},
+    coordinateFilters: {},
   };
 }
 
@@ -268,6 +275,83 @@ function getOrCreateAngleFilter(
   return f;
 }
 
+const SHOOTING_COORDINATE_INDICES = [
+  POSE_INDEX.NOSE,
+  POSE_INDEX.LEFT_SHOULDER,
+  POSE_INDEX.RIGHT_SHOULDER,
+  POSE_INDEX.LEFT_ELBOW,
+  POSE_INDEX.RIGHT_ELBOW,
+  POSE_INDEX.LEFT_WRIST,
+  POSE_INDEX.RIGHT_WRIST,
+  POSE_INDEX.LEFT_HIP,
+  POSE_INDEX.RIGHT_HIP,
+  POSE_INDEX.LEFT_KNEE,
+  POSE_INDEX.RIGHT_KNEE,
+  POSE_INDEX.LEFT_ANKLE,
+  POSE_INDEX.RIGHT_ANKLE,
+] as const;
+
+function isShootingExercise(exerciseId: ExerciseId): boolean {
+  return (
+    exerciseId === "basketball_ft" ||
+    exerciseId === "tennis_serve" ||
+    exerciseId === "dart_throw"
+  );
+}
+
+function getOrCreateCoordinateFilter(
+  filters: Record<string, OneEuroFilter>,
+  key: string
+): OneEuroFilter {
+  let f = filters[key];
+  if (!f) {
+    f = new OneEuroFilter({ minCutoff: 2.0, beta: 0.14, dCutoff: 1.0 });
+    filters[key] = f;
+  }
+  return f;
+}
+
+/**
+ * Atış branşlarında eklem açılarına ve pozisyon eşiklerine girmeden önce
+ * 2B / 3B eklem koordinatlarını 1€ (One Euro) adaptif filtresinden geçirir.
+ */
+function filterShootingLandmarks(
+  rawLandmarks: PoseLandmark[],
+  filters: Record<string, OneEuroFilter>,
+  spaceKey: string,
+  timestampMs: number
+): PoseLandmark[] {
+  const out = [...rawLandmarks];
+  for (const idx of SHOOTING_COORDINATE_INDICES) {
+    const lm = rawLandmarks[idx];
+    if (!lm || (lm.visibility ?? 1) < 0.2) continue;
+
+    const fx = getOrCreateCoordinateFilter(filters, `${spaceKey}:${idx}:x`).filter(
+      lm.x,
+      timestampMs
+    );
+    const fy = getOrCreateCoordinateFilter(filters, `${spaceKey}:${idx}:y`).filter(
+      lm.y,
+      timestampMs
+    );
+    const fz =
+      typeof lm.z === "number"
+        ? getOrCreateCoordinateFilter(filters, `${spaceKey}:${idx}:z`).filter(
+            lm.z,
+            timestampMs
+          )
+        : lm.z;
+
+    out[idx] = {
+      ...lm,
+      x: fx,
+      y: fy,
+      z: fz,
+    };
+  }
+  return out;
+}
+
 function computeJointAnglePreferring3D(
   landmarks2D: PoseLandmark[],
   worldLandmarks3D: PoseLandmark[] | undefined,
@@ -303,18 +387,46 @@ export function evaluatePoseFrame(
   prevContext: PoseStateContext,
   timestampMs: number,
   worldLandmarks?: PoseLandmark[],
-  targetGoal?: number
+  targetGoal?: number,
+  calibrationProfile?: CalibrationProfileRecord | null
 ): PoseEvaluationOutput {
   const def = EXERCISES[exerciseId];
+  const coordFilters = { ...(prevContext.coordinateFilters ?? {}) };
+  const shootingMode = isShootingExercise(exerciseId);
+
+  const evalLandmarks =
+    shootingMode && landmarks.length >= 29
+      ? filterShootingLandmarks(
+          landmarks,
+          coordFilters,
+          `${exerciseId}:2d`,
+          timestampMs
+        )
+      : landmarks;
+
+  const evalWorldLandmarks =
+    shootingMode && worldLandmarks && worldLandmarks.length >= 29
+      ? filterShootingLandmarks(
+          worldLandmarks,
+          coordFilters,
+          `${exerciseId}:3d`,
+          timestampMs
+        )
+      : worldLandmarks;
+
   const joints =
     exerciseId === "situp" || exerciseId === "plank"
-      ? selectExerciseFocusedSide(landmarks, exerciseId)
-      : selectDominantSide(landmarks);
+      ? selectExerciseFocusedSide(evalLandmarks, exerciseId)
+      : selectDominantSide(evalLandmarks);
 
   if (!joints) {
     return {
       metrics: def.metrics.map((m) => ({ ...m, angle: null, status: "idle" })),
-      nextContext: { ...prevContext, lastTimestampMs: timestampMs },
+      nextContext: {
+        ...prevContext,
+        lastTimestampMs: timestampMs,
+        coordinateFilters: coordFilters,
+      },
       repIncremented: false,
       instantScore: 0,
       activeSide: prevContext.activeSide,
@@ -345,71 +457,82 @@ export function evaluatePoseFrame(
   const filters = { ...(prevContext.angleFilters ?? {}) };
 
   const rawElbow = computeJointAnglePreferring3D(
-    landmarks,
-    worldLandmarks,
+    evalLandmarks,
+    evalWorldLandmarks,
     shoulderIdx,
     elbowIdx,
     wristIdx
   );
   const rawShoulder = computeJointAnglePreferring3D(
-    landmarks,
-    worldLandmarks,
+    evalLandmarks,
+    evalWorldLandmarks,
     hipIdx,
     shoulderIdx,
     elbowIdx
   );
   const rawKnee = computeJointAnglePreferring3D(
-    landmarks,
-    worldLandmarks,
+    evalLandmarks,
+    evalWorldLandmarks,
     hipIdx,
     kneeIdx,
     ankleIdx
   );
   const rawTorsoHipKnee = computeJointAnglePreferring3D(
-    landmarks,
-    worldLandmarks,
+    evalLandmarks,
+    evalWorldLandmarks,
     shoulderIdx,
     hipIdx,
     kneeIdx
   );
   const rawTorsoHipAnkle = computeJointAnglePreferring3D(
-    landmarks,
-    worldLandmarks,
+    evalLandmarks,
+    evalWorldLandmarks,
     shoulderIdx,
     hipIdx,
     plankEndIdx
   );
 
-  const elbowAngle = Math.round(
-    getOrCreateAngleFilter(filters, `${exerciseId}:elbow`).filter(
-      rawElbow,
-      timestampMs
-    )
-  );
-  const shoulderAngle = Math.round(
-    getOrCreateAngleFilter(filters, `${exerciseId}:shoulder`).filter(
-      rawShoulder,
-      timestampMs
-    )
-  );
-  const kneeAngle = Math.round(
-    getOrCreateAngleFilter(filters, `${exerciseId}:knee`).filter(
-      rawKnee,
-      timestampMs
-    )
-  );
-  const torsoHipKneeAngle = Math.round(
-    getOrCreateAngleFilter(filters, `${exerciseId}:torsoHipKnee`).filter(
-      rawTorsoHipKnee,
-      timestampMs
-    )
-  );
-  const torsoHipAnkleAngle = Math.round(
-    getOrCreateAngleFilter(filters, `${exerciseId}:torsoHipAnkle`).filter(
-      rawTorsoHipAnkle,
-      timestampMs
-    )
-  );
+  // Atış branşlarında koordinatlar zaten 1€ filtreden geçtiği için çift gecikmeyi önlemek üzere açılar doğrudan alınır
+  const elbowAngle = shootingMode
+    ? rawElbow
+    : Math.round(
+        getOrCreateAngleFilter(filters, `${exerciseId}:elbow`).filter(
+          rawElbow,
+          timestampMs
+        )
+      );
+  const shoulderAngle = shootingMode
+    ? rawShoulder
+    : Math.round(
+        getOrCreateAngleFilter(filters, `${exerciseId}:shoulder`).filter(
+          rawShoulder,
+          timestampMs
+        )
+      );
+  const kneeAngle = shootingMode
+    ? rawKnee
+    : Math.round(
+        getOrCreateAngleFilter(filters, `${exerciseId}:knee`).filter(
+          rawKnee,
+          timestampMs
+        )
+      );
+  const torsoHipKneeAngle = shootingMode
+    ? rawTorsoHipKnee
+    : Math.round(
+        getOrCreateAngleFilter(filters, `${exerciseId}:torsoHipKnee`).filter(
+          rawTorsoHipKnee,
+          timestampMs
+        )
+      );
+  const torsoHipAnkleAngle = shootingMode
+    ? rawTorsoHipAnkle
+    : Math.round(
+        getOrCreateAngleFilter(filters, `${exerciseId}:torsoHipAnkle`).filter(
+          rawTorsoHipAnkle,
+          timestampMs
+        )
+      );
 
   const computedAngles: Record<string, number> = {};
   let nextPhase = prevContext.phase;
@@ -456,6 +579,7 @@ export function evaluatePoseFrame(
       timestampMs,
       dtSeconds,
       targetGoal,
+      calibrationProfile,
     });
 
     return {
@@ -484,10 +608,10 @@ export function evaluatePoseFrame(
     computedAngles.knee = kneeAngle;
     computedAngles.shoulder = shoulderAngle;
 
-    const leftShoulder = landmarks[POSE_INDEX.LEFT_SHOULDER];
-    const rightShoulder = landmarks[POSE_INDEX.RIGHT_SHOULDER];
+    const leftShoulder = evalLandmarks[POSE_INDEX.LEFT_SHOULDER];
+    const rightShoulder = evalLandmarks[POSE_INDEX.RIGHT_SHOULDER];
     const otherWrist =
-      landmarks[
+      evalLandmarks[
         side === "left" ? POSE_INDEX.RIGHT_WRIST : POSE_INDEX.LEFT_WRIST
       ];
     const torsoScale = Math.max(0.12, Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y));
@@ -770,10 +894,14 @@ export function evaluatePoseFrame(
     }
   }
 
+  const calibrated = resolveCalibratedMetricConfigs(exerciseId, calibrationProfile);
+  const referenceStats = toXaiReferenceStats(calibrationProfile);
+
   const xaiOut = evaluateWithXai({
     exerciseId,
-    metricDefs: def.metrics,
+    metricDefs: calibrated.metrics,
     computedAngles,
+    referenceStats,
   });
 
   return {
@@ -791,6 +919,7 @@ export function evaluatePoseFrame(
       supportWarnFrames,
       faultInRep,
       angleFilters: filters,
+      coordinateFilters: coordFilters,
     },
     repIncremented,
     incompleteRepDetected,

@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { jsonError, requireApiAuth } from "@/lib/server/http";
+import {
+  jsonError,
+  rateLimitErrorResponse,
+  requireApiAuth,
+} from "@/lib/server/http";
+import { checkApiRateLimit } from "@/lib/server/rateLimit";
 import {
   getOrgOverview,
   updateOrganizationSettings,
@@ -29,6 +34,20 @@ export async function GET() {
 export async function PATCH(req: Request) {
   const guard = await requireApiAuth(["ORG_ADMIN"]);
   if (!guard.ok) return guard.response;
+
+  const rl = await checkApiRateLimit(
+    req,
+    "org_settings_patch_user",
+    { limit: 20, windowMs: 60_000 },
+    undefined,
+    `${guard.ctx.organization.id}:${guard.ctx.user.id}`
+  );
+  if (!rl.allowed) {
+    return rateLimitErrorResponse(
+      "Çok fazla kurum ayarı güncelleme isteği gönderildi. Lütfen kısa süre bekleyin.",
+      rl
+    );
+  }
 
   let body: unknown;
   try {
