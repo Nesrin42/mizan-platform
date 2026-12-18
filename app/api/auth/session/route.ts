@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { readSessionPayloadFromCookies } from "@/lib/server/auth";
+import {
+  isPlatformAdminEmail,
+  isStrictProductionRuntime,
+  readSessionPayloadFromCookies,
+} from "@/lib/server/auth";
 import {
   getAuthContextByUserId,
   listDemoSwitchAccounts,
@@ -30,10 +34,11 @@ export async function GET() {
     });
   }
 
-  const demoAccounts =
-    process.env.ALLOW_DEMO_SWITCH === "true"
-      ? await listDemoSwitchAccounts()
-      : [];
+  const canSwitchDemo =
+    process.env.ALLOW_DEMO_SWITCH === "true" &&
+    (!isStrictProductionRuntime() || isPlatformAdminEmail(ctx.user.email));
+
+  const demoAccounts = canSwitchDemo ? await listDemoSwitchAccounts() : [];
 
   return NextResponse.json({
     authenticated: true,

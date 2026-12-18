@@ -75,13 +75,18 @@ MİZAN; spor kulüpleri, akademiler, fizyoterapi klinikleri, performans stüdyol
 Tüm değişkenler [`.env.example`](.env.example) dosyasında belgelenmiştir:
 - `DATABASE_URL`: PostgreSQL bağlantı dizesi (tanımlandığında Prisma ORM aktif olur; tanımlı değilse yerel JSON fallback çalışır).
 - `NEXT_PUBLIC_SITE_URL`: Yayınlanan uygulamanın kanonik URL adresi (`sitemap.xml`, `robots.txt`, OpenGraph `metadataBase`).
-- `MIZAN_AUTH_SECRET`: Oturum çerezlerini imzalamak için kullanılan gizli HMAC-SHA256 anahtarı (üretimde mutlaka güçlü rastgele bir değer atanmalıdır).
+- `MIZAN_AUTH_SECRET`: Oturum çerezlerini imzalamak için kullanılan gizli HMAC-SHA256 anahtarı (üretimde en az 32 karakterli güçlü rastgele bir değer zorunludur).
+- `MIZAN_DEMO_PASSWORD` *(seed için gerekli)*: `npx tsx prisma/seed.ts` çalıştırılırken demo hesaplara atanacak en az 12 karakterli parola (üretimde `ALLOW_DEMO_SEED=true` olmadıkça demo seed devre dışıdır).
+- `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN` *(opsiyonel, önerilen)*: Serverless ortamlarda dağıtık API hız sınırlama (rate limit) için Upstash Redis REST bilgileri; tanımlı değilse süreç içi bellek fallback modu devreye girer.
+- `MAIL_FROM` ve (`RESEND_API_KEY` veya `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`) *(kurumsal üye daveti için gerekli)*: Tek kullanımlık kurumsal davet e-postalarının gönderimi için kullanılır; yapılandırılmazsa davet API'si HTTP `503` döner.
 - `CRON_SECRET` *(opsiyonel)*: `/api/cron/kvkk-cleanup` uç noktasının KVKK saklama süresi dolmuş seans ve denetim kayıtlarını temizlemesi için gereken Bearer gizli anahtarı.
 - `MIZAN_DATA_DIR` *(opsiyonel)*: Sunucu veri deposu dizini. Belirtilmezse yerel ortamda `./.mizan-data`, Vercel/Netlify serverless ortamında `/tmp/mizan-data` kullanılır.
 
+> **Güvenlik ve Bakım Kılavuzu:** Eski demo hesaplarının denetimi/devre dışı bırakılması, rollback adımları, Redis doğrulama (`npm run security:verify-redis`) ve HTTP güvenlik başlıkları için [docs/SECURITY_OPERATIONS.md](docs/SECURITY_OPERATIONS.md) dosyasına bakın.
+
 ## Hazır Demo Hesapları (`/giris`)
 
-Değerlendirme ve test için ortak şifre: `MizanDemo2026!`
+Demo hesapları yalnızca yerel/geliştirme değerlendirmesi için `MIZAN_DEMO_PASSWORD` ortam değişkeni ile seed edilir ve varsayılan olarak üretim ortamında demo hesap geçişi (`ALLOW_DEMO_SWITCH`) kapalıdır:
 - **Kurum Yöneticisi (`ORG_ADMIN`):** `yonetici@mizan-demo.tr` (Anadolu Performans Akademisi)
 - **Antrenör (`COACH`):** `antrenor@mizan-demo.tr` (Anadolu Performans Akademisi)
 - **Sporcu (`ATHLETE`):** `sporcu@mizan-demo.tr` (Anadolu Performans Akademisi)

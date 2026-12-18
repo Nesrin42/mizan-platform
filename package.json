@@ -10,7 +10,9 @@
     "test": "vitest run",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "security:demo-audit": "tsx scripts/demo-accounts-audit.ts",
+    "security:verify-redis": "tsx scripts/verify-redis-ratelimit.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -22,6 +24,7 @@
     "@types/three": "^0.187.0",
     "lucide-react": "^1.89.0",
     "next": "16.5.1",
+    "nodemailer": "^10.6.7",
     "pdfmake": "^0.3.16",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -30,6 +33,7 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",

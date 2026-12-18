@@ -5,10 +5,10 @@ import { EXERCISES, WEEKLY_PROGRAM_BY_LEVEL } from "../lib/exercises";
 import { hashPassword } from "../lib/server/auth";
 import { INITIAL_SESSIONS } from "../lib/storage";
 
-const DEMO_SHARED_PASSWORD = "MizanDemo2026!";
-
 function loadDotEnvIfNeeded() {
-  if (process.env.DATABASE_URL?.trim()) return;
+  if (process.env.DATABASE_URL?.trim() && process.env.MIZAN_DEMO_PASSWORD?.trim()) {
+    return;
+  }
   const envPath = path.join(process.cwd(), ".env");
   if (!existsSync(envPath)) return;
   const lines = readFileSync(envPath, "utf8").split(/\r?\n/);
@@ -33,6 +33,17 @@ function loadDotEnvIfNeeded() {
 
 async function main() {
   loadDotEnvIfNeeded();
+
+  const isProduction =
+    process.env.NODE_ENV === "production" ||
+    process.env.VERCEL_ENV === "production";
+  if (isProduction && process.env.ALLOW_DEMO_SEED !== "true") {
+    console.error(
+      "Güvenlik koruması: Üretim ortamında ALLOW_DEMO_SEED=true olmadan demo seed çalıştırılamaz."
+    );
+    process.exit(1);
+  }
+
   if (!process.env.DATABASE_URL?.trim()) {
     console.error(
       "DATABASE_URL tanımlı değil. PostgreSQL seed işlemi için .env içine geçerli bir DATABASE_URL ekleyin."
@@ -40,8 +51,16 @@ async function main() {
     process.exit(1);
   }
 
+  const demoPassword = process.env.MIZAN_DEMO_PASSWORD?.trim();
+  if (!demoPassword || demoPassword.length < 12) {
+    console.error(
+      "MIZAN_DEMO_PASSWORD ortam değişkeni tanımlı değil veya en az 12 karakter değil. Sabit parola kaldırıldığı için seed işlemi güvenlik gerekçesiyle durduruldu."
+    );
+    process.exit(1);
+  }
+
   const prisma = new PrismaClient();
-  const demoHash = hashPassword(DEMO_SHARED_PASSWORD);
+  const demoHash = hashPassword(demoPassword);
 
   try {
     // 1. Kurumlar (Idempotent Upsert)

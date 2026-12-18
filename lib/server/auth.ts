@@ -6,8 +6,15 @@ export const SESSION_COOKIE_NAME = "mizan_b2b_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 gün
 
 const FALLBACK_DEV_SECRET = "mizan-dev-local-hmac-secret-change-in-prod-2026";
+const MIN_PRODUCTION_SECRET_LENGTH = 32;
+const WEAK_PLACEHOLDER_SECRETS = new Set([
+  FALLBACK_DEV_SECRET,
+  "replace-with-a-strong-32-char-random-secret",
+  "changeme",
+  "secret",
+]);
 
-function isStrictProductionRuntime(): boolean {
+export function isStrictProductionRuntime(): boolean {
   if (process.env.NEXT_PHASE === "phase-production-build") {
     return false;
   }
@@ -17,17 +24,40 @@ function isStrictProductionRuntime(): boolean {
   );
 }
 
-function getAuthSecret(): string {
+export function getPlatformAdminAllowlist(): Set<string> {
+  const raw =
+    process.env.PLATFORM_ADMIN_EMAILS ||
+    process.env.DEMO_ADMIN_EMAILS ||
+    "";
+  return new Set(
+    raw
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
+
+export function isPlatformAdminEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const allowlist = getPlatformAdminAllowlist();
+  return allowlist.size > 0 && allowlist.has(email.trim().toLowerCase());
+}
+
+export function getAuthSecret(): string {
   const configured = process.env.MIZAN_AUTH_SECRET?.trim();
-  if (configured) {
+  if (isStrictProductionRuntime()) {
+    if (
+      !configured ||
+      configured.length < MIN_PRODUCTION_SECRET_LENGTH ||
+      WEAK_PLACEHOLDER_SECRETS.has(configured)
+    ) {
+      throw new Error(
+        `MIZAN_AUTH_SECRET üretim çalışma zamanında en az ${MIN_PRODUCTION_SECRET_LENGTH} karakterli güçlü ve benzersiz bir değer olarak tanımlanmalıdır.`
+      );
+    }
     return configured;
   }
-  if (isStrictProductionRuntime()) {
-    throw new Error(
-      "MIZAN_AUTH_SECRET ortam değişkeni üretim çalışma zamanında tanımlı olmalıdır."
-    );
-  }
-  return FALLBACK_DEV_SECRET;
+  return configured || FALLBACK_DEV_SECRET;
 }
 
 export interface SessionTokenPayload {

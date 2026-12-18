@@ -41,8 +41,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# local server runtime store
+# local server runtime store & security backups
 /.mizan-data/
+/.mizan-backups/
 
 .vercel
 .env*

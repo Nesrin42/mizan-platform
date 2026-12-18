@@ -1,7 +1,18 @@
 import { NextResponse } from "next/server";
 import { jsonError, requireApiAuth } from "@/lib/server/http";
-import { inviteOrgMember } from "@/lib/server/store";
+import { sendOrganizationInviteEmail } from "@/lib/server/mailer";
+import {
+  inviteOrgMember,
+  removeInvitedMemberRollback,
+} from "@/lib/server/store";
 import { validateInviteMemberInput } from "@/lib/server/validators";
+import type { UserRole } from "@/lib/types";
+
+const ROLE_LABELS: Record<UserRole, string> = {
+  ORG_ADMIN: "Kurum Yöneticisi",
+  COACH: "Antrenör / Uzman",
+  ATHLETE: "Sporcu / Danışan",
+};
 
 export async function POST(req: Request) {
   const guard = await requireApiAuth(["ORG_ADMIN"]);
@@ -28,18 +39,32 @@ export async function POST(req: Request) {
     return jsonError(result.error, result.status ?? 409);
   }
 
-  const inviteUrl = `/giris?invite=${encodeURIComponent(result.inviteToken)}`;
-  if (!process.env.SMTP_HOST && process.env.NODE_ENV !== "production") {
-    console.info(
-      `[MİZAN Davet] ${result.member.email} için tek kullanımlık davet bağlantısı: ${inviteUrl}`
+  const emailResult = await sendOrganizationInviteEmail({
+    toEmail: result.member.email,
+    recipientName: result.member.name,
+    organizationName: guard.ctx.organization.name,
+    roleLabel: ROLE_LABELS[result.member.role],
+    invitedByName: guard.ctx.user.name,
+    inviteToken: result.inviteToken,
+  });
+
+  if (emailResult.status !== "sent") {
+    await removeInvitedMemberRollback(
+      guard.ctx.organization.id,
+      result.member.id
     );
+    const statusCode = emailResult.status === "not_configured" ? 503 : 502;
+    return jsonError(emailResult.error, statusCode, {
+      emailStatus: emailResult.status,
+    });
   }
 
   return NextResponse.json(
     {
       member: result.member,
-      inviteToken: result.inviteToken,
-      inviteUrl,
+      emailStatus: "sent",
+      provider: emailResult.provider,
+      message: `${result.member.email} adresine tek kullanımlık davet e-postası gönderildi.`,
     },
     { status: 201 }
   );

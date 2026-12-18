@@ -1,21 +1,9 @@
 import { NextResponse } from "next/server";
+import { isPlatformAdminEmail } from "@/lib/server/auth";
 import { jsonError, requireApiAuth } from "@/lib/server/http";
 import { checkApiRateLimit } from "@/lib/server/rateLimit";
 import { createDemoRequestRecord, listDemoRequests } from "@/lib/server/store";
 import { validateDemoRequestInput } from "@/lib/server/validators";
-
-function getPlatformAdminAllowlist(): Set<string> {
-  const raw =
-    process.env.PLATFORM_ADMIN_EMAILS ||
-    process.env.DEMO_ADMIN_EMAILS ||
-    "";
-  return new Set(
-    raw
-      .split(",")
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean)
-  );
-}
 
 export async function GET() {
   const guard = await requireApiAuth(["ORG_ADMIN"]);
@@ -23,11 +11,7 @@ export async function GET() {
     return guard.response;
   }
 
-  const allowlist = getPlatformAdminAllowlist();
-  if (
-    allowlist.size === 0 ||
-    !allowlist.has(guard.ctx.user.email.toLowerCase())
-  ) {
+  if (!isPlatformAdminEmail(guard.ctx.user.email)) {
     return jsonError(
       "Demo başvurularını görüntüleme yetkiniz bulunmuyor.",
       403

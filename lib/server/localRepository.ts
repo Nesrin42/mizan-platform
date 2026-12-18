@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import os from "os";
 import path from "path";
@@ -42,8 +43,6 @@ interface MizanServerStoreData {
   auditLogs: AuditLogEntry[];
 }
 
-export const DEMO_SHARED_PASSWORD = "MizanDemo2026!";
-
 const STORE_DIR = process.env.MIZAN_DATA_DIR?.trim()
   ? path.resolve(process.env.MIZAN_DATA_DIR.trim())
   : process.env.VERCEL ||
@@ -70,7 +69,29 @@ function toPublicUser(u: StoredUser): MemberUser {
 }
 
 function createSeedStore(): MizanServerStoreData {
-  const demoHash = hashPassword(DEMO_SHARED_PASSWORD);
+  const isProd =
+    process.env.NODE_ENV === "production" ||
+    process.env.VERCEL_ENV === "production";
+  if (isProd && process.env.ALLOW_DEMO_SEED !== "true") {
+    return {
+      version: 1,
+      organizations: [],
+      teams: [],
+      users: [],
+      athletes: [],
+      sessions: [],
+      assignments: [],
+      demoRequests: [],
+      auditLogs: [],
+    };
+  }
+
+  const configuredDemoPass = process.env.MIZAN_DEMO_PASSWORD?.trim();
+  const demoHash = hashPassword(
+    configuredDemoPass && configuredDemoPass.length >= 12
+      ? configuredDemoPass
+      : randomBytes(32).toString("hex")
+  );
   const nowIso = "2026-12-10T09:00:00.000Z";
 
   const orgAnadolu: Organization = {
@@ -688,7 +709,7 @@ export async function inviteOrgMember(
       status: "invited",
       title: input.title || undefined,
       isDemoAccount: false,
-      passwordHash: hashPassword(DEMO_SHARED_PASSWORD),
+      passwordHash: hashPassword(randomBytes(32).toString("hex")),
       createdAtIso: new Date().toISOString(),
     };
 
@@ -711,6 +732,23 @@ export async function inviteOrgMember(
     });
 
     return { ok: true, member: toPublicUser(newMember), inviteToken };
+  });
+}
+
+export async function removeInvitedMemberRollback(
+  organizationId: string,
+  userId: string
+): Promise<void> {
+  await mutateStore((data) => {
+    const target = data.users.find(
+      (u) =>
+        u.id === userId &&
+        u.organizationId === organizationId &&
+        u.status === "invited"
+    );
+    if (!target) return;
+    data.users = data.users.filter((u) => u.id !== target.id);
+    data.auditLogs = data.auditLogs.filter((l) => l.targetId !== target.id);
   });
 }
 

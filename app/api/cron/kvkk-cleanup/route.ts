@@ -1,6 +1,13 @@
+import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { jsonError } from "@/lib/server/http";
 import { cleanupExpiredRetentionRecords } from "@/lib/server/store";
+
+function safeTokenMatch(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
 
 function verifyCronSecret(req: Request): NextResponse | null {
   const configured = process.env.CRON_SECRET?.trim();
@@ -16,7 +23,7 @@ function verifyCronSecret(req: Request): NextResponse | null {
     ? authHeader.slice(7).trim()
     : "";
 
-  if (!bearer || bearer !== configured) {
+  if (!bearer || !safeTokenMatch(bearer, configured)) {
     return jsonError("Geçersiz veya eksik cron yetkilendirmesi.", 401);
   }
   return null;

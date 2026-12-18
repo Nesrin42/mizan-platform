@@ -15,8 +15,6 @@ import * as localRepo from "./localRepository";
 import { isPostgresConfigured } from "./prisma";
 import * as prismaRepo from "./prismaRepository";
 
-export const DEMO_SHARED_PASSWORD = localRepo.DEMO_SHARED_PASSWORD;
-
 export function getActiveDatabaseMode(): "postgresql" | "local-fallback" {
   return isPostgresConfigured() ? "postgresql" : "local-fallback";
 }
@@ -289,6 +287,15 @@ export async function acceptOrgMemberInvite(
   return shouldUsePostgresRepo()
     ? prismaRepo.acceptOrgMemberInviteDb(token, newPassword)
     : localRepo.acceptOrgMemberInvite(token, newPassword);
+}
+
+export async function removeInvitedMemberRollback(
+  organizationId: string,
+  userId: string
+) {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.removeInvitedMemberRollbackDb(organizationId, userId)
+    : localRepo.removeInvitedMemberRollback(organizationId, userId);
 }
 
 export async function cleanupExpiredRetentionRecords() {

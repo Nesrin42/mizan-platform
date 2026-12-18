@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { Prisma } from "@prisma/client";
 import type {
   AthleteLevel,
@@ -25,8 +26,6 @@ import {
 } from "./auth";
 import { getPrismaClient } from "./prisma";
 import { PLAN_QUOTAS } from "./quotas";
-
-const DEMO_FALLBACK_HASH_SEED = "MizanDemo2026!";
 
 function toOrganization(row: {
   id: string;
@@ -593,7 +592,7 @@ export async function inviteOrgMemberDb(
     };
   }
 
-  const initialPasswordHash = hashPassword(DEMO_FALLBACK_HASH_SEED);
+  const initialPasswordHash = hashPassword(randomBytes(32).toString("hex"));
   const created = await prisma.user.create({
     data: {
       id: `user_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
@@ -626,6 +625,20 @@ export async function inviteOrgMemberDb(
   });
 
   return { ok: true, member: toMemberUser(created), inviteToken };
+}
+
+export async function removeInvitedMemberRollbackDb(
+  organizationId: string,
+  userId: string
+): Promise<void> {
+  const prisma = getPrismaClient();
+  await prisma.user.deleteMany({
+    where: {
+      id: userId,
+      organizationId,
+      status: "invited",
+    },
+  });
 }
 
 export async function acceptOrgMemberInviteDb(

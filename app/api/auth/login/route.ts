@@ -5,20 +5,23 @@ import {
   SESSION_COOKIE_NAME,
 } from "@/lib/server/auth";
 import { jsonError } from "@/lib/server/http";
-import { checkApiRateLimit } from "@/lib/server/rateLimit";
+import {
+  checkApiRateLimit,
+  hashRateLimitIdentifier,
+} from "@/lib/server/rateLimit";
 import { authenticateWithPassword } from "@/lib/server/store";
 import { validateLoginInput } from "@/lib/server/validators";
 
 export async function POST(req: Request) {
-  const rl = await checkApiRateLimit(req, "auth_login", {
-    limit: 12,
+  const ipLimit = await checkApiRateLimit(req, "auth_login_ip", {
+    limit: 15,
     windowMs: 60_000,
   });
-  if (!rl.allowed) {
+  if (!ipLimit.allowed) {
     return jsonError(
       "Çok fazla giriş denemesi yapıldı. Lütfen biraz bekleyin.",
       429,
-      { retryAfterSeconds: rl.retryAfterSeconds }
+      { retryAfterSeconds: ipLimit.retryAfterSeconds }
     );
   }
 
@@ -32,6 +35,25 @@ export async function POST(req: Request) {
   const parsed = validateLoginInput(body);
   if (!parsed.ok) {
     return jsonError(parsed.error, 400, { fieldErrors: parsed.fieldErrors });
+  }
+
+  const accountKey = hashRateLimitIdentifier(parsed.data.email);
+  const accountLimit = await checkApiRateLimit(
+    req,
+    "auth_login_acct",
+    {
+      limit: 6,
+      windowMs: 900_000,
+    },
+    undefined,
+    accountKey
+  );
+  if (!accountLimit.allowed) {
+    return jsonError(
+      "Bu hesap için çok fazla giriş denemesi yapıldı. Lütfen biraz bekleyin.",
+      429,
+      { retryAfterSeconds: accountLimit.retryAfterSeconds }
+    );
   }
 
   const auth = await authenticateWithPassword(
