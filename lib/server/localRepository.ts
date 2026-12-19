@@ -28,7 +28,9 @@ import {
 } from "./assignmentMatcher";
 import {
   createInviteToken,
+  createOpaquePasswordResetToken,
   hashPassword,
+  hashPasswordResetToken,
   verifyInviteToken,
   verifyPassword,
 } from "./auth";
@@ -37,6 +39,15 @@ import type { ValidatedCalibrationUpsert } from "./validators";
 
 interface StoredUser extends MemberUser {
   passwordHash: string;
+}
+
+interface StoredPasswordResetToken {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAtIso: string;
+  usedAtIso?: string;
+  createdAtIso: string;
 }
 
 interface MizanServerStoreData {
@@ -48,6 +59,7 @@ interface MizanServerStoreData {
   sessions: WorkoutSession[];
   assignments?: ProgramAssignment[];
   calibrationProfiles?: CalibrationProfileRecord[];
+  passwordResetTokens?: StoredPasswordResetToken[];
   demoRequests: DemoRequestRecord[];
   auditLogs: AuditLogEntry[];
 }
@@ -396,6 +408,9 @@ async function readStore(): Promise<MizanServerStoreData> {
     }
     if (!Array.isArray(parsed.calibrationProfiles)) {
       parsed.calibrationProfiles = [];
+    }
+    if (!Array.isArray(parsed.passwordResetTokens)) {
+      parsed.passwordResetTokens = [];
     }
     return parsed;
   } catch {
@@ -1774,6 +1789,124 @@ export async function deleteCalibrationProfileForAthlete(
       targetType: "calibration",
       targetId: removed.id,
       summary: `${athlete.fullName} (${EXERCISES[exerciseKey].label}) kalibrasyon profili sıfırlandı.`,
+    });
+
+    return { ok: true };
+  });
+}
+
+export async function createPasswordResetRequest(email: string): Promise<
+  | { issued: false }
+  | {
+      issued: true;
+      user: MemberUser;
+      rawToken: string;
+      expiresAtIso: string;
+    }
+> {
+  return mutateStore((data) => {
+    const normalized = email.trim().toLowerCase();
+    const user = data.users.find(
+      (u) => u.email.toLowerCase() === normalized && u.status === "active"
+    );
+    if (!user) {
+      return { issued: false as const };
+    }
+
+    if (!Array.isArray(data.passwordResetTokens)) {
+      data.passwordResetTokens = [];
+    }
+
+    const nowIso = new Date().toISOString();
+    for (const existing of data.passwordResetTokens) {
+      if (existing.userId === user.id && !existing.usedAtIso) {
+        existing.usedAtIso = nowIso;
+      }
+    }
+
+    const { rawToken, tokenHash, expiresAt } = createOpaquePasswordResetToken();
+    data.passwordResetTokens.push({
+      id: `prt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      userId: user.id,
+      tokenHash,
+      expiresAtIso: expiresAt.toISOString(),
+      createdAtIso: nowIso,
+    });
+
+    appendAudit(data, {
+      organizationId: user.organizationId,
+      actorId: user.id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: "PASSWORD_RESET_REQUESTED",
+      targetType: "user",
+      targetId: user.id,
+      summary: `${user.name} için şifre sıfırlama bağlantısı üretildi.`,
+    });
+
+    return {
+      issued: true as const,
+      user: toPublicUser(user),
+      rawToken,
+      expiresAtIso: expiresAt.toISOString(),
+    };
+  });
+}
+
+export async function resetPasswordWithToken(
+  rawToken: string,
+  newPassword: string
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  return mutateStore((data) => {
+    const tokenHash = hashPasswordResetToken(rawToken);
+    const list = data.passwordResetTokens ?? [];
+    const record = list.find((t) => t.tokenHash === tokenHash);
+
+    if (!record) {
+      return {
+        ok: false,
+        status: 400,
+        error: "Şifre sıfırlama bağlantısı geçersiz veya süresi dolmuş.",
+      };
+    }
+
+    const user = data.users.find(
+      (u) => u.id === record.userId && u.status === "active"
+    );
+    if (!user) {
+      return {
+        ok: false,
+        status: 400,
+        error: "Şifre sıfırlama bağlantısı geçersiz veya süresi dolmuş.",
+      };
+    }
+
+    const nowMs = Date.now();
+    if (record.usedAtIso || Date.parse(record.expiresAtIso) < nowMs) {
+      return {
+        ok: false,
+        status: 400,
+        error: "Bu şifre sıfırlama bağlantısı daha önce kullanılmış veya süresi dolmuş.",
+      };
+    }
+
+    const nowIso = new Date(nowMs).toISOString();
+    user.passwordHash = hashPassword(newPassword);
+    for (const item of list) {
+      if (item.userId === user.id && !item.usedAtIso) {
+        item.usedAtIso = nowIso;
+      }
+    }
+
+    appendAudit(data, {
+      organizationId: user.organizationId,
+      actorId: user.id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: "PASSWORD_RESET_COMPLETED",
+      targetType: "user",
+      targetId: user.id,
+      summary: `${user.name} şifre sıfırlama bağlantısıyla şifresini güncelledi.`,
     });
 
     return { ok: true };

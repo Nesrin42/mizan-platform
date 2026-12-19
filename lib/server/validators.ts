@@ -37,9 +37,16 @@ const VALID_SHOT_OUTCOMES = new Set<ShotOutcome>([
   "kacirma",
   "kisa",
   "uzun",
+  "sag_sapma",
+  "sol_sapma",
   "sapma",
+  "belirtilmedi",
 ]);
-const VALID_STRESS_PROTOCOLS = new Set<StressProtocol>(["normal", "baski"]);
+const VALID_STRESS_PROTOCOLS = new Set<StressProtocol>([
+  "normal",
+  "baski_alti",
+  "baski",
+]);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -840,4 +847,40 @@ export function validateCalibrationToggleInput(body: unknown): ValidationResult<
       isActive: obj.isActive,
     },
   };
+}
+
+export function validateForgotPasswordInput(
+  body: unknown
+): ValidationResult<{ email: string }> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz istek gövdesi." };
+
+  const email = trimmedStr(obj.email).toLowerCase();
+  if (!EMAIL_RE.test(email)) {
+    return { ok: false, error: "Geçerli bir e-posta adresi girin." };
+  }
+
+  return { ok: true, data: { email } };
+}
+
+export function validateResetPasswordInput(
+  body: unknown
+): ValidationResult<{ token: string; password: string }> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz istek gövdesi." };
+
+  const token = trimmedStr(obj.token);
+  const password = typeof obj.password === "string" ? obj.password : "";
+
+  if (!token || token.length < 16 || token.length > 256) {
+    return { ok: false, error: "Geçersiz veya eksik şifre sıfırlama bağlantısı." };
+  }
+  if (password.length < 8) {
+    return { ok: false, error: "Yeni şifre en az 8 karakter olmalıdır." };
+  }
+  if (password.length > 128) {
+    return { ok: false, error: "Yeni şifre en fazla 128 karakter olabilir." };
+  }
+
+  return { ok: true, data: { token, password } };
 }

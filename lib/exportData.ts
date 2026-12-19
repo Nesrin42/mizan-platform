@@ -1,3 +1,7 @@
+import {
+  formatShotOutcomeLabel,
+  formatStressProtocolLabel,
+} from "./sessionContextLabels";
 import type { WorkoutSession } from "./types";
 
 function escapeCsvCell(value: string | number | null | undefined): string {
@@ -21,6 +25,8 @@ export function buildSessionsCsv(sessions: WorkoutSession[]): string {
     "Form Puani",
     "Ortalama Birincil Aci",
     "Toplam Sure (sn)",
+    "Atis Sonucu",
+    "Calisma Kosulu",
     "Tespit Edilen Hatalar",
     "Antrenor Notu",
     "Ozet",
@@ -38,6 +44,8 @@ export function buildSessionsCsv(sessions: WorkoutSession[]): string {
     s.formScore,
     s.avgPrimaryAngle !== null ? s.avgPrimaryAngle : "",
     s.durationSeconds,
+    formatShotOutcomeLabel(s.shotOutcome) ?? "",
+    formatStressProtocolLabel(s.stressProtocol) ?? "",
     Array.isArray(s.detectedErrors) ? s.detectedErrors.join(" | ") : "",
     s.coachNotes ?? "",
     s.summaryText ?? s.notes ?? "",

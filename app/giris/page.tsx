@@ -24,6 +24,7 @@ function GirisContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const inviteToken = searchParams.get("invite") || "";
+  const resetToken = searchParams.get("reset") || "";
 
   const {
     authenticated,
@@ -35,11 +36,14 @@ function GirisContent() {
     refresh,
   } = useWorkspaceAuth();
 
-  const [mode, setMode] = useState<"login" | "register" | "invite">(
-    inviteToken ? "invite" : "login"
-  );
+  const [mode, setMode] = useState<
+    "login" | "register" | "invite" | "forgot" | "reset"
+  >(resetToken ? "reset" : inviteToken ? "invite" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState("");
   const [invitePassword, setInvitePassword] = useState("");
   const [invitePasswordConfirm, setInvitePasswordConfirm] = useState("");
 
@@ -182,6 +186,22 @@ function GirisContent() {
                   Davet Şifresi Belirle
                 </button>
               )}
+              {resetToken && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("reset");
+                    setErrorMsg(null);
+                  }}
+                  className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+                    mode === "reset"
+                      ? "bg-white text-blue-700 dark:bg-zinc-800 dark:text-blue-400"
+                      : "text-slate-600 dark:text-zinc-400"
+                  }`}
+                >
+                  Yeni Şifre Belirle
+                </button>
+              )}
             </div>
 
             {errorMsg && (
@@ -200,7 +220,169 @@ function GirisContent() {
               </div>
             )}
 
-            {mode === "invite" && inviteToken ? (
+            {mode === "reset" && resetToken ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setErrorMsg(null);
+                  setSuccessMsg(null);
+                  if (resetPassword.trim().length < 8) {
+                    setErrorMsg("Yeni şifre en az 8 karakter olmalıdır.");
+                    return;
+                  }
+                  if (resetPassword !== resetPasswordConfirm) {
+                    setErrorMsg("Girilen şifreler eşleşmiyor.");
+                    return;
+                  }
+                  setSubmitting(true);
+                  try {
+                    const res = await fetch("/api/auth/reset-password", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        token: resetToken,
+                        password: resetPassword,
+                      }),
+                    });
+                    const json = (await res.json()) as {
+                      error?: string;
+                      message?: string;
+                    };
+                    if (!res.ok) {
+                      setErrorMsg(json.error || "Şifre sıfırlama başarısız.");
+                      return;
+                    }
+                    setResetPassword("");
+                    setResetPasswordConfirm("");
+                    setSuccessMsg(
+                      json.message ||
+                        "Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz."
+                    );
+                    setMode("login");
+                  } catch {
+                    setErrorMsg("Şifre güncellenirken ağ hatası oluştu.");
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                className="space-y-4"
+              >
+                <div className="rounded-md border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
+                  Şifre sıfırlama bağlantınız doğrulandı. Hesabınız için en az 8 karakterli yeni bir şifre belirleyin.
+                </div>
+                <label className="block space-y-1.5 text-xs">
+                  <span className="font-semibold text-slate-700 dark:text-zinc-200">
+                    Yeni Şifre (min. 8 karakter)
+                  </span>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={resetPassword}
+                    onChange={(e) => setResetPassword(e.target.value)}
+                    className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
+                  />
+                </label>
+                <label className="block space-y-1.5 text-xs">
+                  <span className="font-semibold text-slate-700 dark:text-zinc-200">
+                    Yeni Şifre Tekrar
+                  </span>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={resetPasswordConfirm}
+                    onChange={(e) => setResetPasswordConfirm(e.target.value)}
+                    className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
+                >
+                  <KeyRound className="h-4 w-4" />
+                  <span>
+                    {submitting ? "Güncelleniyor..." : "Yeni Şifreyi Kaydet"}
+                  </span>
+                </button>
+              </form>
+            ) : mode === "forgot" ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setErrorMsg(null);
+                  setSuccessMsg(null);
+                  setSubmitting(true);
+                  try {
+                    const res = await fetch("/api/auth/forgot-password", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ email: forgotEmail }),
+                    });
+                    const json = (await res.json()) as {
+                      error?: string;
+                      message?: string;
+                    };
+                    if (!res.ok) {
+                      setErrorMsg(
+                        json.error || "Şifre sıfırlama talebi gönderilemedi."
+                      );
+                      return;
+                    }
+                    setSuccessMsg(
+                      json.message ||
+                        "Eğer bu e-posta adresine kayıtlı aktif bir hesap varsa, şifre sıfırlama bağlantısı gönderildi."
+                    );
+                  } catch {
+                    setErrorMsg("İstek gönderilirken ağ hatası oluştu.");
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                className="space-y-4"
+              >
+                <p className="text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
+                  Kayıtlı kurumsal e-posta adresinizi girin. Hesabınız varsa tek kullanımlık ve 30 dakika geçerli şifre sıfırlama bağlantısı gönderilir.
+                </p>
+                <label className="block space-y-1.5 text-xs">
+                  <span className="font-semibold text-slate-700 dark:text-zinc-200">
+                    Kurumsal E-posta
+                  </span>
+                  <input
+                    type="email"
+                    required
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                    placeholder="ornek@kurum.com"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-500"
+                  />
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
+                  >
+                    <span>
+                      {submitting ? "Gönderiliyor..." : "Sıfırlama Bağlantısı Gönder"}
+                    </span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("login");
+                      setErrorMsg(null);
+                      setSuccessMsg(null);
+                    }}
+                    className="text-xs font-semibold text-slate-600 hover:text-blue-700 dark:text-zinc-400 dark:hover:text-blue-400"
+                  >
+                    Giriş Ekranına Dön
+                  </button>
+                </div>
+              </form>
+            ) : mode === "invite" && inviteToken ? (
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -308,14 +490,28 @@ function GirisContent() {
                   />
                 </label>
 
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
-                >
-                  <span>{submitting ? "Doğrulanıyor..." : "Giriş Yap"}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
+                  >
+                    <span>{submitting ? "Doğrulanıyor..." : "Giriş Yap"}</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotEmail(email);
+                      setMode("forgot");
+                      setErrorMsg(null);
+                      setSuccessMsg(null);
+                    }}
+                    className="text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                  >
+                    Şifremi Unuttum
+                  </button>
+                </div>
               </form>
             ) : (
               <form onSubmit={handleRegisterSubmit} className="space-y-4">

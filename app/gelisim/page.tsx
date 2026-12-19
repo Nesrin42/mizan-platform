@@ -27,6 +27,12 @@ import {
   downloadWorkoutPdf,
   printWorkoutPdf,
 } from "@/lib/pdfReport";
+import {
+  computePressureComparison,
+  formatShotOutcomeLabel,
+  formatStressProtocolLabel,
+  isPressureProtocol,
+} from "@/lib/sessionContextLabels";
 import { INITIAL_SESSIONS } from "@/lib/storage";
 import type {
   CalibrationProfileRecord,
@@ -201,6 +207,10 @@ export default function GelisimPage() {
   }, [athleteFilter, dateWindow, filterExercise, nowMs, sessions]);
 
   const orderedDesc = useMemo(() => [...orderedAsc].reverse(), [orderedAsc]);
+  const pressureStats = useMemo(
+    () => computePressureComparison(orderedDesc),
+    [orderedDesc]
+  );
 
   // Yan yana karşılaştırma için seçili oturumları güvenli şekilde çözümle
   const sessionA = useMemo(
@@ -563,6 +573,39 @@ export default function GelisimPage() {
         </div>
       </div>
 
+      {(pressureStats.normalCount > 0 || pressureStats.pressureCount > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs dark:border-zinc-800 dark:bg-[#18181B]">
+          <span className="font-semibold text-slate-800 dark:text-zinc-100">
+            Normal Antrenman vs. Baskı Altı Performans Özeti:
+          </span>
+          <div className="flex flex-wrap items-center gap-3 font-mono text-[11.5px]">
+            <span className="text-slate-600 dark:text-zinc-300">
+              Normal:{" "}
+              {pressureStats.normalAvgScore !== null
+                ? `${pressureStats.normalAvgScore} p (${pressureStats.normalCount} oturum)`
+                : "Kayıt yok"}
+            </span>
+            <span className="text-slate-600 dark:text-zinc-300">
+              Baskı Altı:{" "}
+              {pressureStats.pressureAvgScore !== null
+                ? `${pressureStats.pressureAvgScore} p (${pressureStats.pressureCount} oturum)`
+                : "Kayıt yok"}
+            </span>
+            {pressureStats.scoreDelta !== null && (
+              <span
+                className={`rounded border px-2 py-0.5 font-bold ${
+                  pressureStats.scoreDelta >= 0
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                    : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                }`}
+              >
+                Fark: {pressureStats.scoreDelta >= 0 ? `+${pressureStats.scoreDelta}` : pressureStats.scoreDelta} p
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Grafikler: Form Eğilimi & Branş Karşılaştırması */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <div className="rounded-lg border border-slate-200/90 bg-white p-5 dark:border-zinc-800 dark:bg-[#18181B]">
@@ -922,7 +965,7 @@ export default function GelisimPage() {
                       </td>
                     )}
                     <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-900 dark:text-zinc-100">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setSelectedDetailSession(row)}
@@ -933,6 +976,24 @@ export default function GelisimPage() {
                         {DEMO_SEED_IDS.has(row.id) && (
                           <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-bold uppercase text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                             DEMO
+                          </span>
+                        )}
+                        {formatShotOutcomeLabel(row.shotOutcome) && (
+                          <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+                            {formatShotOutcomeLabel(row.shotOutcome)}
+                          </span>
+                        )}
+                        {formatStressProtocolLabel(row.stressProtocol) && (
+                          <span
+                            className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                              isPressureProtocol(row.stressProtocol)
+                                ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                                : "border-slate-200 bg-slate-50 text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                            }`}
+                          >
+                            {isPressureProtocol(row.stressProtocol)
+                              ? "Baskı Altı"
+                              : "Normal"}
                           </span>
                         )}
                       </div>
@@ -1037,6 +1098,22 @@ export default function GelisimPage() {
               <span className="font-mono text-xs text-slate-500 dark:text-zinc-400">
                 • {formatDateTime(selectedDetailSession.dateIso)}
               </span>
+              {formatShotOutcomeLabel(selectedDetailSession.shotOutcome) && (
+                <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+                  Atış Sonucu: {formatShotOutcomeLabel(selectedDetailSession.shotOutcome)}
+                </span>
+              )}
+              {formatStressProtocolLabel(selectedDetailSession.stressProtocol) && (
+                <span
+                  className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                    isPressureProtocol(selectedDetailSession.stressProtocol)
+                      ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                      : "border-slate-200 bg-slate-50 text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                  }`}
+                >
+                  {formatStressProtocolLabel(selectedDetailSession.stressProtocol)}
+                </span>
+              )}
             </div>
             <button
               type="button"

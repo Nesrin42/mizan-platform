@@ -1,4 +1,10 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+} from "crypto";
 import { cookies } from "next/headers";
 import type { UserRole } from "@/lib/types";
 
@@ -235,4 +241,25 @@ export function verifyInviteToken(token: string): InviteTokenPayload | null {
   } catch {
     return null;
   }
+}
+
+export const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000; // 30 dakika
+
+export function hashPasswordResetToken(rawToken: string): string {
+  return createHash("sha256").update(rawToken.trim()).digest("hex");
+}
+
+export function createOpaquePasswordResetToken(
+  ttlMs: number = PASSWORD_RESET_TTL_MS
+): {
+  rawToken: string;
+  tokenHash: string;
+  expiresAt: Date;
+} {
+  const rawToken = randomBytes(32).toString("base64url");
+  return {
+    rawToken,
+    tokenHash: hashPasswordResetToken(rawToken),
+    expiresAt: new Date(Date.now() + ttlMs),
+  };
 }

@@ -32,6 +32,7 @@ import { useScreenWakeLock } from "@/hooks/useScreenWakeLock";
 import { useSpeechFeedback } from "@/hooks/useSpeechFeedback";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST, EXERCISES, isValidExerciseId } from "@/lib/exercises";
+import { isShootingExerciseId } from "@/lib/sessionContextLabels";
 import { isStrengthExerciseId } from "@/lib/strengthMovementEngine";
 import type {
   CalibrationProfileRecord,
@@ -68,7 +69,7 @@ export function AnalysisStudioClient() {
   const [rosterAthletes, setRosterAthletes] = useState<RosterAthlete[]>([]);
   const [selectedAthleteId, setSelectedAthleteId] = useState<string>(queryAthleteId);
   const [sessionTag, setSessionTag] = useState("");
-  const [shotOutcome, setShotOutcome] = useState<"" | ShotOutcome>("");
+  const [shotOutcome, setShotOutcome] = useState<ShotOutcome>("belirtilmedi");
   const [stressProtocol, setStressProtocol] = useState<StressProtocol>("normal");
   const [showCameraTip, setShowCameraTip] = useState(false);
   const [calibrationProfile, setCalibrationProfile] =
@@ -194,10 +195,12 @@ export function AnalysisStudioClient() {
   const handleSessionComplete = useCallback(
     (session: WorkoutSession) => {
       setCompletedAssignmentNotice(null);
+      const isShooting = isShootingExerciseId(session.exerciseId);
       const enriched: WorkoutSession = {
         ...session,
-        shotOutcome: shotOutcome || undefined,
-        stressProtocol,
+        shotOutcome:
+          isShooting && shotOutcome !== "belirtilmedi" ? shotOutcome : undefined,
+        stressProtocol: isShooting ? stressProtocol : undefined,
         assignmentId: queryAssignmentId || undefined,
       };
       const payload: WorkoutSession =
@@ -397,42 +400,8 @@ export function AnalysisStudioClient() {
               value={sessionTag}
               onChange={(e) => setSessionTag(e.target.value)}
               placeholder="Seans etiketi / antrenör notu (opsiyonel)"
-              className="w-56 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              className="w-full rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-900 disabled:opacity-60 sm:w-56 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
             />
-
-            {(selectedExercise === "basketball_ft" ||
-              selectedExercise === "tennis_serve" ||
-              selectedExercise === "dart_throw") && (
-              <select
-                aria-label="Atış veya vuruş sonucu"
-                disabled={isBusy}
-                value={shotOutcome}
-                onChange={(e) =>
-                  setShotOutcome(e.target.value as "" | ShotOutcome)
-                }
-                className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-              >
-                <option value="">Sonuç: Belirtilmedi</option>
-                <option value="isabet">Sonuç: İsabet</option>
-                <option value="kacirma">Sonuç: Kaçırma</option>
-                <option value="kisa">Sonuç: Kısa</option>
-                <option value="uzun">Sonuç: Uzun</option>
-                <option value="sapma">Sonuç: Yanal Sapma</option>
-              </select>
-            )}
-
-            <select
-              aria-label="Baskı protokolü"
-              disabled={isBusy}
-              value={stressProtocol}
-              onChange={(e) =>
-                setStressProtocol(e.target.value as StressProtocol)
-              }
-              className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-            >
-              <option value="normal">Protokol: Normal</option>
-              <option value="baski">Protokol: Baskı Altında</option>
-            </select>
 
             {queryAssignmentId && (
               <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
@@ -699,6 +668,50 @@ export function AnalysisStudioClient() {
             );
           })}
         </div>
+
+        {isShootingExerciseId(selectedExercise) && (
+          <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-2.5 text-xs dark:border-zinc-800">
+            <label className="inline-flex items-center gap-1.5">
+              <span className="font-semibold text-slate-600 dark:text-zinc-300">
+                Atış Sonucu:
+              </span>
+              <select
+                aria-label="Atış sonucu"
+                disabled={isBusy}
+                value={shotOutcome}
+                onChange={(e) => setShotOutcome(e.target.value as ShotOutcome)}
+                className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              >
+                <option value="belirtilmedi">Belirtilmedi</option>
+                <option value="isabet">İsabet</option>
+                <option value="kisa">Kısa</option>
+                <option value="uzun">Uzun</option>
+                <option value="sag_sapma">Sağ Sapma</option>
+                <option value="sol_sapma">Sol Sapma</option>
+              </select>
+            </label>
+
+            <label className="inline-flex items-center gap-1.5">
+              <span className="font-semibold text-slate-600 dark:text-zinc-300">
+                Çalışma Koşulu:
+              </span>
+              <select
+                aria-label="Çalışma koşulu"
+                disabled={isBusy}
+                value={stressProtocol}
+                onChange={(e) =>
+                  setStressProtocol(e.target.value as StressProtocol)
+                }
+                className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              >
+                <option value="normal">Normal Antrenman</option>
+                <option value="baski_alti">
+                  Baskı Altı (Süre veya Seyirci Baskısı)
+                </option>
+              </select>
+            </label>
+          </div>
+        )}
       </div>
 
       {/* Ana İki Sütunlu Stüdyo Düzeni: Sol Kamera + Kontrol, Sağ Telemetri Paneli */}

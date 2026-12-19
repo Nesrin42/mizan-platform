@@ -27,7 +27,9 @@ import {
 } from "./assignmentMatcher";
 import {
   createInviteToken,
+  createOpaquePasswordResetToken,
   hashPassword,
+  hashPasswordResetToken,
   verifyInviteToken,
   verifyPassword,
 } from "./auth";
@@ -1787,6 +1789,147 @@ export async function deleteCalibrationProfileForAthleteDb(
     targetId: existing.id,
     summary: `${athlete.fullName} (${EXERCISES[exerciseKey].label}) kalibrasyon profili sıfırlandı.`,
   });
+
+  return { ok: true };
+}
+
+export async function createPasswordResetRequestDb(email: string): Promise<
+  | { issued: false }
+  | {
+      issued: true;
+      user: MemberUser;
+      rawToken: string;
+      expiresAtIso: string;
+    }
+> {
+  const prisma = getPrismaClient();
+  const normalized = email.trim().toLowerCase();
+  const user = await prisma.user.findUnique({
+    where: { email: normalized },
+  });
+
+  if (!user || user.status !== "active") {
+    return { issued: false };
+  }
+
+  const now = new Date();
+  const { rawToken, tokenHash, expiresAt } = createOpaquePasswordResetToken();
+
+  await prisma.$transaction(async (tx) => {
+    // Önceki kullanılmamış sıfırlama belirteçlerini geçersiz kıl
+    await tx.passwordResetToken.updateMany({
+      where: { userId: user.id, usedAt: null },
+      data: { usedAt: now },
+    });
+
+    await tx.passwordResetToken.create({
+      data: {
+        id: `prt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        userId: user.id,
+        tokenHash,
+        expiresAt,
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        id: `audit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        organizationId: user.organizationId,
+        actorId: user.id,
+        actorName: user.name,
+        actorRole: user.role,
+        action: "PASSWORD_RESET_REQUESTED",
+        targetType: "user",
+        targetId: user.id,
+        summary: `${user.name} için şifre sıfırlama bağlantısı üretildi.`,
+      },
+    });
+  });
+
+  return {
+    issued: true,
+    user: toMemberUser(user),
+    rawToken,
+    expiresAtIso: expiresAt.toISOString(),
+  };
+}
+
+export async function resetPasswordWithTokenDb(
+  rawToken: string,
+  newPassword: string
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const prisma = getPrismaClient();
+  const tokenHash = hashPasswordResetToken(rawToken);
+  const record = await prisma.passwordResetToken.findUnique({
+    where: { tokenHash },
+    include: { user: true },
+  });
+
+  if (!record || !record.user || record.user.status !== "active") {
+    return {
+      ok: false,
+      status: 400,
+      error: "Şifre sıfırlama bağlantısı geçersiz veya süresi dolmuş.",
+    };
+  }
+
+  const now = new Date();
+  if (record.usedAt !== null || record.expiresAt.getTime() < now.getTime()) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bu şifre sıfırlama bağlantısı daha önce kullanılmış veya süresi dolmuş.",
+    };
+  }
+
+  const outcome = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.passwordResetToken.updateMany({
+      where: {
+        id: record.id,
+        usedAt: null,
+        expiresAt: { gte: now },
+      },
+      data: { usedAt: now },
+    });
+
+    if (claimed.count !== 1) {
+      return false;
+    }
+
+    await tx.user.update({
+      where: { id: record.userId },
+      data: { passwordHash: hashPassword(newPassword) },
+    });
+
+    await tx.passwordResetToken.updateMany({
+      where: { userId: record.userId, usedAt: null },
+      data: { usedAt: now },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        id: `audit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        organizationId: record.user.organizationId,
+        actorId: record.user.id,
+        actorName: record.user.name,
+        actorRole: record.user.role,
+        action: "PASSWORD_RESET_COMPLETED",
+        targetType: "user",
+        targetId: record.user.id,
+        summary: `${record.user.name} şifre sıfırlama bağlantısıyla şifresini güncelledi.`,
+      },
+    });
+
+    return true;
+  });
+
+  if (!outcome) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bu şifre sıfırlama bağlantısı daha önce kullanılmış veya süresi dolmuş.",
+    };
+  }
 
   return { ok: true };
 }

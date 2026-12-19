@@ -5,6 +5,11 @@ import type {
   TDocumentDefinitions,
 } from "pdfmake/interfaces";
 import { EXERCISE_LIST, EXERCISES } from "./exercises";
+import {
+  computePressureComparison,
+  formatShotOutcomeLabel,
+  formatStressProtocolLabel,
+} from "./sessionContextLabels";
 import type { AthleteProfile, WorkoutSession } from "./types";
 
 export interface PdfBrandOptions {
@@ -571,6 +576,42 @@ export function buildWorkoutPdfDefinition(
     },
   ];
 
+  const shotOutcomeLabel = formatShotOutcomeLabel(session.shotOutcome);
+  const stressProtocolLabel = formatStressProtocolLabel(session.stressProtocol);
+  if (shotOutcomeLabel || stressProtocolLabel) {
+    const contextLines: string[] = [];
+    if (shotOutcomeLabel) contextLines.push(`Atış Sonucu: ${shotOutcomeLabel}`);
+    if (stressProtocolLabel) {
+      contextLines.push(`Çalışma Koşulu: ${stressProtocolLabel}`);
+    }
+    content.push(
+      {
+        text: "Atış Sonucu ve Çalışma Koşulu",
+        style: "sectionTitle",
+        margin: [0, 14, 0, 2],
+      },
+      {
+        table: {
+          widths: ["*"],
+          body: [
+            [
+              {
+                text: contextLines.join("   •   "),
+                style: "bodyText",
+                fillColor: "#f8fafc",
+                margin: [10, 8, 10, 8],
+              },
+            ],
+          ],
+        },
+        layout: {
+          hLineColor: () => "#e2e8f0",
+          vLineColor: () => "#e2e8f0",
+        },
+      }
+    );
+  }
+
   if (resolvedCoachNotes) {
     content.push(
       {
@@ -761,13 +802,19 @@ export function buildProgressPdfDefinition(
   ];
 
   for (const s of ordered.slice(0, 40)) {
+    const outcomeTag = formatShotOutcomeLabel(s.shotOutcome);
+    const protocolTag = formatStressProtocolLabel(s.stressProtocol);
+    const extraTags = [outcomeTag, protocolTag].filter(Boolean).join(" • ");
     sessionRows.push([
       { text: formatDateTimeTr(s.dateIso), style: "tableCell" },
       {
         text: s.athleteName || brand?.athleteName || "-",
         style: "tableCell",
       },
-      { text: s.exerciseLabel, style: "tableCellBold" },
+      {
+        text: extraTags ? `${s.exerciseLabel}\n(${extraTags})` : s.exerciseLabel,
+        style: "tableCellBold",
+      },
       { text: `${s.reps}`, style: "tableCell" },
       {
         text: s.avgPrimaryAngle !== null ? `${s.avgPrimaryAngle}°` : "Ölçülmedi",
@@ -777,6 +824,8 @@ export function buildProgressPdfDefinition(
       { text: formatDurationTr(s.durationSeconds), style: "tableCell" },
     ]);
   }
+
+  const pressureStats = computePressureComparison(ordered);
 
   // Gerçek tespit edilen hataların frekansı
   const errorFreq = new Map<string, number>();
@@ -903,6 +952,51 @@ export function buildProgressPdfDefinition(
       margin: [0, 6, 0, 16],
     },
   ];
+
+  if (pressureStats.normalCount > 0 || pressureStats.pressureCount > 0) {
+    const parts: string[] = [
+      `Normal Antrenman: ${
+        pressureStats.normalAvgScore !== null
+          ? `${pressureStats.normalAvgScore}/100 ort. (${pressureStats.normalCount} oturum)`
+          : "Kayıt yok"
+      }`,
+      `Baskı Altı: ${
+        pressureStats.pressureAvgScore !== null
+          ? `${pressureStats.pressureAvgScore}/100 ort. (${pressureStats.pressureCount} oturum)`
+          : "Kayıt yok"
+      }`,
+    ];
+    if (pressureStats.scoreDelta !== null) {
+      const sign = pressureStats.scoreDelta > 0 ? "+" : "";
+      parts.push(`Skor Farkı (Baskı − Normal): ${sign}${pressureStats.scoreDelta} puan`);
+    }
+    content.push(
+      {
+        text: "Çalışma Koşulu Karşılaştırması (Normal vs. Baskı Altı)",
+        style: "sectionTitle",
+      },
+      {
+        table: {
+          widths: ["*"],
+          body: [
+            [
+              {
+                text: parts.join("   •   "),
+                style: "bodyText",
+                fillColor: "#eff6ff",
+                margin: [10, 8, 10, 8],
+              },
+            ],
+          ],
+        },
+        layout: {
+          hLineColor: () => "#bfdbfe",
+          vLineColor: () => "#bfdbfe",
+        },
+        margin: [0, 6, 0, 14],
+      }
+    );
+  }
 
   if (topErrors.length > 0) {
     content.push(

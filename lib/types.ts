@@ -12,8 +12,16 @@ export type AnalysisSourceMode = "camera" | "video";
 export type CameraFacingMode = "user" | "environment";
 export type PoseModelComplexity = "lite" | "full";
 
-export type ShotOutcome = "isabet" | "kacirma" | "kisa" | "uzun" | "sapma";
-export type StressProtocol = "normal" | "baski";
+export type ShotOutcome =
+  | "isabet"
+  | "kacirma"
+  | "kisa"
+  | "uzun"
+  | "sag_sapma"
+  | "sol_sapma"
+  | "sapma"
+  | "belirtilmedi";
+export type StressProtocol = "normal" | "baski_alti" | "baski";
 
 export interface CalibrationProfileRecord {
   id: string;

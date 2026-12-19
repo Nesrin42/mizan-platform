@@ -412,3 +412,18 @@ export async function deleteCalibrationProfileForAthlete(
         exerciseKey
       );
 }
+
+export async function createPasswordResetRequest(email: string) {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.createPasswordResetRequestDb(email)
+    : localRepo.createPasswordResetRequest(email);
+}
+
+export async function resetPasswordWithToken(
+  rawToken: string,
+  newPassword: string
+) {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.resetPasswordWithTokenDb(rawToken, newPassword)
+    : localRepo.resetPasswordWithToken(rawToken, newPassword);
+}

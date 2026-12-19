@@ -40,11 +40,26 @@ model User {
   passwordHash   String
   createdAt      DateTime @default(now())
 
-  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  athletes     AthleteProfile[]
+  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  athletes            AthleteProfile[]
+  passwordResetTokens PasswordResetToken[]
 
   @@index([organizationId])
   @@index([organizationId, role])
+}
+
+model PasswordResetToken {
+  id        String    @id
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Team {
@@ -109,8 +124,8 @@ model WorkoutSession {
   activeSide         String?
   tracked3DJointCount Int?
   skeletonFramesJson Json?
-  shotOutcome        String?
-  stressProtocol     String?
+  shotOutcome        String? // isabet | kisa | uzun | sag_sapma | sol_sapma | belirtilmedi
+  stressProtocol     String? // normal | baski_alti
   assignmentId       String?
   coachNotes         String?
   reviewStatus       String?

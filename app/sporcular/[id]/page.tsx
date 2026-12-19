@@ -24,6 +24,12 @@ import {
 } from "@/lib/calibration";
 import { EXERCISE_LIST, EXERCISES } from "@/lib/exercises";
 import { downloadProgressPdf, downloadWorkoutPdf } from "@/lib/pdfReport";
+import {
+  computePressureComparison,
+  formatShotOutcomeLabel,
+  formatStressProtocolLabel,
+  isPressureProtocol,
+} from "@/lib/sessionContextLabels";
 import type {
   AthleteProfile,
   CalibrationProfileRecord,
@@ -124,6 +130,11 @@ function AthleteDetailContent() {
         : null;
     return { count, totalReps, avgScore };
   }, [sessions]);
+
+  const pressureStats = useMemo(
+    () => computePressureComparison(sessions),
+    [sessions]
+  );
 
   const isStaff = user?.role === "ORG_ADMIN" || user?.role === "COACH";
 
@@ -663,6 +674,42 @@ function AthleteDetailContent() {
             Sporcu Analiz Oturumları & Antrenör Değerlendirmeleri ({sessions.length})
           </h2>
 
+          {(pressureStats.normalCount > 0 || pressureStats.pressureCount > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs dark:border-zinc-800 dark:bg-[#121216]">
+              <span className="font-semibold text-slate-700 dark:text-zinc-200">
+                Normal vs. Baskı Altı Ort.:
+              </span>
+              <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px]">
+                <span className="text-slate-600 dark:text-zinc-300">
+                  Normal:{" "}
+                  {pressureStats.normalAvgScore !== null
+                    ? `${pressureStats.normalAvgScore} p (${pressureStats.normalCount})`
+                    : "--"}
+                </span>
+                <span className="text-slate-600 dark:text-zinc-300">
+                  Baskı Altı:{" "}
+                  {pressureStats.pressureAvgScore !== null
+                    ? `${pressureStats.pressureAvgScore} p (${pressureStats.pressureCount})`
+                    : "--"}
+                </span>
+                {pressureStats.scoreDelta !== null && (
+                  <span
+                    className={`rounded border px-1.5 py-0.5 font-bold ${
+                      pressureStats.scoreDelta >= 0
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                        : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                    }`}
+                  >
+                    {pressureStats.scoreDelta >= 0
+                      ? `+${pressureStats.scoreDelta}`
+                      : pressureStats.scoreDelta}{" "}
+                    p
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
           {sessions.length === 0 ? (
             <p className="text-xs text-slate-500 dark:text-zinc-400">
               Bu sporcu için henüz kaydedilmiş oturum bulunmuyor.
@@ -681,9 +728,29 @@ function AthleteDetailContent() {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-sm font-bold text-slate-900 dark:text-zinc-100">
-                          {s.exerciseLabel}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="text-sm font-bold text-slate-900 dark:text-zinc-100">
+                            {s.exerciseLabel}
+                          </p>
+                          {formatShotOutcomeLabel(s.shotOutcome) && (
+                            <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+                              {formatShotOutcomeLabel(s.shotOutcome)}
+                            </span>
+                          )}
+                          {formatStressProtocolLabel(s.stressProtocol) && (
+                            <span
+                              className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                isPressureProtocol(s.stressProtocol)
+                                  ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                                  : "border-slate-200 bg-white text-slate-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                              }`}
+                            >
+                              {isPressureProtocol(s.stressProtocol)
+                                ? "Baskı Altı"
+                                : "Normal"}
+                            </span>
+                          )}
+                        </div>
                         <p className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
                           {new Date(s.dateIso).toLocaleString("tr-TR")} • {s.reps}{" "}
                           tekrar • {s.durationSeconds} sn
