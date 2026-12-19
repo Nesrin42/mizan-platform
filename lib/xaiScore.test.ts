@@ -86,4 +86,31 @@ describe("evaluateWithXai", () => {
     expect(res.modelCard.curveComparison?.filterRmsDeltaDeg).toBeGreaterThan(0);
     expect(res.modelCard.curveComparison?.summaryText).toContain("DTW eğri uyumu");
   });
+
+  it("E-08: shotOutcome 'isabet' ve kişisel kalibrasyon varken anatomik tolerans bandını genişletir", () => {
+    // basketball_ft yükleme dirsek hedefi 70–105°: 66° sınır dışı ölçüm normalde ceza alır
+    const missedRes = evaluateWithXai({
+      exerciseId: "basketball_ft",
+      metricDefs: EXERCISES.basketball_ft.metrics,
+      computedAngles: { elbow: 66, shoulder: 130, knee: 118 },
+      referenceStats: { elbow: { mean: 88, std: 4 } },
+      sampleCount: 5,
+      shotOutcome: "kisa",
+      hasPersonalCalibration: true,
+    });
+
+    const madeRes = evaluateWithXai({
+      exerciseId: "basketball_ft",
+      metricDefs: EXERCISES.basketball_ft.metrics,
+      computedAngles: { elbow: 66, shoulder: 130, knee: 118 },
+      referenceStats: { elbow: { mean: 88, std: 4 } },
+      sampleCount: 5,
+      shotOutcome: "isabet",
+      hasPersonalCalibration: true,
+    });
+
+    expect(madeRes.shotCalibratedGraceDeg).toBe(5);
+    expect(madeRes.score).toBe(100);
+    expect(madeRes.score).toBeGreaterThan(missedRes.score);
+  });
 });

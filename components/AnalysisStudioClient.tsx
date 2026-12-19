@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -186,7 +187,26 @@ export function AnalysisStudioClient() {
   }, [authenticated, organization?.id, user?.id]);
 
   const { theme } = useTheme();
-  const { profile, addSession } = useMizanData();
+  const {
+    profile,
+    preferredBranches,
+    needsBranchOnboarding,
+    addSession,
+    completeBranchOnboarding,
+  } = useMizanData();
+  const [onboardingDraft, setOnboardingDraft] = useState<ExerciseId[]>(
+    () => preferredBranches
+  );
+  const [showOnboardingEditor, setShowOnboardingEditor] = useState(false);
+
+  const visibleExercises = useMemo(() => {
+    const allowed = new Set<ExerciseId>(preferredBranches);
+    if (isValidExerciseId(queryBrans)) {
+      allowed.add(queryBrans);
+    }
+    const list = EXERCISE_LIST.filter((item) => allowed.has(item.id));
+    return list.length > 0 ? list : EXERCISE_LIST;
+  }, [preferredBranches, queryBrans]);
   const { voiceEnabled, toggleVoice, announce } = useSpeechFeedback(
     true,
     profile.speechRate
@@ -248,6 +268,8 @@ export function AnalysisStudioClient() {
     isModelLoading,
     poseDetected,
     outOfFrameWarning,
+    cameraAngleGuide,
+    ballTracker,
     lastSummary,
     activeSide,
     metrics,
@@ -282,9 +304,26 @@ export function AnalysisStudioClient() {
     theme,
     targetGoal,
     calibrationProfile: activeCalibrationProfile,
+    shotOutcome,
     onVoiceCue: (msg, force) => announce(msg, force),
     onSessionComplete: handleSessionComplete,
   });
+
+  useEffect(() => {
+    if (isAnalyzing || isModelLoading) return;
+    if (!visibleExercises.some((item) => item.id === selectedExercise)) {
+      const next = visibleExercises[0]?.id ?? "pushup";
+      const t = window.setTimeout(() => {
+        setSelectedExercise(next);
+        setTargetGoal(EXERCISES[next].isStaticHold ? 30 : 12);
+        resetForExercise(next);
+      }, 0);
+      return () => window.clearTimeout(t);
+    }
+  }, [isAnalyzing, isModelLoading, resetForExercise, selectedExercise, visibleExercises]);
+
+  const isMadeShotCalmMode =
+    isShootingExerciseId(selectedExercise) && shotOutcome === "isabet";
 
   const { isActive: wakeLockActive } = useScreenWakeLock(isAnalyzing);
 
@@ -642,31 +681,119 @@ export function AnalysisStudioClient() {
           </div>
         </div>
 
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="tablist"
-          aria-label="Branş seçici"
-        >
-          {EXERCISE_LIST.map((item) => {
-            const active = item.id === selectedExercise;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                disabled={isBusy}
-                onClick={() => handleSelectExercise(item.id)}
-                className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  active
-                    ? "bg-blue-700 text-white dark:bg-blue-600"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                } ${isBusy && !active ? "opacity-45 cursor-not-allowed" : ""}`}
+        {(needsBranchOnboarding || showOnboardingEditor) && (
+          <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3.5 dark:border-blue-800 dark:bg-blue-950/30">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">
+                  İlgi Alanlarınız (Odaklandığınız Branşları Seçin)
+                </p>
+                <p className="text-[11px] text-slate-600 dark:text-zinc-300">
+                  Arayüzü sadeleştirmek için aktif branşlarınızı seçin (en az 1 branş). Ayarı istediğiniz zaman Profil sayfasından güncelleyebilirsiniz.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {showOnboardingEditor && (
+                  <button
+                    type="button"
+                    onClick={() => setShowOnboardingEditor(false)}
+                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                  >
+                    Vazgeç
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    completeBranchOnboarding(onboardingDraft);
+                    setShowOnboardingEditor(false);
+                  }}
+                  className="rounded-md bg-blue-700 px-3 py-1 text-[11px] font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
+                >
+                  Tercihleri Uygula
+                </button>
+              </div>
+            </div>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {EXERCISE_LIST.map((item) => {
+                const active = onboardingDraft.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setOnboardingDraft((prev) => {
+                        if (prev.includes(item.id)) {
+                          return prev.length <= 1
+                            ? prev
+                            : prev.filter((id) => id !== item.id);
+                        }
+                        return [...prev, item.id];
+                      });
+                    }}
+                    className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? "border-blue-700 bg-blue-700 text-white dark:border-blue-500 dark:bg-blue-600"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-blue-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="tablist"
+            aria-label="Branş seçici"
+          >
+            {visibleExercises.map((item) => {
+              const active = item.id === selectedExercise;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  disabled={isBusy}
+                  onClick={() => handleSelectExercise(item.id)}
+                  className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    active
+                      ? "bg-blue-700 text-white dark:bg-blue-600"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                  } ${isBusy && !active ? "opacity-45 cursor-not-allowed" : ""}`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px]">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => {
+                setOnboardingDraft(preferredBranches);
+                setShowOnboardingEditor((v) => !v);
+              }}
+              className="font-semibold text-blue-700 hover:underline disabled:opacity-50 dark:text-blue-400"
+            >
+              İlgi Alanlarınız ({visibleExercises.length}/{EXERCISE_LIST.length})
+            </button>
+            {authenticated && (
+              <Link
+                href="/profil"
+                className="text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200"
               >
-                {item.label}
-              </button>
-            );
-          })}
+                Profil
+              </Link>
+            )}
+          </div>
         </div>
 
         {isShootingExerciseId(selectedExercise) && (
@@ -776,12 +903,56 @@ export function AnalysisStudioClient() {
                 </span>
               </div>
 
-              <div className="inline-flex items-center gap-2.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+              <div className="inline-flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+                {isAnalyzing && poseDetected && cameraAngleGuide && (
+                  <>
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-sans text-[10px] font-bold ${
+                        cameraAngleGuide.status === "good"
+                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                          : cameraAngleGuide.status === "caution"
+                          ? "bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+                          : "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300"
+                      }`}
+                    >
+                      Açı: {cameraAngleGuide.badgeLabel}
+                    </span>
+                    <span className="text-slate-300 dark:text-zinc-600">|</span>
+                  </>
+                )}
+                {isAnalyzing && selectedExercise === "basketball_ft" && (
+                  <>
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-sans text-[10px] font-bold ${
+                        ballTracker.status === "in_flight"
+                          ? "bg-orange-50 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300"
+                          : ballTracker.status === "in_hand"
+                          ? "bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+                          : "bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300"
+                      }`}
+                    >
+                      Top: {ballTracker.label}
+                    </span>
+                    <span className="text-slate-300 dark:text-zinc-600">|</span>
+                  </>
+                )}
                 <span>Süre: {formatDuration(elapsedSeconds)}</span>
                 <span className="text-slate-300 dark:text-zinc-600">|</span>
                 <span>{fps !== null ? `${fps} ks` : "-- ks"}</span>
               </div>
             </div>
+
+            {isAnalyzing &&
+              !outOfFrameWarning &&
+              poseDetected &&
+              cameraAngleGuide?.guidanceText && (
+                <div className="pointer-events-none absolute right-3 bottom-3 left-3 z-10 flex items-center justify-center">
+                  <div className="inline-flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50/95 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-zinc-900/95 dark:text-amber-200">
+                    <Camera className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>{cameraAngleGuide.guidanceText}</span>
+                  </div>
+                </div>
+              )}
 
             {isAnalyzing && outOfFrameWarning && (
               <div className="pointer-events-none absolute right-3 bottom-3 left-3 z-10 flex items-center justify-center">
@@ -1150,9 +1321,16 @@ export function AnalysisStudioClient() {
 
           {/* Canlı Türkçe Sesli Koçluk Akışı */}
           <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
-            <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-              Türkçe Sesli Koçluk Akışı
-            </p>
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                Türkçe Sesli Koçluk Akışı
+              </p>
+              {isMadeShotCalmMode && (
+                <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-300">
+                  İsabet: Geliştirme Notu Modu
+                </span>
+              )}
+            </div>
             <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
               {coachingLogs.slice(0, 6).map((entry) => {
                 const Icon =
@@ -1161,10 +1339,16 @@ export function AnalysisStudioClient() {
                     : entry.severity === "warning"
                     ? AlertTriangle
                     : Info;
+                const isCalmWarning =
+                  entry.severity === "warning" && isMadeShotCalmMode;
                 return (
                   <div
                     key={entry.id}
-                    className="flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] text-slate-700 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-300"
+                    className={`flex items-start gap-2 rounded-md border px-2.5 py-2 text-[11px] ${
+                      isCalmWarning
+                        ? "border-amber-200/80 bg-amber-50/70 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/20 dark:text-amber-200"
+                        : "border-slate-200 bg-slate-50 text-slate-700 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-300"
+                    }`}
                   >
                     <Icon
                       className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
@@ -1175,7 +1359,16 @@ export function AnalysisStudioClient() {
                           : "text-slate-400 dark:text-zinc-500"
                       }`}
                     />
-                    <span className="leading-snug">{entry.message}</span>
+                    <span className="leading-snug">
+                      {isCalmWarning ? (
+                        <>
+                          <strong className="font-semibold">Geliştirme Notu: </strong>
+                          {entry.message}
+                        </>
+                      ) : (
+                        entry.message
+                      )}
+                    </span>
                   </div>
                 );
               })}

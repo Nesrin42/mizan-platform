@@ -2,13 +2,18 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import {
+  ALL_EXERCISE_IDS,
   DEFAULT_PROFILE,
+  hasCompletedBranchOnboarding,
   isDemoModeEnabled,
   loadAthleteProfile,
   loadCompletedPlanIds,
+  loadPreferredBranches,
   loadWorkoutSessions,
+  markBranchOnboardingCompleted,
   saveAthleteProfile,
   saveCompletedPlanIds,
+  savePreferredBranches,
   saveWorkoutSessions,
   setDemoModeEnabled,
 } from "@/lib/storage";
@@ -80,6 +85,23 @@ function getPlanSnapshot(): string[] {
   cachedPlanRaw = raw;
   cachedPlanArr = loadCompletedPlanIds();
   return cachedPlanArr;
+}
+
+let cachedBranchesRaw: string | null = null;
+let cachedBranchesArr: ExerciseId[] = ALL_EXERCISE_IDS;
+
+function getPreferredBranchesSnapshot(): ExerciseId[] {
+  if (typeof window === "undefined") return ALL_EXERCISE_IDS;
+  const raw = window.localStorage.getItem("mizan_preferred_branches_v1");
+  if (raw === cachedBranchesRaw) return cachedBranchesArr;
+  cachedBranchesRaw = raw;
+  cachedBranchesArr = loadPreferredBranches();
+  return cachedBranchesArr;
+}
+
+function getNeedsOnboardingSnapshot(): boolean {
+  if (typeof window === "undefined") return false;
+  return !hasCompletedBranchOnboarding();
 }
 
 const EMPTY_SERVER_SESSIONS: WorkoutSession[] = [];
@@ -170,6 +192,18 @@ export function useMizanData() {
     subscribeData,
     getPlanSnapshot,
     () => EMPTY_PLAN_IDS
+  );
+
+  const preferredBranches = useSyncExternalStore(
+    subscribeData,
+    getPreferredBranchesSnapshot,
+    () => ALL_EXERCISE_IDS
+  );
+
+  const needsBranchOnboarding = useSyncExternalStore(
+    subscribeData,
+    getNeedsOnboardingSnapshot,
+    () => false
   );
 
   const updateProfile = useCallback((updated: AthleteProfile) => {
@@ -274,15 +308,32 @@ export function useMizanData() {
     window.dispatchEvent(new Event(DATA_EVENT));
   }, []);
 
+  const updatePreferredBranches = useCallback((branches: ExerciseId[]) => {
+    savePreferredBranches(branches);
+    cachedBranchesRaw = null;
+    window.dispatchEvent(new Event(DATA_EVENT));
+  }, []);
+
+  const completeBranchOnboarding = useCallback((branches: ExerciseId[]) => {
+    savePreferredBranches(branches);
+    markBranchOnboardingCompleted();
+    cachedBranchesRaw = null;
+    window.dispatchEvent(new Event(DATA_EVENT));
+  }, []);
+
   return {
     profile,
     sessions,
     completedPlanIds,
+    preferredBranches,
+    needsBranchOnboarding,
     updateProfile,
     addSession,
     clearSessions,
     deleteSession,
     setDemoMode,
     togglePlanCompleted,
+    updatePreferredBranches,
+    completeBranchOnboarding,
   };
 }

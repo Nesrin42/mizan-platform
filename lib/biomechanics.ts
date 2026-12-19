@@ -17,11 +17,21 @@ import type {
   ExerciseId,
   JointMetricReading,
   PoseLandmark,
+  ShotOutcome,
   ThemeMode,
 } from "./types";
 
 export { calculateAngle3D, OneEuroFilter, butterworthFiltFilt, segmentActiveWindow } from "./filters";
 export { evaluateWithXai, type XaiEvaluationOutput, type XaiMetricContribution } from "./xaiScore";
+export {
+  assessCameraAngleQuality,
+  computeTorsoTiltFromVerticalDeg,
+  evaluateBranchValidationGate,
+  type BranchGateDecision,
+  type BranchValidationSample,
+  type CameraAngleGuide,
+  type CameraAngleStatus,
+} from "./biomechanicsGuards";
 
 export const POSE_INDEX = {
   NOSE: 0,
@@ -388,7 +398,8 @@ export function evaluatePoseFrame(
   timestampMs: number,
   worldLandmarks?: PoseLandmark[],
   targetGoal?: number,
-  calibrationProfile?: CalibrationProfileRecord | null
+  calibrationProfile?: CalibrationProfileRecord | null,
+  shotOutcome?: ShotOutcome
 ): PoseEvaluationOutput {
   const def = EXERCISES[exerciseId];
   const coordFilters = { ...(prevContext.coordinateFilters ?? {}) };
@@ -903,6 +914,10 @@ export function evaluatePoseFrame(
     computedAngles,
     referenceStats,
     sampleCount: calibrationProfile?.sampleCount ?? 0,
+    shotOutcome,
+    hasPersonalCalibration: Boolean(
+      calibrationProfile?.isActive && calibrationProfile.sampleCount >= 3
+    ),
   });
 
   return {

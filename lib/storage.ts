@@ -1,9 +1,26 @@
-import type { AthleteProfile, ThemeMode, WorkoutSession } from "./types";
+import type {
+  AthleteProfile,
+  ExerciseId,
+  ThemeMode,
+  WorkoutSession,
+} from "./types";
 
 const PROFILE_STORAGE_KEY = "mizan_athlete_profile_v2";
 const SESSIONS_STORAGE_KEY = "mizan_workout_sessions_v2";
 const COMPLETED_PLAN_KEY = "mizan_completed_plan_v2";
 const THEME_STORAGE_KEY = "mizan_theme_mode_v1";
+const PREFERRED_BRANCHES_KEY = "mizan_preferred_branches_v1";
+const BRANCH_ONBOARDING_DONE_KEY = "mizan_branch_onboarding_done_v1";
+
+export const ALL_EXERCISE_IDS: ExerciseId[] = [
+  "pushup",
+  "situp",
+  "plank",
+  "basketball_ft",
+  "tennis_serve",
+  "dart_throw",
+];
+const ALL_EXERCISE_SET = new Set<ExerciseId>(ALL_EXERCISE_IDS);
 
 export const DEFAULT_PROFILE: AthleteProfile = {
   name: "Sporcu",
@@ -201,6 +218,60 @@ export function saveCompletedPlanIds(ids: string[]): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(COMPLETED_PLAN_KEY, JSON.stringify(ids));
+  } catch {
+    // Sessizce geç
+  }
+}
+
+export function loadPreferredBranches(): ExerciseId[] {
+  if (typeof window === "undefined") return ALL_EXERCISE_IDS;
+  try {
+    const raw = window.localStorage.getItem(PREFERRED_BRANCHES_KEY);
+    if (!raw) return ALL_EXERCISE_IDS;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return ALL_EXERCISE_IDS;
+    const valid = parsed.filter(
+      (id): id is ExerciseId =>
+        typeof id === "string" && ALL_EXERCISE_SET.has(id as ExerciseId)
+    );
+    const deduped = Array.from(new Set(valid));
+    return deduped.length > 0 ? deduped : ALL_EXERCISE_IDS;
+  } catch {
+    return ALL_EXERCISE_IDS;
+  }
+}
+
+export function savePreferredBranches(branches: ExerciseId[]): ExerciseId[] {
+  const valid = Array.from(
+    new Set(branches.filter((id) => ALL_EXERCISE_SET.has(id)))
+  );
+  const ensured: ExerciseId[] = valid.length > 0 ? valid : ["basketball_ft"];
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(
+        PREFERRED_BRANCHES_KEY,
+        JSON.stringify(ensured)
+      );
+    } catch {
+      // Depolama erişim hatasında sessizce geç
+    }
+  }
+  return ensured;
+}
+
+export function hasCompletedBranchOnboarding(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return window.localStorage.getItem(BRANCH_ONBOARDING_DONE_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+export function markBranchOnboardingCompleted(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BRANCH_ONBOARDING_DONE_KEY, "1");
   } catch {
     // Sessizce geç
   }

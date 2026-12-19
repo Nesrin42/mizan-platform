@@ -13,17 +13,44 @@ const LEVELS: AthleteLevel[] = ["Başlangıç", "Orta Seviye", "İleri Seviye"];
 
 function ProfileEditorForm({
   initialProfile,
+  initialPreferredBranches,
   onSave,
+  onUpdatePreferredBranches,
 }: {
   initialProfile: AthleteProfile;
+  initialPreferredBranches: ExerciseId[];
   onSave: (updated: AthleteProfile) => void;
+  onUpdatePreferredBranches: (branches: ExerciseId[]) => void;
 }) {
   const [form, setForm] = useState<AthleteProfile>(initialProfile);
+  const [visibleBranches, setVisibleBranches] = useState<ExerciseId[]>(
+    initialPreferredBranches
+  );
+  const [branchMinWarning, setBranchMinWarning] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const { theme, setTheme } = useTheme();
 
+  const toggleVisibleBranch = (branchId: ExerciseId) => {
+    setBranchMinWarning(false);
+    const active = visibleBranches.includes(branchId);
+    if (active) {
+      if (visibleBranches.length <= 1) {
+        setBranchMinWarning(true);
+        return;
+      }
+      const next = visibleBranches.filter((id) => id !== branchId);
+      setVisibleBranches(next);
+      onUpdatePreferredBranches(next);
+    } else {
+      const next = [...visibleBranches, branchId];
+      setVisibleBranches(next);
+      onUpdatePreferredBranches(next);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    onUpdatePreferredBranches(visibleBranches);
     onSave(form);
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2600);
@@ -305,6 +332,48 @@ function ProfileEditorForm({
             className="h-4 w-4 rounded accent-blue-700 dark:accent-blue-500"
           />
         </label>
+
+        {/* E-07: Analiz Stüdyosu Branş Görünürlük Anahtarları */}
+        <div className="space-y-2.5 border-t border-slate-200/70 pt-3 dark:border-zinc-800">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                Analiz Stüdyosu Branş Görünürlüğü (İlgi Alanlarınız)
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                Stüdyoda yalnızca seçtiğiniz branş sekmeleri gösterilir (en az 1 branş açık kalmalıdır).
+              </p>
+            </div>
+            {branchMinWarning && (
+              <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                En az 1 branş açık kalmalıdır.
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {EXERCISE_LIST.map((ex) => {
+              const enabled = visibleBranches.includes(ex.id);
+              return (
+                <label
+                  key={ex.id}
+                  className={`flex cursor-pointer items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs font-medium transition-colors ${
+                    enabled
+                      ? "border-blue-200 bg-blue-50/60 text-slate-900 dark:border-blue-800 dark:bg-blue-950/30 dark:text-zinc-100"
+                      : "border-slate-200 bg-white text-slate-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400"
+                  }`}
+                >
+                  <span>{ex.label}</span>
+                  <input
+                    type="checkbox"
+                    checked={enabled}
+                    onChange={() => toggleVisibleBranch(ex.id)}
+                    className="h-4 w-4 rounded accent-blue-700 dark:accent-blue-500"
+                  />
+                </label>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       <div className="flex items-center justify-between pt-1">
@@ -332,7 +401,12 @@ function ProfileEditorForm({
 export default function ProfilPage() {
   const router = useRouter();
   const { authenticated, loading } = useWorkspaceAuth();
-  const { profile, updateProfile } = useMizanData();
+  const {
+    profile,
+    preferredBranches,
+    updateProfile,
+    updatePreferredBranches,
+  } = useMizanData();
 
   useEffect(() => {
     if (!loading && !authenticated) {
@@ -353,7 +427,9 @@ export default function ProfilPage() {
       <ProfileEditorForm
         key={`${profile.name}-${profile.level}-${profile.primaryBranch}-${profile.weeklySessionGoal}`}
         initialProfile={profile}
+        initialPreferredBranches={preferredBranches}
         onSave={updateProfile}
+        onUpdatePreferredBranches={updatePreferredBranches}
       />
     </div>
   );

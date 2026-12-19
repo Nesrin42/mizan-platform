@@ -3,12 +3,24 @@
 import type { PoseLandmarker } from "@mediapipe/tasks-vision";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
+  assessCameraAngleQuality,
+  computeTorsoTiltFromVerticalDeg,
   createInitialPoseContext,
   drawSkeletonOverlay,
+  evaluateBranchValidationGate,
   evaluatePoseFrame,
   POSE_INDEX,
+  type BranchValidationSample,
+  type CameraAngleGuide,
   type PoseStateContext,
 } from "@/lib/biomechanics";
+import {
+  createInitialBasketballTrackerState,
+  detectOrangeBasketballBlob,
+  drawBasketballTrackerOverlay,
+  updateBasketballTracker,
+  type BasketballTrackerState,
+} from "@/lib/basketballBallTracker";
 import type { LiveSkeleton3DPayload } from "@/components/Skeleton3DViewer";
 import {
   compareSessionFramesWithCalibration,
@@ -31,6 +43,7 @@ import type {
   PoseModelComplexity,
   RecordedSkeletonFrame,
   SessionMetricSummary,
+  ShotOutcome,
   ThemeMode,
   WorkoutSession,
 } from "@/lib/types";
@@ -45,6 +58,7 @@ interface UsePoseAnalysisOptions {
   theme: ThemeMode;
   targetGoal?: number;
   calibrationProfile?: CalibrationProfileRecord | null;
+  shotOutcome?: ShotOutcome;
   onVoiceCue?: (message: string, force?: boolean) => void;
   onSessionComplete?: (session: WorkoutSession) => void;
 }
@@ -113,6 +127,7 @@ export function usePoseAnalysis({
   theme,
   targetGoal,
   calibrationProfile,
+  shotOutcome,
   onVoiceCue,
   onSessionComplete,
 }: UsePoseAnalysisOptions) {
@@ -150,6 +165,11 @@ export function usePoseAnalysis({
   const [isModelLoading, setIsModelLoading] = useState(false);
   const [poseDetected, setPoseDetected] = useState(false);
   const [outOfFrameWarning, setOutOfFrameWarning] = useState(false);
+  const [cameraAngleGuide, setCameraAngleGuide] =
+    useState<CameraAngleGuide | null>(null);
+  const [ballTracker, setBallTracker] = useState<BasketballTrackerState>(
+    createInitialBasketballTrackerState
+  );
   const [lastSummary, setLastSummary] = useState<WorkoutSession | null>(null);
   const [activeSide, setActiveSide] = useState<"left" | "right">("right");
   const [metrics, setMetrics] = useState<JointMetricReading[]>(() =>
@@ -198,6 +218,13 @@ export function usePoseAnalysis({
   const calibrationProfileRef = useRef<CalibrationProfileRecord | null | undefined>(
     calibrationProfile
   );
+  const shotOutcomeRef = useRef<ShotOutcome | undefined>(shotOutcome);
+  const branchSamplesRef = useRef<BranchValidationSample[]>([]);
+  const cameraYawRef = useRef<number | undefined>(undefined);
+  const ballTrackerRef = useRef<BasketballTrackerState>(
+    createInitialBasketballTrackerState()
+  );
+  const ballSampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const skeletonRecorderRef = useRef<{
     lastSampleMs: number;
     sampleStepMs: number;
@@ -268,6 +295,10 @@ export function usePoseAnalysis({
     calibrationProfileRef.current = calibrationProfile;
   }, [calibrationProfile]);
 
+  useEffect(() => {
+    shotOutcomeRef.current = shotOutcome;
+  }, [shotOutcome]);
+
   const setModelComplexity = useCallback((next: PoseModelComplexity) => {
     modelComplexityRef.current = next;
     setModelComplexityState(next);
@@ -307,6 +338,11 @@ export function usePoseAnalysis({
       setPoseDetected(false);
       setOutOfFrameWarning(false);
       setFatigueDetected(false);
+      branchSamplesRef.current = [];
+      cameraYawRef.current = undefined;
+      setCameraAngleGuide(null);
+      ballTrackerRef.current = createInitialBasketballTrackerState();
+      setBallTracker(ballTrackerRef.current);
       setLastSummary(null);
       emitLivePose(null);
       setMetrics(buildIdleMetrics(nextExerciseId, calibrationProfileRef.current));
@@ -392,7 +428,20 @@ export function usePoseAnalysis({
 
       const hadValidPose = hasValidPoseRef.current;
 
-      if (scoreAccumulatorRef.current.length > 0 || hadValidPose) {
+      const finalGate = evaluateBranchValidationGate({
+        exerciseId,
+        samples: branchSamplesRef.current,
+        repCount: recordedReps,
+        incompleteReps,
+        isFinalCheck: true,
+      });
+
+      if (saveIfMeaningful && !finalGate.valid && finalGate.message) {
+        setLastSummary(null);
+        setErrorMessage(finalGate.message);
+        pushLog(finalGate.message, "warning");
+        onVoiceCueRef.current?.(finalGate.message, true);
+      } else if (scoreAccumulatorRef.current.length > 0 || hadValidPose) {
         const isVideoSession =
           sourceModeRef.current === "video" &&
           videoFramesRef.current.length > 0;
@@ -556,6 +605,11 @@ export function usePoseAnalysis({
       setIsVideoPlaying(false);
       setPoseDetected(false);
       setOutOfFrameWarning(false);
+      branchSamplesRef.current = [];
+      cameraYawRef.current = undefined;
+      setCameraAngleGuide(null);
+      ballTrackerRef.current = createInitialBasketballTrackerState();
+      setBallTracker(ballTrackerRef.current);
       if (!hadValidPose) {
         emitLivePose(null);
       }
@@ -673,9 +727,121 @@ export function usePoseAnalysis({
               evalTimestampMs,
               result.worldLandmarks?.[0],
               targetGoalRef.current,
-              calibrationProfileRef.current
+              calibrationProfileRef.current,
+              shotOutcomeRef.current
             );
             poseContextRef.current = evalResult.nextContext;
+
+            // E-04: Yanlış branş / alakasız video doğrulama örneği topla ve canlı koruma kapısını kontrol et
+            const torsoTiltDeg = computeTorsoTiltFromVerticalDeg(landmarks);
+            const elbowMetric = evalResult.metrics.find((m) => m.id === "elbow");
+            const activeShoulderLm =
+              landmarks[
+                evalResult.activeSide === "left"
+                  ? POSE_INDEX.LEFT_SHOULDER
+                  : POSE_INDEX.RIGHT_SHOULDER
+              ];
+            const activeWristLm =
+              landmarks[
+                evalResult.activeSide === "left"
+                  ? POSE_INDEX.LEFT_WRIST
+                  : POSE_INDEX.RIGHT_WRIST
+              ];
+            if (torsoTiltDeg !== null && branchSamplesRef.current.length < 600) {
+              branchSamplesRef.current.push({
+                torsoTiltDeg,
+                elbowAngleDeg: elbowMetric?.angle ?? null,
+                wristAboveShoulderDelta:
+                  activeShoulderLm && activeWristLm
+                    ? activeShoulderLm.y - activeWristLm.y
+                    : null,
+              });
+            }
+
+            const liveGate = evaluateBranchValidationGate({
+              exerciseId,
+              samples: branchSamplesRef.current,
+              repCount: repCountRef.current,
+              incompleteReps: sessionTelemetryRef.current.incompleteReps,
+              isFinalCheck: false,
+            });
+            if (!liveGate.valid && liveGate.message) {
+              if (rafRef.current !== null) {
+                cancelAnimationFrame(rafRef.current);
+                rafRef.current = null;
+              }
+              stopMediaTracks(false);
+              hasValidPoseRef.current = false;
+              branchSamplesRef.current = [];
+              setLastSummary(null);
+              setIsAnalyzing(false);
+              setIsVideoPlaying(false);
+              setPoseDetected(false);
+              setErrorMessage(liveGate.message);
+              pushLog(liveGate.message, "warning");
+              onVoiceCueRef.current?.(liveGate.message, true);
+              return;
+            }
+
+            // E-06: Canlı kamera açısı kalitesi ve konumlandırma rehberi
+            const nextAngleGuide = assessCameraAngleQuality(
+              landmarks,
+              exerciseId,
+              cameraYawRef.current
+            );
+            if (nextAngleGuide) {
+              cameraYawRef.current = nextAngleGuide.estimatedYawDeg;
+            }
+
+            // E-03: Basketbol serbest atışta hafif top takip halkası ve uçuş parabolü
+            if (exerciseId === "basketball_ft") {
+              let sampleCanvas = ballSampleCanvasRef.current;
+              if (!sampleCanvas && typeof document !== "undefined") {
+                sampleCanvas = document.createElement("canvas");
+                sampleCanvas.width = 128;
+                sampleCanvas.height = 72;
+                ballSampleCanvasRef.current = sampleCanvas;
+              }
+              let detectedBall = null;
+              if (sampleCanvas) {
+                const sctx = sampleCanvas.getContext("2d", {
+                  willReadFrequently: true,
+                });
+                if (sctx) {
+                  sctx.drawImage(video, 0, 0, sampleCanvas.width, sampleCanvas.height);
+                  const imgData = sctx.getImageData(
+                    0,
+                    0,
+                    sampleCanvas.width,
+                    sampleCanvas.height
+                  );
+                  detectedBall = detectOrangeBasketballBlob(
+                    imgData.data,
+                    sampleCanvas.width,
+                    sampleCanvas.height,
+                    {
+                      wrist: activeWristLm
+                        ? { x: activeWristLm.x, y: activeWristLm.y }
+                        : undefined,
+                      nose: landmarks[POSE_INDEX.NOSE]
+                        ? {
+                            x: landmarks[POSE_INDEX.NOSE].x,
+                            y: landmarks[POSE_INDEX.NOSE].y,
+                          }
+                        : undefined,
+                      previous: ballTrackerRef.current.position,
+                    }
+                  );
+                }
+              }
+              ballTrackerRef.current = updateBasketballTracker(
+                ballTrackerRef.current,
+                detectedBall,
+                landmarks,
+                evalResult.activeSide,
+                evalTimestampMs
+              );
+            }
 
             if (evalResult.repIncremented) {
               repCountRef.current += 1;
@@ -830,6 +996,15 @@ export function usePoseAnalysis({
               effectiveMirror,
               themeRef.current
             );
+            if (exerciseId === "basketball_ft") {
+              drawBasketballTrackerOverlay(
+                ctx,
+                canvas.width,
+                canvas.height,
+                ballTrackerRef.current,
+                effectiveMirror
+              );
+            }
 
             const livePayload = live3DPayloadRef.current;
             livePayload.landmarks = landmarks;
@@ -869,6 +1044,12 @@ export function usePoseAnalysis({
               setOutOfFrameWarning(false);
               setActiveSide(evalResult.activeSide);
               setMetrics(evalResult.metrics);
+              if (nextAngleGuide) {
+                setCameraAngleGuide(nextAngleGuide);
+              }
+              if (exerciseId === "basketball_ft") {
+                setBallTracker(ballTrackerRef.current);
+              }
               setValidHoldSeconds(
                 Math.floor(evalResult.nextContext.holdValidSeconds)
               );
@@ -937,7 +1118,7 @@ export function usePoseAnalysis({
     };
 
     rafRef.current = requestAnimationFrame(loop);
-  }, [emitLivePose, exerciseId, pushLog]);
+  }, [emitLivePose, exerciseId, pushLog, stopMediaTracks]);
 
   const resetSessionMetrics = useCallback(() => {
     poseContextRef.current = createInitialPoseContext();
@@ -965,6 +1146,11 @@ export function usePoseAnalysis({
     setPoseDetected(false);
     setOutOfFrameWarning(false);
     setFatigueDetected(false);
+    branchSamplesRef.current = [];
+    cameraYawRef.current = undefined;
+    setCameraAngleGuide(null);
+    ballTrackerRef.current = createInitialBasketballTrackerState();
+    setBallTracker(ballTrackerRef.current);
     setLastSummary(null);
     emitLivePose(null);
     setMetrics(buildIdleMetrics(exerciseId));
@@ -1504,6 +1690,8 @@ export function usePoseAnalysis({
     isModelLoading,
     poseDetected,
     outOfFrameWarning,
+    cameraAngleGuide,
+    ballTracker,
     lastSummary,
     activeSide,
     metrics,

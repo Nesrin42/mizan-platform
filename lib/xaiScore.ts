@@ -2,6 +2,7 @@ import type {
   ExerciseId,
   JointMetricConfig,
   JointMetricReading,
+  ShotOutcome,
 } from "./types";
 
 export const XAI_MODEL_VERSION = "mizan-xai-v2.1-adaptive";
@@ -49,6 +50,7 @@ export interface XaiEvaluationOutput {
   contributions: XaiMetricContribution[];
   metrics: JointMetricReading[];
   modelCard: XaiModelCard;
+  shotCalibratedGraceDeg: number;
 }
 
 const DYNAMIC_SWEEP_METRICS = new Set<string>([
@@ -169,6 +171,8 @@ export function evaluateWithXai(input: {
   computedAngles: Record<string, number>;
   referenceStats?: Record<string, ReferenceMetricStat>;
   sampleCount?: number;
+  shotOutcome?: ShotOutcome;
+  hasPersonalCalibration?: boolean;
   dtwComparison?: {
     similarityScore: number;
     normalizedMeanErrorDeg: number;
@@ -176,10 +180,21 @@ export function evaluateWithXai(input: {
   rawSignalAngles?: number[];
   filteredSignalAngles?: number[];
 }): XaiEvaluationOutput {
-  const { exerciseId, metricDefs, computedAngles, referenceStats } = input;
+  const {
+    exerciseId,
+    metricDefs,
+    computedAngles,
+    referenceStats,
+    shotOutcome,
+    hasPersonalCalibration,
+  } = input;
   const hasRefStats = Boolean(
     referenceStats && Object.keys(referenceStats).length > 0
   );
+  const isCalibrated = Boolean(hasPersonalCalibration || hasRefStats);
+  // E-08: İsabetli şutlarda kişisel kalibrasyonla uyumlu gerçekçi anatomik tolerans bandı
+  const shotCalibratedGraceDeg =
+    shotOutcome === "isabet" ? (isCalibrated ? 5 : 2.5) : 0;
   const effectiveSampleCount =
     typeof input.sampleCount === "number"
       ? input.sampleCount
@@ -244,18 +259,20 @@ export function evaluateWithXai(input: {
       (baseWeight * (1 + wEmp * consistencyBonus)).toFixed(3)
     );
 
-    const inBand = angle >= def.targetMin && angle <= def.targetMax;
+    const effectiveTargetMin = Math.max(0, def.targetMin - shotCalibratedGraceDeg);
+    const effectiveTargetMax = Math.min(180, def.targetMax + shotCalibratedGraceDeg);
+    const inBand = angle >= effectiveTargetMin && angle <= effectiveTargetMax;
     const bandDistance =
-      angle < def.targetMin
-        ? def.targetMin - angle
-        : angle > def.targetMax
-        ? angle - def.targetMax
+      angle < effectiveTargetMin
+        ? effectiveTargetMin - angle
+        : angle > effectiveTargetMax
+        ? angle - effectiveTargetMax
         : 0;
 
     const direction: DeviationDirection =
-      angle < def.targetMin
+      angle < effectiveTargetMin
         ? "low"
-        : angle > def.targetMax
+        : angle > effectiveTargetMax
         ? "high"
         : "optimal";
 
@@ -264,7 +281,9 @@ export function evaluateWithXai(input: {
     let rawLoss = 0;
     if (!inBand) {
       const normalizedExcess = bandDistance / effectiveStd;
+      const madeShotDamping = shotOutcome === "isabet" ? 0.72 : 1;
       rawLoss =
+        madeShotDamping *
         adaptiveWeight *
         (6 * normalizedExcess + 3.5 * Math.pow(normalizedExcess, 1.35));
     }
@@ -343,6 +362,7 @@ export function evaluateWithXai(input: {
     totalLoss,
     contributions,
     metrics,
+    shotCalibratedGraceDeg,
     modelCard: {
       modelVersion: XAI_MODEL_VERSION,
       mode: priorMeta.mode,
