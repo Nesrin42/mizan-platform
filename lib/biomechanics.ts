@@ -931,7 +931,34 @@ export function evaluatePoseFrame(
 }
 
 /**
- * Gerçek video çözünürlüğüyle eşleşen Canvas üzerinde 33 eklem noktasını ve MediaPipe bağlantılarını canlı çizer.
+ * Ekranda (2B Canvas ve 3B sahne) çizilecek ana biyomekanik eklem indeksleri:
+ * Omuz (11,12), Dirsek (13,14), El bileği (15,16), Kalça (23,24), Diz (25,26), Ayak bileği (27,28).
+ * Yüz (0–10), parmak/el ucu (17–22) ve ayak ucu (29–32) yalnızca hesaplamada tutulur, çizilmez.
+ */
+export const VISIBLE_SKELETON_JOINT_INDICES = new Set<number>([
+  POSE_INDEX.LEFT_SHOULDER,
+  POSE_INDEX.RIGHT_SHOULDER,
+  POSE_INDEX.LEFT_ELBOW,
+  POSE_INDEX.RIGHT_ELBOW,
+  POSE_INDEX.LEFT_WRIST,
+  POSE_INDEX.RIGHT_WRIST,
+  POSE_INDEX.LEFT_HIP,
+  POSE_INDEX.RIGHT_HIP,
+  POSE_INDEX.LEFT_KNEE,
+  POSE_INDEX.RIGHT_KNEE,
+  POSE_INDEX.LEFT_ANKLE,
+  POSE_INDEX.RIGHT_ANKLE,
+]);
+
+export const VISIBLE_SKELETON_CONNECTIONS = MEDIAPIPE_POSE_CONNECTIONS.filter(
+  (conn) =>
+    VISIBLE_SKELETON_JOINT_INDICES.has(conn.start) &&
+    VISIBLE_SKELETON_JOINT_INDICES.has(conn.end)
+);
+
+/**
+ * Gerçek video çözünürlüğüyle eşleşen Canvas üzerinde ana biyomekanik eklem noktalarını
+ * ve gövde/kol/bacak bağlantılarını canlı çizer.
  */
 export function drawSkeletonOverlay(
   ctx: CanvasRenderingContext2D,
@@ -972,9 +999,9 @@ export function drawSkeletonOverlay(
 
   const jointFill = theme === "dark" ? "#09090B" : "#FFFFFF";
 
-  // 1. Tüm 33 nokta arası MediaPipe POSE_CONNECTIONS bağlantıları
+  // 1. Ana biyomekanik eklemler arası gövde, kol ve bacak bağlantıları
   ctx.lineCap = "round";
-  for (const conn of MEDIAPIPE_POSE_CONNECTIONS) {
+  for (const conn of VISIBLE_SKELETON_CONNECTIONS) {
     const a = landmarks[conn.start];
     const b = landmarks[conn.end];
     if (!a || !b || (a.visibility ?? 1) < 0.35 || (b.visibility ?? 1) < 0.35) {
@@ -991,9 +1018,10 @@ export function drawSkeletonOverlay(
     ctx.stroke();
   }
 
-  // 2. Tüm görünür 33 eklem noktaları
+  // 2. Yalnızca ana biyomekanik eklem noktaları (omuz, dirsek, bilek, kalça, diz, ayak bileği)
   const radius = Math.max(4, width * 0.0045);
   for (let i = 0; i < landmarks.length; i++) {
+    if (!VISIBLE_SKELETON_JOINT_INDICES.has(i)) continue;
     const lm = landmarks[i];
     if (!lm || (lm.visibility ?? 1) < 0.35) continue;
     const pt = getCoord(lm);

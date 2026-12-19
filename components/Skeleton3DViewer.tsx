@@ -4,10 +4,13 @@ import { memo, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Box, RotateCcw } from "lucide-react";
-import { POSE_INDEX } from "@/lib/biomechanics";
+import {
+  POSE_INDEX,
+  VISIBLE_SKELETON_CONNECTIONS,
+  VISIBLE_SKELETON_JOINT_INDICES,
+} from "@/lib/biomechanics";
 import { EXERCISES } from "@/lib/exercises";
 import type { ExerciseId, PoseLandmark, ThemeMode } from "@/lib/types";
-import { MEDIAPIPE_POSE_CONNECTIONS } from "@/services/poseLandmarkerService";
 
 export interface LiveSkeleton3DPayload {
   landmarks: PoseLandmark[];
@@ -277,14 +280,14 @@ function Skeleton3DViewerImpl({
 
     const boneCylGeo = new THREE.CylinderGeometry(0.01, 0.01, 1, 6);
     const boneMeshes: Array<{ mesh: THREE.Mesh; a: number; b: number }> =
-      MEDIAPIPE_POSE_CONNECTIONS.map((conn) => {
+      VISIBLE_SKELETON_CONNECTIONS.map((conn) => {
         const mesh = new THREE.Mesh(boneCylGeo, mats.baseBone);
         mesh.visible = false;
         scene.add(mesh);
         return { mesh, a: conn.start, b: conn.end };
       });
     const refBoneMeshes: Array<{ mesh: THREE.Mesh; a: number; b: number }> =
-      MEDIAPIPE_POSE_CONNECTIONS.map((conn) => {
+      VISIBLE_SKELETON_CONNECTIONS.map((conn) => {
         const mesh = new THREE.Mesh(boneCylGeo, mats.refBone);
         mesh.visible = false;
         scene.add(mesh);
@@ -372,12 +375,17 @@ function Skeleton3DViewerImpl({
         : mats.activeBone;
 
       for (let i = 0; i < 33; i++) {
+        const mesh = jointMeshes[i];
+        if (!VISIBLE_SKELETON_JOINT_INDICES.has(i)) {
+          visibilityFlags[i] = 0;
+          mesh.visible = false;
+          continue;
+        }
         const pt = lm[i];
         const vis = payload.landmarks[i]?.visibility ?? pt.visibility ?? 1;
         const visible = vis > 0.2;
         visibilityFlags[i] = visible ? 1 : 0;
 
-        const mesh = jointMeshes[i];
         if (!visible) {
           mesh.visible = false;
           continue;
@@ -443,12 +451,17 @@ function Skeleton3DViewerImpl({
       const rHipZ = ((rHipL?.z ?? 0) + (rHipR?.z ?? 0)) * 0.5;
 
       for (let i = 0; i < 33; i++) {
+        const mesh = refJointMeshes[i];
+        if (!VISIBLE_SKELETON_JOINT_INDICES.has(i)) {
+          refVisibilityFlags[i] = 0;
+          mesh.visible = false;
+          continue;
+        }
         const pt = refLm[i];
         const vis = pt?.visibility ?? 1;
         const visible = vis > 0.2;
         refVisibilityFlags[i] = visible ? 1 : 0;
 
-        const mesh = refJointMeshes[i];
         if (!visible) {
           mesh.visible = false;
           continue;
