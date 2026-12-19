@@ -888,9 +888,9 @@ export function AnalysisStudioClient() {
             />
 
             {/* Üst Yüzen Durum Etiketleri */}
-            <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex max-w-full items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900">
-                <span className="font-bold text-slate-900 dark:text-zinc-100">
+            <div className="pointer-events-none absolute top-2.5 right-2.5 left-2.5 z-10 flex flex-wrap items-center justify-between gap-1.5">
+              <div className="inline-flex max-w-full sm:max-w-[56%] items-center gap-1.5 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] sm:text-xs dark:border-zinc-700 dark:bg-zinc-900">
+                <span className="shrink-0 font-bold text-slate-900 dark:text-zinc-100">
                   {exerciseDef.label}
                 </span>
                 <span className="text-slate-300 dark:text-zinc-600">•</span>
@@ -903,11 +903,11 @@ export function AnalysisStudioClient() {
                 </span>
               </div>
 
-              <div className="inline-flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+              <div className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded border border-slate-200 bg-white px-2.5 py-1 font-mono text-[11px] sm:text-xs text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
                 {isAnalyzing && poseDetected && cameraAngleGuide && (
                   <>
                     <span
-                      className={`rounded px-1.5 py-0.5 font-sans text-[10px] font-bold ${
+                      className={`rounded px-1.5 py-0.5 font-sans text-[10px] font-bold whitespace-nowrap ${
                         cameraAngleGuide.status === "good"
                           ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
                           : cameraAngleGuide.status === "caution"
@@ -923,7 +923,7 @@ export function AnalysisStudioClient() {
                 {isAnalyzing && selectedExercise === "basketball_ft" && (
                   <>
                     <span
-                      className={`rounded px-1.5 py-0.5 font-sans text-[10px] font-bold ${
+                      className={`rounded px-1.5 py-0.5 font-sans text-[10px] font-bold whitespace-nowrap ${
                         ballTracker.status === "in_flight"
                           ? "bg-orange-50 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300"
                           : ballTracker.status === "in_hand"
@@ -936,9 +936,9 @@ export function AnalysisStudioClient() {
                     <span className="text-slate-300 dark:text-zinc-600">|</span>
                   </>
                 )}
-                <span>Süre: {formatDuration(elapsedSeconds)}</span>
+                <span className="whitespace-nowrap">Süre: {formatDuration(elapsedSeconds)}</span>
                 <span className="text-slate-300 dark:text-zinc-600">|</span>
-                <span>{fps !== null ? `${fps} ks` : "-- ks"}</span>
+                <span className="whitespace-nowrap">{fps !== null ? `${fps} ks` : "-- ks"}</span>
               </div>
             </div>
 
@@ -946,8 +946,8 @@ export function AnalysisStudioClient() {
               !outOfFrameWarning &&
               poseDetected &&
               cameraAngleGuide?.guidanceText && (
-                <div className="pointer-events-none absolute right-3 bottom-3 left-3 z-10 flex items-center justify-center">
-                  <div className="inline-flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50/95 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-zinc-900/95 dark:text-amber-200">
+                <div className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 z-10 flex items-center justify-center">
+                  <div className="inline-flex items-center gap-2 rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-zinc-900 dark:text-amber-200">
                     <Camera className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                     <span>{cameraAngleGuide.guidanceText}</span>
                   </div>
@@ -955,8 +955,8 @@ export function AnalysisStudioClient() {
               )}
 
             {isAnalyzing && outOfFrameWarning && (
-              <div className="pointer-events-none absolute right-3 bottom-3 left-3 z-10 flex items-center justify-center">
-                <div className="inline-flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50/95 px-3.5 py-2 text-xs font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-zinc-900/95 dark:text-amber-200">
+              <div className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 z-10 flex items-center justify-center">
+                <div className="inline-flex items-center gap-2 rounded border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-zinc-900 dark:text-amber-200">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                   <span>
                     Kişi kamera kadrajından çıktı — vücudunuz tam görünecek şekilde konumlanın.
@@ -988,8 +988,8 @@ export function AnalysisStudioClient() {
 
                 <h1 className="mt-4 text-xl sm:text-2xl font-bold text-slate-900 dark:text-zinc-50">
                   {sourceMode === "video"
-                    ? `${exerciseDef.label} Video Analiz Stüdyosu`
-                    : `${exerciseDef.label} Canlı Analiz Stüdyosu`}
+                    ? `${exerciseDef.label} Video Analizi`
+                    : `${exerciseDef.label} Canlı Analizi`}
                 </h1>
                 <p className="mt-2 max-w-md text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
                   {sourceMode === "video"

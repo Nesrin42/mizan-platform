@@ -652,15 +652,15 @@ function Skeleton3DViewerImpl({
         )}
 
         {!webglError && !isAnalyzing && hasSnapshot && (
-          <div className="pointer-events-none absolute top-3 left-3 z-10 rounded-md border border-blue-200 bg-blue-50/95 px-3 py-1.5 text-[11px] font-medium text-blue-900 dark:border-blue-800 dark:bg-zinc-900/95 dark:text-blue-200">
+          <div className="pointer-events-none absolute top-3 left-3 z-10 rounded border border-blue-200 bg-blue-50 px-3 py-1.5 text-[11px] font-medium text-blue-900 dark:border-blue-800 dark:bg-zinc-900 dark:text-blue-200">
             Analiz durduruldu — son iskelet modeli korunuyor.
           </div>
         )}
 
         {!webglError && hasReferenceOverlay && (
-          <div className="pointer-events-none absolute right-3 bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-white/90 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-200">
+          <div className="pointer-events-none absolute right-3 bottom-3 z-10 flex flex-wrap items-center gap-3 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-blue-600 dark:bg-sky-400" />
+              <span className="h-2.5 w-2.5 rounded-full bg-blue-600 dark:bg-blue-400" />
               <span>Kayıtlı Oturum</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -672,9 +672,9 @@ function Skeleton3DViewerImpl({
 
         {!webglError && !hasSnapshot && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-            <span className="rounded-md border border-slate-200 bg-white px-3 py-1 font-mono text-[11px] font-bold text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-blue-400">
+            <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
               3B İSKELET HAZIR
-            </span>
+            </p>
             <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
               Analizi başlattığınızda algılanan 12 ana eklem noktası burada
               gerçek zamanlı 3 boyutlu olarak çizilir.

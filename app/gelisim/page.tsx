@@ -494,7 +494,7 @@ export default function GelisimPage() {
           <div className="flex items-start gap-2">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-700 dark:text-blue-400" />
             <span>
-              <strong>DEMO Veri Görünümü:</strong> Şu anda açıkça seçilen örnek başlangıç kayıtları listeleniyor. Canlı Analiz Stüdyosu üzerinden kendi antrenmanınızı kaydettiğinizde gerçek ölçümleriniz bu ekrana yansır.
+              <strong>DEMO Veri Görünümü:</strong> Şu anda açıkça seçilen örnek başlangıç kayıtları listeleniyor. Analiz Ekranı üzerinden kendi antrenmanınızı kaydettiğinizde gerçek ölçümleriniz bu ekrana yansır.
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -532,7 +532,7 @@ export default function GelisimPage() {
               href="/analiz"
               className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
             >
-              <span>Canlı Analiz Stüdyosuna Git</span>
+              <span>Analiz Ekranına Git</span>
             </Link>
             {!authenticated && (
               <button
@@ -549,7 +549,7 @@ export default function GelisimPage() {
         <>
       {/* Özet Metrik Kartları */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <div className="rounded-lg border border-slate-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
           <span className="text-xs text-slate-500 dark:text-zinc-400">
             Kayıtlı Oturum
           </span>
@@ -557,7 +557,7 @@ export default function GelisimPage() {
             {summary.count}
           </p>
         </div>
-        <div className="rounded-lg border border-slate-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
           <span className="text-xs text-slate-500 dark:text-zinc-400">
             Ortalama Form Puanı
           </span>
@@ -565,7 +565,7 @@ export default function GelisimPage() {
             {summary.avgScore !== null ? `${summary.avgScore} / 100` : "--"}
           </p>
         </div>
-        <div className="rounded-lg border border-slate-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
           <span className="text-xs text-slate-500 dark:text-zinc-400">
             Doğru / Hatalı Oranı
           </span>
@@ -576,7 +576,7 @@ export default function GelisimPage() {
             {summary.totalCorrect} doğru • {summary.totalIncorrect} hatalı
           </p>
         </div>
-        <div className="rounded-lg border border-slate-200/90 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
           <span className="text-xs text-slate-500 dark:text-zinc-400">
             Doğru Form Süresi
           </span>
@@ -584,7 +584,7 @@ export default function GelisimPage() {
             {formatDurationMin(summary.totalValidHold)}
           </p>
         </div>
-        <div className="col-span-2 rounded-lg border border-slate-200/90 bg-white p-4 lg:col-span-1 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="col-span-2 rounded border border-slate-200 bg-white p-4 lg:col-span-1 dark:border-zinc-800 dark:bg-[#18181B]">
           <span className="text-xs text-slate-500 dark:text-zinc-400">
             Toplam Çalışma Süresi
           </span>

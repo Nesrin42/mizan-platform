@@ -11,7 +11,6 @@ import {
   Play,
   Search,
   UserPlus,
-  Users,
 } from "lucide-react";
 import { useMizanData } from "@/hooks/useMizanData";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
@@ -182,7 +181,7 @@ export default function SporcularPage() {
   if (!authenticated || !user || !organization) {
     return (
       <div className="mx-auto max-w-4xl space-y-6 px-4 py-12 sm:px-6 lg:px-8">
-        <div className="rounded-lg border border-slate-200/90 bg-white p-8 dark:border-zinc-800 dark:bg-[#18181B]">
+        <div className="rounded border border-slate-200 bg-white p-8 dark:border-zinc-800 dark:bg-[#18181B]">
           <div className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-400">
             <Lock className="h-5 w-5" />
           </div>
@@ -234,13 +233,12 @@ export default function SporcularPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       {/* Üst Başlık */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200/90 pb-6 dark:border-zinc-800">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6 dark:border-zinc-800">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
-            <Users className="h-3.5 w-3.5" />
-            <span>{organization.name} • Sporcu & Danışan Kadrosu</span>
-          </div>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
+          <p className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+            {organization.name} • Sporcu ve Danışan Kadrosu
+          </p>
+          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
             Sporcu Yönetimi ve Analiz Başlatıcı
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-zinc-400">

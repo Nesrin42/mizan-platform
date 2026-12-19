@@ -98,13 +98,12 @@ function GirisContent() {
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
       {/* Üst Başlık */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200/90 pb-6 dark:border-zinc-800">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6 dark:border-zinc-800">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
-            <KeyRound className="h-3.5 w-3.5" />
-            <span>Çok Kiracılı B2B Oturum & Rol Yönetimi</span>
-          </div>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
+          <p className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+            Kurumsal Hesap ve Erişim
+          </p>
+          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
             Kurumsal Çalışma Alanına Giriş
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm text-slate-600 dark:text-zinc-400">
@@ -114,7 +113,7 @@ function GirisContent() {
         </div>
 
         {authenticated && user && organization && (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-xs dark:border-emerald-500/30 dark:bg-emerald-500/10">
+          <div className="flex flex-wrap items-center gap-2 rounded border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs dark:border-emerald-500/30 dark:bg-emerald-500/10">
             <UserCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             <span className="font-semibold text-slate-900 dark:text-zinc-100">
               {user.name} ({ROLE_LABELS[user.role]}) — {organization.name}

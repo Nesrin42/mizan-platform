@@ -59,7 +59,7 @@ function ProfileEditorForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-6 rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]"
+      className="space-y-6 rounded border border-slate-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-zinc-800">
         <div className="flex items-center gap-3">
@@ -205,7 +205,7 @@ function ProfileEditorForm({
       </div>
 
       {/* Haftalık Hedef Halkası Ayarları */}
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200/80 bg-slate-50/70 p-4 sm:grid-cols-2 dark:border-zinc-800 dark:bg-[#121216]">
+      <div className="grid grid-cols-1 gap-4 rounded border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 dark:border-zinc-800 dark:bg-[#121216]">
         <div>
           <label
             htmlFor="goal-sessions"
@@ -253,7 +253,7 @@ function ProfileEditorForm({
       </div>
 
       {/* Görünüm, Ses ve Kamera Tercihleri */}
-      <div className="space-y-4 rounded-lg border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-[#121216]">
+      <div className="space-y-4 rounded border border-slate-200 bg-slate-50 p-4 dark:border-zinc-800 dark:bg-[#121216]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs font-semibold text-slate-900 dark:text-zinc-100">

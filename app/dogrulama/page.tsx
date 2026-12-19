@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   Database,
-  FlaskConical,
   Plus,
   RotateCcw,
   Trash2,
@@ -362,11 +361,10 @@ export default function DogrulamaLabPage() {
       {/* Üst Başlık */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5 dark:border-zinc-800">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
-            <FlaskConical className="h-3.5 w-3.5" />
-            <span>Biyomekanik Kalibrasyon & Doğrulama Laboratuvarı</span>
-          </div>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
+          <p className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+            Kalibrasyon ve Doğrulama
+          </p>
+          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
             Referans vs. Kamera Açı Uyum Analizi
           </h1>
           <p className="mt-1.5 max-w-3xl text-xs sm:text-sm text-slate-600 dark:text-zinc-400">
@@ -381,7 +379,7 @@ export default function DogrulamaLabPage() {
           className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Analiz Stüdyosuna Dön</span>
+          <span>Analiz Ekranına Dön</span>
         </Link>
       </div>
 

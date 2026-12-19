@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
-  Building2,
   CalendarDays,
   CalendarPlus,
   CheckCircle2,
@@ -124,14 +123,13 @@ export default function ProgramPage() {
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       {/* Kurumsal Program Atamaları ve Uyum Takibi */}
       {authenticated && organization && (
-        <section className="space-y-4 rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
+        <section className="space-y-4 rounded border border-slate-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
-                <Building2 className="h-3.5 w-3.5" />
-                <span>{organization.name} • Program Atama & Uyum</span>
-              </div>
-              <h2 className="mt-2 text-lg font-bold text-slate-900 dark:text-zinc-50">
+              <p className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                {organization.name} • Program Atama ve Uyum
+              </p>
+              <h2 className="mt-1 text-lg font-bold text-slate-900 dark:text-zinc-50">
                 Kurumsal Görev Listesi ({b2bCompletedCount}/{assignments.length} • %
                 {b2bCompliancePct} uyum)
               </h2>
@@ -141,62 +139,91 @@ export default function ProgramPage() {
           {isStaff && athletes.length > 0 && (
             <form
               onSubmit={handleAssignSubmit}
-              className="grid grid-cols-1 gap-2.5 rounded-lg border border-slate-200/80 bg-slate-50/80 p-4 sm:grid-cols-12 dark:border-zinc-800 dark:bg-[#121216]"
+              className="grid grid-cols-1 gap-2.5 rounded border border-slate-200 bg-slate-50 p-4 sm:grid-cols-12 dark:border-zinc-800 dark:bg-[#121216]"
             >
-              <select
-                aria-label="Hedef sporcu"
-                value={asgAthleteId}
-                onChange={(e) => setAsgAthleteId(e.target.value)}
-                className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-3 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-              >
-                {athletes.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.fullName}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Egzersiz"
-                value={asgExerciseId}
-                onChange={(e) => setAsgExerciseId(e.target.value as ExerciseId)}
-                className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-              >
-                {EXERCISE_LIST.map((ex) => (
-                  <option key={ex.id} value={ex.id}>
-                    {ex.label}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                required
-                value={asgTitle}
-                onChange={(e) => setAsgTitle(e.target.value)}
-                placeholder="Görev başlığı..."
-                className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 sm:col-span-3 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-              />
-              <input
-                type="number"
-                min={1}
-                max={20}
-                value={asgSets}
-                onChange={(e) => setAsgSets(Number(e.target.value))}
-                className="rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 sm:col-span-1 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-              />
-              <input
-                type="text"
-                required
-                value={asgReps}
-                onChange={(e) => setAsgReps(e.target.value)}
-                className="rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 sm:col-span-1 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-              />
-              <button
-                type="submit"
-                className="inline-flex items-center justify-center gap-1 rounded-md bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 sm:col-span-2 dark:bg-blue-600 dark:text-white"
-              >
-                <CalendarPlus className="h-3.5 w-3.5" />
-                <span>Görev Ata</span>
-              </button>
+              <label className="space-y-1 sm:col-span-3">
+                <span className="block text-[10px] font-semibold uppercase text-slate-500 dark:text-zinc-400">
+                  Sporcu
+                </span>
+                <select
+                  aria-label="Hedef sporcu"
+                  value={asgAthleteId}
+                  onChange={(e) => setAsgAthleteId(e.target.value)}
+                  className="w-full rounded border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                >
+                  {athletes.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.fullName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 sm:col-span-2">
+                <span className="block text-[10px] font-semibold uppercase text-slate-500 dark:text-zinc-400">
+                  Branş
+                </span>
+                <select
+                  aria-label="Egzersiz"
+                  value={asgExerciseId}
+                  onChange={(e) => setAsgExerciseId(e.target.value as ExerciseId)}
+                  className="w-full rounded border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                >
+                  {EXERCISE_LIST.map((ex) => (
+                    <option key={ex.id} value={ex.id}>
+                      {ex.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 sm:col-span-3">
+                <span className="block text-[10px] font-semibold uppercase text-slate-500 dark:text-zinc-400">
+                  Görev Başlığı
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={asgTitle}
+                  onChange={(e) => setAsgTitle(e.target.value)}
+                  placeholder="Görev başlığı..."
+                  className="w-full rounded border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                />
+              </label>
+              <label className="space-y-1 sm:col-span-1">
+                <span className="block text-[10px] font-semibold uppercase text-slate-500 dark:text-zinc-400">
+                  Set
+                </span>
+                <input
+                  type="number"
+                  aria-label="Set sayısı"
+                  min={1}
+                  max={20}
+                  value={asgSets}
+                  onChange={(e) => setAsgSets(Number(e.target.value))}
+                  className="w-full rounded border border-slate-200 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                />
+              </label>
+              <label className="space-y-1 sm:col-span-1">
+                <span className="block text-[10px] font-semibold uppercase text-slate-500 dark:text-zinc-400">
+                  Hedef
+                </span>
+                <input
+                  type="text"
+                  aria-label="Tekrar veya süre hedefi"
+                  required
+                  value={asgReps}
+                  onChange={(e) => setAsgReps(e.target.value)}
+                  className="w-full rounded border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                />
+              </label>
+              <div className="flex items-end sm:col-span-2">
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-1 rounded bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600 dark:text-white"
+                >
+                  <CalendarPlus className="h-3.5 w-3.5" />
+                  <span>Görev Ata</span>
+                </button>
+              </div>
             </form>
           )}
 
@@ -215,7 +242,7 @@ export default function ProgramPage() {
               {assignments.map((asg) => (
                 <div
                   key={asg.id}
-                  className="flex items-start justify-between gap-3 rounded-lg border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-[#121216]"
+                  className="flex items-start justify-between gap-3 rounded border border-slate-200 bg-slate-50 p-4 dark:border-zinc-800 dark:bg-[#121216]"
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -233,7 +260,7 @@ export default function ProgramPage() {
                       href={`/analiz?athleteId=${asg.athleteId}&brans=${asg.exerciseId}&assignmentId=${encodeURIComponent(asg.id)}`}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
                     >
-                      <span>Stüdyoda Başlat</span>
+                      <span>Analizde Başlat</span>
                       <ArrowRight className="h-3 w-3" />
                     </Link>
                   </div>
