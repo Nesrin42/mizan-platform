@@ -1,0 +1,43 @@
+name: MIZAN CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Lint, Typecheck, Test & Build (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Node.js kurulumu
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Bağımlılıkları yükle
+        run: npm ci
+
+      - name: Prisma istemcisini üret
+        run: npx prisma generate
+
+      - name: ESLint kontrolü
+        run: npm run lint
+
+      - name: TypeScript tip kontrolü
+        run: npx tsc --noEmit
+
+      - name: Birim testleri (Vitest)
+        run: npm test
+
+      - name: Üretim derlemesi (.env olmadan)
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"

@@ -40,7 +40,7 @@ export const metadata: Metadata = {
     siteName: "MİZAN",
     title: "MİZAN | Video ve Kamera Tabanlı Hareket Analizi",
     description:
-      "Ek sensör gerektirmeden eklem açısı ve teknik analizi. Standart kamera veya video dosyasından 33 eklem noktası ölçümü, 2B/3B iskelet görünümü ve PDF raporlama.",
+      "Ek sensör gerektirmeden eklem açısı ve teknik analizi. Standart kamera veya video dosyasından 12 ana eklem noktası ölçümü, 2B/3B iskelet görünümü ve PDF raporlama.",
     url: "/",
   },
   twitter: {

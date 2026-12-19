@@ -18,12 +18,12 @@ const FAQ_ITEMS: FaqItem[] = [
     a: "Kamera veya video oynatma ile WebGL/Canvas destekleyen güncel tarayıcılara (Chrome, Edge, Safari, Firefox) sahip masaüstü bilgisayar, dizüstü bilgisayar, tablet ve mobil cihazlarda çalışır. Kare işleme hızı ve video kodek uyumluluğu (H.264 MP4, VP8/VP9 WebM vb.) cihaz donanımına ve tarayıcı desteğine bağlıdır.",
   },
   {
-    q: "33 eklem noktası nasıl takip ediliyor?",
-    a: "Tarayıcı içinde çalışan @mediapipe/tasks-vision PoseLandmarker (pose_landmarker_lite) modeli VIDEO modunda her video karesi için 33 anatomik eklem noktasının normalize koordinatlarını ve görünürlük değerlerini çıkarır. GPU delegesi desteklenmeyen ortamlarda sistem otomatik olarak CPU delegesine geçer.",
+    q: "12 ana eklem noktası nasıl takip ediliyor?",
+    a: "Tarayıcı içinde çalışan @mediapipe/tasks-vision PoseLandmarker modeli VIDEO modunda vücut pozunu algılar ve biyomekanik açıdan anlamlı 12 ana eklem noktasının (omuz, dirsek, bilek, kalça, diz ve ayak bileği) koordinatlarını çıkarır. GPU delegesi desteklenmeyen ortamlarda sistem otomatik olarak CPU delegesine geçer.",
   },
   {
     q: "3B model nasıl oluşturuluyor?",
-    a: "MediaPipe'tan gelen 33 noktanın worldLandmarks (desteklenmediğinde normalize landmarks) koordinatları, kalça orta noktası merkez alınarak Three.js sahnesindeki 33 eklem küresi ve bağlantı silindirlerine doğrudan aktarılır. WebGL başlatılamayan cihazlarda 2B tuval iskelet çizimi çalışmaya devam eder.",
+    a: "MediaPipe'tan gelen worldLandmarks (desteklenmediğinde normalize landmarks) koordinatları, kalça orta noktası merkez alınarak Three.js sahnesindeki 12 ana eklem küresi ve kemik bağlantı silindirlerine doğrudan aktarılır. WebGL başlatılamayan cihazlarda 2B tuval iskelet çizimi çalışmaya devam eder.",
   },
   {
     q: "Hareket açıları nasıl hesaplanıyor?",

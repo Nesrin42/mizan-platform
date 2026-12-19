@@ -34,7 +34,7 @@ export function Footer() {
             <p className="max-w-md text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
               MİZAN; kulüpler, akademiler, fizyoterapi klinikleri ve bireysel
               sporcular için kamera ve video tabanlı, ek sensör gerektirmeden
-              33 eklem noktası takibi ve PDF raporlama sunan hareket analizi
+              12 ana eklem noktası takibi ve PDF raporlama sunan hareket analizi
               platformudur.
             </p>
 

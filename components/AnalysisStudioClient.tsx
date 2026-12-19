@@ -822,7 +822,7 @@ export function AnalysisStudioClient() {
                 </h1>
                 <p className="mt-2 max-w-md text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
                   {sourceMode === "video"
-                    ? "MP4, WebM veya MOV antrenman videonuzu seçin. Video sunucuya yüklenmez; yalnızca tarayıcınızda kare kare işlenerek 33 eklem iskeleti ve tekrar analizi üretilir."
+                    ? "MP4, WebM veya MOV antrenman videonuzu seçin. Video sunucuya yüklenmez; yalnızca tarayıcınızda kare kare işlenerek 12 ana eklemli iskelet ve tekrar analizi üretilir."
                     : `${exerciseDef.shortDesc} Vücudunuzun tam kadraj içinde kalması için kamerayı ${exerciseDef.cameraPlacement.toLowerCase()} konumlandırın.`}
                 </p>
 

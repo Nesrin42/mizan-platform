@@ -1,6 +1,6 @@
 import { BIOMECHANICS_THRESHOLDS, type BiomechanicsThresholdsMap } from "./biomechanicsThresholds";
 import { EXERCISES } from "./exercises";
-import { calculateAngle3D } from "./filters";
+import { calculateAngle3D, OneEuroFilter } from "./filters";
 import type {
   CalibrationProfileRecord,
   ExerciseId,
@@ -9,7 +9,10 @@ import type {
   RecordedSkeletonFrame,
   WorkoutSession,
 } from "./types";
-import type { ReferenceMetricStat } from "./xaiScore";
+import {
+  computeAdaptivePriorWeights,
+  type ReferenceMetricStat,
+} from "./xaiScore";
 
 export const MIN_CALIBRATION_SAMPLES = 3;
 export const MAX_CALIBRATION_SAMPLES = 5;
@@ -411,22 +414,35 @@ export function resolveCalibratedMetricConfigs(
     };
   }
 
+  const { syntheticPriorWeight, empiricalWeight } = computeAdaptivePriorWeights(
+    profile.sampleCount
+  );
+
   const personalized = defaultMetrics.map((def) => {
     const mean = profile.meanAngles[def.id];
     if (typeof mean !== "number" || !Number.isFinite(mean)) {
       return def;
     }
 
-    const std = Math.max(
+    const priorCenter = (def.targetMin + def.targetMax) / 2;
+    const priorStd = Math.max(
+      MIN_CORRIDOR_STD_DEG,
+      ((def.targetMax - def.targetMin) / 2) * 0.65
+    );
+    const empStd = Math.max(
       MIN_CORRIDOR_STD_DEG,
       profile.stdAngles[def.id] ?? MIN_CORRIDOR_STD_DEG
     );
-    const halfBand = Math.max(5, Math.min(24, std * stdMultiplier));
+
+    // Seans biriktikçe sentetik ön ağırlığı azalır, kişisel koridor ağırlığı artar
+    const blendedMean = syntheticPriorWeight * priorCenter + empiricalWeight * mean;
+    const blendedStd = syntheticPriorWeight * priorStd + empiricalWeight * empStd;
+    const halfBand = Math.max(5, Math.min(24, blendedStd * stdMultiplier));
 
     // Fizyolojik güvenlik sınırları içinde kişisel koridor belirle
     const outerMin = Math.max(0, def.targetMin - 20);
     const outerMax = Math.min(180, def.targetMax + 20);
-    const clampedMean = Math.max(outerMin, Math.min(outerMax, mean));
+    const clampedMean = Math.max(outerMin, Math.min(outerMax, blendedMean));
 
     const targetMin = Math.max(outerMin, Math.round(clampedMean - halfBand));
     const targetMax = Math.min(
@@ -502,6 +518,44 @@ export function compareSessionFramesWithCalibration(
   if (currentCurve.length < 4) return null;
 
   return computeDtwDistance(currentCurve, profile.referenceCurve);
+}
+
+/**
+ * 1€ Adaptif Filtre ile ham açı sinyali arasındaki RMS farkını ve tepe koruma kıyasını hesaplar.
+ */
+export function compareOneEuroVsRawSignal(
+  rawAngles: number[],
+  sampleRateHz = 30
+): {
+  sampleCount: number;
+  rmsDeltaDeg: number;
+  peakRetentionRatio: number;
+  filteredAngles: number[];
+} | null {
+  const valid = rawAngles.filter((v) => Number.isFinite(v));
+  if (valid.length < 2) return null;
+
+  const filter = new OneEuroFilter({ minCutoff: 1.2, beta: 0.04, dCutoff: 1.0 });
+  const stepMs = 1000 / Math.max(1, sampleRateHz);
+  const filteredAngles = valid.map((val, idx) =>
+    filter.filter(val, Math.round(idx * stepMs))
+  );
+
+  let sqSum = 0;
+  for (let i = 0; i < valid.length; i += 1) {
+    sqSum += Math.pow(valid[i] - filteredAngles[i], 2);
+  }
+  const rawSpan = Math.max(...valid) - Math.min(...valid);
+  const filtSpan = Math.max(...filteredAngles) - Math.min(...filteredAngles);
+  const peakRetentionRatio =
+    rawSpan > 1e-3 ? Number(Math.min(1.1, filtSpan / rawSpan).toFixed(3)) : 1;
+
+  return {
+    sampleCount: valid.length,
+    rmsDeltaDeg: Number(Math.sqrt(sqSum / valid.length).toFixed(2)),
+    peakRetentionRatio,
+    filteredAngles,
+  };
 }
 
 function rotateDistalAroundVertexToAngle(

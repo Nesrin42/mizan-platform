@@ -4,6 +4,7 @@ import {
   buildCalibrationFromSessions,
   buildReferencePoseLandmarksForFrame,
   calibrateFromAngleSamples,
+  compareOneEuroVsRawSignal,
   computeDtwDistance,
   resampleAngleCurve,
   resolveCalibratedMetricConfigs,
@@ -245,5 +246,36 @@ describe("lib/calibration kişisel referans koridoru", () => {
       refOut.landmarks[16]
     );
     expect(Math.abs(angle - 82)).toBeLessThanOrEqual(1);
+  });
+
+  it("1€ vs ham sinyal kıyaslaması ve seans sayısına bağlı adaptif koridor daralmasını hesaplar", () => {
+    const cmp = compareOneEuroVsRawSignal([80, 84, 79, 86, 82, 85], 30);
+    expect(cmp).not.toBeNull();
+    expect(cmp?.sampleCount).toBe(6);
+    expect(cmp?.rmsDeltaDeg).toBeGreaterThan(0);
+
+    const lowSamples: CalibrationProfileRecord = {
+      id: "cal-low",
+      organizationId: "org-1",
+      athleteId: "ath-1",
+      exerciseKey: "pushup",
+      sampleCount: 3,
+      meanAngles: { elbow: 76 },
+      stdAngles: { elbow: 3 },
+      isActive: true,
+      createdAtIso: "2026-12-10T00:00:00Z",
+      updatedAtIso: "2026-12-10T00:00:00Z",
+    };
+    const highSamples: CalibrationProfileRecord = {
+      ...lowSamples,
+      id: "cal-high",
+      sampleCount: 15,
+    };
+
+    const resLow = resolveCalibratedMetricConfigs("pushup", lowSamples);
+    const resHigh = resolveCalibratedMetricConfigs("pushup", highSamples);
+    const spanLow = resLow.metrics[0].targetMax - resLow.metrics[0].targetMin;
+    const spanHigh = resHigh.metrics[0].targetMax - resHigh.metrics[0].targetMin;
+    expect(spanHigh).toBeLessThanOrEqual(spanLow);
   });
 });

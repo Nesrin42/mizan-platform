@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "MİZAN | Hareketinizi Ölçün. Performansınızı Geliştirin.",
     description:
-      "Ek sensör gerektirmeden 33 eklem noktası ölçümü, şınav/mekik/plank analizi, branş modülleri ve kurumsal PDF raporlama.",
+      "Ek sensör gerektirmeden 12 ana eklem noktası ölçümü, şınav/mekik/plank analizi, branş modülleri ve kurumsal PDF raporlama.",
     url: "/",
     type: "website",
     locale: "tr_TR",

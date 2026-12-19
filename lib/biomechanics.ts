@@ -902,6 +902,7 @@ export function evaluatePoseFrame(
     metricDefs: calibrated.metrics,
     computedAngles,
     referenceStats,
+    sampleCount: calibrationProfile?.sampleCount ?? 0,
   });
 
   return {

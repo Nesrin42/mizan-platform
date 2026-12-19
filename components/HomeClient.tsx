@@ -76,7 +76,7 @@ const CORE_FEATURES = [
     icon: Camera,
   },
   {
-    title: "33 Eklem Noktası ile Hareket Takibi",
+    title: "12 Ana Eklem Noktası ile Hareket Takibi",
     desc: "MediaPipe Pose Landmarker ile omuz, dirsek, bilek, kalça, diz ve ayak bileği koordinatlarını gerçek zamanlı takip eder.",
     icon: Activity,
   },
@@ -112,7 +112,7 @@ const HOW_IT_WORKS_STEPS = [
   {
     step: "02",
     title: "Hareketini analiz et ve geri bildirim al.",
-    desc: "Sistem 33 eklem noktasını ve açıları kare kare hesaplar; 2B/3B iskelet üzerinde izlerken Türkçe sesli geri bildirim verir.",
+    desc: "Sistem 12 ana eklem noktasını ve açıları kare kare hesaplar; 2B/3B iskelet üzerinde izlerken Türkçe sesli geri bildirim verir.",
     icon: Cpu,
   },
   {
@@ -284,7 +284,7 @@ export function HomeClient() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Activity className="h-3.5 w-3.5 text-[#3B82F6]" />
-                33 Eklem Noktası
+                12 Ana Eklem Noktası
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Volume2 className="h-3.5 w-3.5 text-[#3B82F6]" />

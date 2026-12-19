@@ -676,7 +676,7 @@ function Skeleton3DViewerImpl({
               3B İSKELET HAZIR
             </span>
             <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
-              Analizi başlattığınızda MediaPipe tarafından algılanan 33 eklem noktası burada
+              Analizi başlattığınızda algılanan 12 ana eklem noktası burada
               gerçek zamanlı 3 boyutlu olarak çizilir.
             </p>
           </div>

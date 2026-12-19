@@ -1345,6 +1345,7 @@ export function evaluateStrengthMovement(
     metricDefs: calibrated.metrics,
     computedAngles: res.computedAngles,
     referenceStats,
+    sampleCount: input.calibrationProfile?.sampleCount ?? 0,
   });
 
   const spokenMilestone =

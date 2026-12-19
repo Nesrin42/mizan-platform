@@ -4,12 +4,31 @@ import type {
   JointMetricReading,
 } from "./types";
 
+export const XAI_MODEL_VERSION = "mizan-xai-v2.1-adaptive";
+
 export interface ReferenceMetricStat {
   mean: number;
   std: number;
 }
 
 export type DeviationDirection = "optimal" | "low" | "high" | "unmeasured";
+export type XaiEvaluationMode = "kural_destekli" | "hibrit_adaptif";
+
+export interface XaiCurveFilterSummary {
+  dtwAlignmentScore?: number;
+  dtwMeanErrorDeg?: number;
+  filterRmsDeltaDeg?: number;
+  summaryText: string;
+}
+
+export interface XaiModelCard {
+  modelVersion: string;
+  mode: XaiEvaluationMode;
+  sampleCount: number;
+  syntheticPriorWeight: number;
+  empiricalWeight: number;
+  curveComparison?: XaiCurveFilterSummary;
+}
 
 export interface XaiMetricContribution {
   metricId: string;
@@ -21,6 +40,7 @@ export interface XaiMetricContribution {
   direction: DeviationDirection;
   penaltyPoints: number;
   contributionPct: number;
+  adaptiveWeight: number;
 }
 
 export interface XaiEvaluationOutput {
@@ -28,6 +48,7 @@ export interface XaiEvaluationOutput {
   totalLoss: number;
   contributions: XaiMetricContribution[];
   metrics: JointMetricReading[];
+  modelCard: XaiModelCard;
 }
 
 const DYNAMIC_SWEEP_METRICS = new Set<string>([
@@ -39,17 +60,138 @@ const DYNAMIC_SWEEP_METRICS = new Set<string>([
 ]);
 
 /**
- * Açıklanabilir Biyomekanik Puanlama (0–100 kalibreli).
- * Her metriğin hedef aralık veya kişiselleştirilmiş referansa göre z-skorunu,
- * sapma yönünü ve toplam skor kaybındaki % etki payını hesaplar.
+ * Sporcunun biriken gerçek seans sayısına (sampleCount) göre sentetik kural ön ağırlığını
+ * düşürür (1.0 -> 0.15) ve ampirik adaptif ağırlığı yükseltir (0.0 -> 0.85).
+ */
+export function computeAdaptivePriorWeights(sampleCount: number): {
+  sampleCount: number;
+  syntheticPriorWeight: number;
+  empiricalWeight: number;
+  mode: XaiEvaluationMode;
+} {
+  const safeCount =
+    typeof sampleCount === "number" && Number.isFinite(sampleCount)
+      ? Math.max(0, Math.round(sampleCount))
+      : 0;
+
+  if (safeCount === 0) {
+    return {
+      sampleCount: 0,
+      syntheticPriorWeight: 1,
+      empiricalWeight: 0,
+      mode: "kural_destekli",
+    };
+  }
+
+  const rawPrior = Math.max(0.15, 1 / (1 + safeCount * 0.5));
+  const syntheticPriorWeight = Math.round(rawPrior * 100) / 100;
+  const empiricalWeight = Math.round((1 - syntheticPriorWeight) * 100) / 100;
+
+  return {
+    sampleCount: safeCount,
+    syntheticPriorWeight,
+    empiricalWeight,
+    mode: "hibrit_adaptif",
+  };
+}
+
+/**
+ * DTW eğri hizalama sonucu ve 1€ filtre vs ham açı farkı için kısa özet üretir.
+ */
+export function computeCurveFilterSummary(input?: {
+  dtwComparison?: {
+    similarityScore: number;
+    normalizedMeanErrorDeg: number;
+  } | null;
+  rawSignalAngles?: number[];
+  filteredSignalAngles?: number[];
+}): XaiCurveFilterSummary | undefined {
+  if (!input) return undefined;
+  const parts: string[] = [];
+  let dtwAlignmentScore: number | undefined;
+  let dtwMeanErrorDeg: number | undefined;
+  let filterRmsDeltaDeg: number | undefined;
+
+  if (input.dtwComparison) {
+    dtwAlignmentScore = Math.max(
+      0,
+      Math.min(100, Math.round(input.dtwComparison.similarityScore))
+    );
+    dtwMeanErrorDeg = Number(
+      input.dtwComparison.normalizedMeanErrorDeg.toFixed(1)
+    );
+    parts.push(
+      `DTW eğri uyumu %${dtwAlignmentScore} (ort. ${dtwMeanErrorDeg}° sapma)`
+    );
+  }
+
+  if (
+    Array.isArray(input.rawSignalAngles) &&
+    Array.isArray(input.filteredSignalAngles)
+  ) {
+    const len = Math.min(
+      input.rawSignalAngles.length,
+      input.filteredSignalAngles.length
+    );
+    let sqSum = 0;
+    let validCount = 0;
+    for (let i = 0; i < len; i += 1) {
+      const r = input.rawSignalAngles[i];
+      const f = input.filteredSignalAngles[i];
+      if (Number.isFinite(r) && Number.isFinite(f)) {
+        sqSum += Math.pow(r - f, 2);
+        validCount += 1;
+      }
+    }
+    if (validCount >= 2) {
+      filterRmsDeltaDeg = Number(Math.sqrt(sqSum / validCount).toFixed(2));
+      parts.push(`1€ vs ham sinyal RMS farkı ±${filterRmsDeltaDeg}°`);
+    }
+  }
+
+  if (parts.length === 0) return undefined;
+  return {
+    ...(dtwAlignmentScore !== undefined ? { dtwAlignmentScore } : {}),
+    ...(dtwMeanErrorDeg !== undefined ? { dtwMeanErrorDeg } : {}),
+    ...(filterRmsDeltaDeg !== undefined ? { filterRmsDeltaDeg } : {}),
+    summaryText: parts.join(" • "),
+  };
+}
+
+/**
+ * Açıklanabilir Adaptif Biyomekanik Puanlama (0–100 kalibreli).
+ * Her metriğin hedef aralık ve biriken gerçek seans koridorunun adaptif bileşimine göre
+ * z-skorunu, sapma yönünü, toplam skor kaybındaki % etki payını ve model künyesini döndürür.
  */
 export function evaluateWithXai(input: {
   exerciseId: ExerciseId;
   metricDefs: JointMetricConfig[];
   computedAngles: Record<string, number>;
   referenceStats?: Record<string, ReferenceMetricStat>;
+  sampleCount?: number;
+  dtwComparison?: {
+    similarityScore: number;
+    normalizedMeanErrorDeg: number;
+  } | null;
+  rawSignalAngles?: number[];
+  filteredSignalAngles?: number[];
 }): XaiEvaluationOutput {
   const { exerciseId, metricDefs, computedAngles, referenceStats } = input;
+  const hasRefStats = Boolean(
+    referenceStats && Object.keys(referenceStats).length > 0
+  );
+  const effectiveSampleCount =
+    typeof input.sampleCount === "number"
+      ? input.sampleCount
+      : hasRefStats
+      ? 3
+      : 0;
+
+  const priorMeta = computeAdaptivePriorWeights(
+    hasRefStats || effectiveSampleCount > 0 ? effectiveSampleCount : 0
+  );
+  const wPrior = priorMeta.syntheticPriorWeight;
+  const wEmp = priorMeta.empiricalWeight;
 
   const rawLosses: Array<{
     def: JointMetricConfig;
@@ -57,6 +199,7 @@ export function evaluateWithXai(input: {
     zScore: number | null;
     direction: DeviationDirection;
     rawLoss: number;
+    adaptiveWeight: number;
     status: JointMetricReading["status"];
   }> = [];
 
@@ -69,22 +212,37 @@ export function evaluateWithXai(input: {
         zScore: null,
         direction: "unmeasured",
         rawLoss: 0,
+        adaptiveWeight: 0,
         status: "idle",
       });
       continue;
     }
 
+    const priorCenter = (def.targetMin + def.targetMax) / 2;
+    const bandHalfWidth = Math.max(4, (def.targetMax - def.targetMin) / 2);
+    const priorStd = Math.max(5, bandHalfWidth * 0.65);
+
     const customRef = referenceStats?.[def.id];
     const center = customRef
-      ? customRef.mean
-      : (def.targetMin + def.targetMax) / 2;
-    const bandHalfWidth = Math.max(4, (def.targetMax - def.targetMin) / 2);
+      ? wPrior * priorCenter + wEmp * customRef.mean
+      : priorCenter;
     const effectiveStd = customRef
-      ? Math.max(3, customRef.std)
-      : Math.max(5, bandHalfWidth * 0.65);
+      ? Math.max(3, wPrior * priorStd + wEmp * Math.max(3, customRef.std))
+      : priorStd;
 
     const isDynamicSweep = DYNAMIC_SWEEP_METRICS.has(`${exerciseId}:${def.id}`);
-    const weight = isDynamicSweep ? 0.32 : 1.0;
+    const baseWeight = isDynamicSweep ? 0.32 : 1.0;
+
+    // Gerçek oturum verisi biriktikçe tutarlı (düşük std'li) eklem metriğine adaptif vurgu ver
+    const consistencyBonus = customRef
+      ? Math.max(
+          0,
+          Math.min(0.35, (priorStd - Math.max(3, customRef.std)) / priorStd)
+        )
+      : 0;
+    const adaptiveWeight = Number(
+      (baseWeight * (1 + wEmp * consistencyBonus)).toFixed(3)
+    );
 
     const inBand = angle >= def.targetMin && angle <= def.targetMax;
     const bandDistance =
@@ -103,11 +261,12 @@ export function evaluateWithXai(input: {
 
     const signedZ = Number(((angle - center) / effectiveStd).toFixed(2));
 
-    // Hedef bandın içindeyse kayıp 0; dışındaysa z-mesafesine bağlı sürekli artış (0–100 aralığını tam kapsar)
     let rawLoss = 0;
     if (!inBand) {
       const normalizedExcess = bandDistance / effectiveStd;
-      rawLoss = weight * (6 * normalizedExcess + 3.5 * Math.pow(normalizedExcess, 1.35));
+      rawLoss =
+        adaptiveWeight *
+        (6 * normalizedExcess + 3.5 * Math.pow(normalizedExcess, 1.35));
     }
 
     const status: JointMetricReading["status"] =
@@ -119,12 +278,12 @@ export function evaluateWithXai(input: {
       zScore: signedZ,
       direction,
       rawLoss,
+      adaptiveWeight,
       status,
     });
   }
 
   const totalRawLoss = rawLosses.reduce((sum, item) => sum + item.rawLoss, 0);
-  // Puan doğrudan 0–100 arasında kalibre edilir (eski 40–98 sınırı kaldırılmıştır)
   const score = Math.max(0, Math.min(100, Math.round(100 - totalRawLoss)));
   const totalLoss = 100 - score;
 
@@ -149,16 +308,18 @@ export function evaluateWithXai(input: {
       direction: item.direction,
       penaltyPoints: Number(item.rawLoss.toFixed(1)),
       contributionPct: sharePct,
+      adaptiveWeight: item.adaptiveWeight,
     };
   });
 
-  // Yuvarlama nedeniyle oluşan ±1% sapmayı en büyük etkiye sahip metriğe dengele
   if (totalRawLoss > 0 && contributions.length > 0) {
     const sumPct = contributions.reduce((a, c) => a + c.contributionPct, 0);
     if (sumPct !== 100) {
       let maxIdx = 0;
       for (let i = 1; i < contributions.length; i++) {
-        if (contributions[i].penaltyPoints > contributions[maxIdx].penaltyPoints) {
+        if (
+          contributions[i].penaltyPoints > contributions[maxIdx].penaltyPoints
+        ) {
           maxIdx = i;
         }
       }
@@ -171,10 +332,24 @@ export function evaluateWithXai(input: {
     }
   }
 
+  const curveComparison = computeCurveFilterSummary({
+    dtwComparison: input.dtwComparison,
+    rawSignalAngles: input.rawSignalAngles,
+    filteredSignalAngles: input.filteredSignalAngles,
+  });
+
   return {
     score,
     totalLoss,
     contributions,
     metrics,
+    modelCard: {
+      modelVersion: XAI_MODEL_VERSION,
+      mode: priorMeta.mode,
+      sampleCount: priorMeta.sampleCount,
+      syntheticPriorWeight: priorMeta.syntheticPriorWeight,
+      empiricalWeight: priorMeta.empiricalWeight,
+      ...(curveComparison ? { curveComparison } : {}),
+    },
   };
 }
