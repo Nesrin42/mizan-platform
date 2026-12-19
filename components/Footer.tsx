@@ -39,11 +39,11 @@ export function Footer() {
             </p>
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-                <Lock className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
-                Cihaz İçi (Edge) İşleme
+              <span className="inline-flex items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+                <Lock className="h-3 w-3 text-blue-700 dark:text-blue-400" />
+                Tarayıcı İçi Yerel İşleme
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+              <span className="inline-flex items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
                 <ShieldCheck className="h-3 w-3 text-blue-700 dark:text-blue-400" />
                 KVKK Uyumlu Mimari
               </span>

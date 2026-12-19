@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, Check, Layers } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 
 type BillingCycle = "monthly" | "annual";
 
@@ -34,7 +34,7 @@ const PLAN_TIERS: PlanTier[] = [
       "Eşzamanlı 2B eklem açısı çizimi ve 3B iskelet görüntüleyici",
       "Türkçe sesli geri bildirim ve tam/eksik tekrar ayrımı",
       "Seans geçmişi filtreleme ve tek tıkla Türkçe PDF raporu",
-      "Görüntülerin sunucuya gönderilmediği cihaz içi (edge) işleme",
+      "Görüntülerin sunucuya gönderilmediği tarayıcı içi yerel işleme",
     ],
     ctaText: "Teklif Al (Stüdyo)",
   },
@@ -82,11 +82,10 @@ export function PricingSection() {
   return (
     <section id="paketler" className="scroll-mt-24 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
-            <Layers className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+        <div className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
             Kurumsal Paketler
-          </span>
+          </p>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
             Kurum ölçeğine göre teklif usulü lisans yapısı
           </h2>

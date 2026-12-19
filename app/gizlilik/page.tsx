@@ -12,7 +12,7 @@ import {
 export const metadata: Metadata = {
   title: "KVKK ve Cihaz İçi Veri Güvenliği İlkeleri",
   description:
-    "MİZAN kamera görüntülerinin tarayıcı belleğinde cihaz içi (edge) işlenmesi, sunucuya video yüklenmemesi ve KVKK veri güvenliği mimarisi.",
+    "MİZAN kamera görüntülerinin tarayıcı belleğinde yerel olarak işlenmesi, sunucuya video yüklenmemesi ve KVKK veri güvenliği mimarisi.",
   alternates: {
     canonical: "/gizlilik",
   },
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 
 const PRIVACY_PILLARS = [
   {
-    title: "1. Cihaz İçi (Edge) Kamera ve Video İşleme",
+    title: "1. Tarayıcı İçi Yerel Kamera ve Video İşleme",
     desc: "Canlı kamera görüntünüz veya seçtiğiniz yerel video dosyaları yalnızca tarayıcınızın yerel belleğinde MediaPipe ile işlenir. Ham video akışı veya görüntü kareleri hiçbir sunucuya yüklenmez.",
     icon: CameraOff,
   },

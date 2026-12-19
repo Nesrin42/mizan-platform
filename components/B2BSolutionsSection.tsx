@@ -94,7 +94,7 @@ const SOLUTIONS: SolutionItem[] = [
       "Öğretim üyeleri ve araştırmacılar; laboratuvar dışı ortamlarda dahi eklem açısı aralıklarını, faz geçişlerini ve oturum özetlerini hızlıca inceleyebilir.",
     workflowTitle: "Akademik Kullanım",
     bullets: [
-      "33 nokta MediaPipe iskelet koordinatlarından türetilen anlık açı göstergeleri",
+      "12 ana eklem koordinatından türetilen anlık açı göstergeleri",
       "Min, ortalama ve maksimum eklem açısı özetlerinin oturum geçmişinde saklanması",
       "Farklı branşların açı eşiklerini incelemek için etkileşimli Branş Kütüphanesi",
     ],
@@ -115,11 +115,10 @@ export function B2BSolutionsSection() {
   return (
     <section id="cozumler" className="scroll-mt-24 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
-            <Users className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+        <div className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
             Kurumsal Kullanım Senaryoları
-          </span>
+          </p>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
             Her kurum tipi için standartlaştırılmış analiz akışı
           </h2>
@@ -207,7 +206,7 @@ export function B2BSolutionsSection() {
                   key={bullet}
                   className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700 dark:text-zinc-300"
                 >
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-blue-700 dark:text-blue-400" />
                   <span>{bullet}</span>
                 </li>
               ))}

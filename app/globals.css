@@ -17,25 +17,6 @@ html.dark {
   color: #f4f4f5;
 }
 
-.bg-tech-grid {
-  background-image: linear-gradient(
-      to right,
-      rgba(15, 23, 42, 0.04) 1px,
-      transparent 1px
-    ),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.04) 1px, transparent 1px);
-  background-size: 28px 28px;
-}
-
-.dark .bg-tech-grid {
-  background-image: linear-gradient(
-      to right,
-      rgba(255, 255, 255, 0.04) 1px,
-      transparent 1px
-    ),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-}
-
 @media print {
   body {
     background: #ffffff !important;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, HelpCircle } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 
 interface FaqItem {
   q: string;
@@ -48,17 +48,16 @@ export function FaqSection() {
 
   return (
     <section id="sss" className="scroll-mt-24 space-y-5">
-      <div className="space-y-1.5">
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:border-zinc-800 dark:bg-[#18181B] dark:text-zinc-300">
-          <HelpCircle className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+      <div className="space-y-1">
+        <p className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
           Sıkça Sorulan Sorular
-        </span>
+        </p>
         <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-zinc-50">
           Teknik altyapı ve ölçüm yöntemleri hakkında
         </h2>
       </div>
 
-      <div className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-[#18181B]">
+      <div className="divide-y divide-slate-200 overflow-hidden rounded border border-slate-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-[#18181B]">
         {FAQ_ITEMS.map((item, idx) => {
           const isOpen = openIndex === idx;
           return (

@@ -15,7 +15,6 @@ import {
   ChevronRight,
   CircleDot,
   Clock,
-  Compass,
   Cpu,
   Crosshair,
   Dumbbell,
@@ -138,7 +137,7 @@ const MODULE_TECHNICAL_META: Record<
     shortTitle: "Şınav",
     focusBadge: "Tam / Eksik Tekrar",
     accentPill:
-      "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300",
+      "border-slate-200 bg-slate-50 text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300",
     phaseAngles: BIOMECHANICS_THRESHOLDS.pushup.phaseAnglesSummary,
     jointLogic: BIOMECHANICS_THRESHOLDS.pushup.jointLogicSummary,
     icon: Dumbbell,
@@ -147,7 +146,7 @@ const MODULE_TECHNICAL_META: Record<
     shortTitle: "Mekik",
     focusBadge: "Gövde-Kalça Açısı",
     accentPill:
-      "border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300",
+      "border-slate-200 bg-slate-50 text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300",
     phaseAngles: BIOMECHANICS_THRESHOLDS.situp.phaseAnglesSummary,
     jointLogic: BIOMECHANICS_THRESHOLDS.situp.jointLogicSummary,
     icon: Activity,
@@ -156,7 +155,7 @@ const MODULE_TECHNICAL_META: Record<
     shortTitle: "Plank",
     focusBadge: "Doğru Form Süresi",
     accentPill:
-      "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+      "border-slate-200 bg-slate-50 text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300",
     phaseAngles: BIOMECHANICS_THRESHOLDS.plank.phaseAnglesSummary,
     jointLogic: BIOMECHANICS_THRESHOLDS.plank.jointLogicSummary,
     icon: Timer,
@@ -165,7 +164,7 @@ const MODULE_TECHNICAL_META: Record<
     shortTitle: "Basketbol",
     focusBadge: "Serbest Atış Mekaniği",
     accentPill:
-      "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300",
+      "border-slate-200 bg-slate-50 text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300",
     phaseAngles: BIOMECHANICS_THRESHOLDS.basketball_ft.phaseAnglesSummary,
     jointLogic: BIOMECHANICS_THRESHOLDS.basketball_ft.jointLogicSummary,
     icon: CircleDot,
@@ -174,7 +173,7 @@ const MODULE_TECHNICAL_META: Record<
     shortTitle: "Tenis",
     focusBadge: "Servis & Uzanım",
     accentPill:
-      "border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-300",
+      "border-slate-200 bg-slate-50 text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300",
     phaseAngles: BIOMECHANICS_THRESHOLDS.tennis_serve.phaseAnglesSummary,
     jointLogic: BIOMECHANICS_THRESHOLDS.tennis_serve.jointLogicSummary,
     icon: Target,
@@ -183,7 +182,7 @@ const MODULE_TECHNICAL_META: Record<
     shortTitle: "Dart",
     focusBadge: "Omuz Sabitliği",
     accentPill:
-      "border-slate-300 bg-slate-100 text-slate-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200",
+      "border-slate-200 bg-slate-50 text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300",
     phaseAngles: BIOMECHANICS_THRESHOLDS.dart_throw.phaseAnglesSummary,
     jointLogic: BIOMECHANICS_THRESHOLDS.dart_throw.jointLogicSummary,
     icon: Crosshair,
@@ -232,48 +231,43 @@ export function HomeClient() {
           className="object-cover object-[75%_center] md:object-right"
         />
 
-        {/* Soldan sağa koyu geçiş katmanı (mobilde okunaklılık için daha koyu overlay) */}
+        {/* Düz koyu kontrast katmanı (degradesiz okunabilirlik katmanı) */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-[#070B12]/75 md:bg-transparent md:bg-gradient-to-r md:from-[#070B12] md:via-[#070B12]/75 md:to-transparent"
+          className="absolute inset-0 bg-[#070B12]/75 md:bg-[#070B12]/65"
         />
 
         {/* Sol Metin Sütunu — sağ alan basketbolcuya ve potaya açık */}
-        <div className="relative z-10 mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-28">
+        <div className="relative z-10 mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
           <div className="max-w-xl space-y-5">
-            <div className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold text-slate-200">
-              <Activity className="h-3.5 w-3.5 shrink-0 text-[#3B82F6]" />
-              <span>Video ve Kamera Tabanlı Hareket Analizi</span>
-            </div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+              Spor Biyomekaniği Ölçüm İstasyonu
+            </p>
 
             <h1 className="text-3xl font-bold tracking-tight text-white sm:text-5xl sm:leading-[1.1]">
-              <span className="block">Hareketinizi Ölçün.</span>
-              <span className="mt-1 block text-[#3B82F6]">
-                Performansınızı Geliştirin.
-              </span>
+              Kamera ve video üzerinden eklem açısı, tekrar sayısı ve form analizi.
             </h1>
 
             <p className="max-w-lg text-sm sm:text-base leading-relaxed text-slate-300">
-              Ek sensör gerektirmeden standart kamera veya video üzerinden
-              eklem açılarını, tekrar kalitesini ve duruş formunu ölçün; anlık
-              Türkçe sesli geri bildirim ve PDF performans raporu alın.
+              Ek sensör kullanmadan standart web kamerası veya antrenman videosu
+              üzerinden 12 ana eklem noktasını ölçün; anlık Türkçe sesli uyarı
+              ve oturum sonu PDF raporu alın.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 href="/analiz"
-                className="inline-flex items-center gap-2 rounded-md bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#3B82F6]"
+                className="inline-flex items-center gap-2 rounded bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
               >
                 <Play className="h-4 w-4 fill-current" />
-                <span>Canlı Analize Başla</span>
+                <span>Analizi Başlat</span>
               </Link>
 
               <a
-                href="#ozellikler"
-                className="inline-flex items-center gap-2 rounded-md border border-white/40 bg-transparent px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+                href="#nasil-calisir"
+                className="inline-flex items-center gap-2 rounded border border-white/35 bg-transparent px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10"
               >
-                <Compass className="h-4 w-4" />
-                <span>MİZAN&apos;ı Keşfet</span>
+                <span>Nasıl Çalışır?</span>
               </a>
             </div>
 
@@ -295,16 +289,15 @@ export function HomeClient() {
         </div>
       </section>
 
-      <div className="mx-auto max-w-7xl space-y-12 px-4 py-10 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-14 px-4 py-12 sm:px-6 lg:px-8">
 
       {/* 2. ÖZELLİKLER BÖLÜMÜ (6 Temel Yetenek) */}
       <section id="ozellikler" className="scroll-mt-24 space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="space-y-1.5">
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
-              <Cpu className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
-              Platform Özellikleri
-            </span>
+          <div className="space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+              Ölçüm Yetenekleri
+            </p>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
               Spor bilimleri ve biyomekanik ölçüm altyapısı
             </h2>
@@ -324,11 +317,11 @@ export function HomeClient() {
             return (
               <article
                 key={feat.title}
-                className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 transition-colors hover:border-blue-600 dark:border-zinc-800 dark:bg-[#18181B] dark:hover:border-blue-500"
+                className="flex flex-col justify-between rounded border border-slate-200 bg-white p-5 transition-colors hover:border-blue-700 dark:border-zinc-800 dark:bg-[#18181B] dark:hover:border-blue-500"
               >
                 <div>
-                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-blue-400">
-                    <Icon className="h-5 w-5" />
+                  <div className="inline-flex h-9 w-9 items-center justify-center rounded border border-slate-200 bg-slate-50 text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-blue-400">
+                    <Icon className="h-4 w-4" />
                   </div>
                   <h3 className="mt-3.5 text-sm font-bold text-slate-900 sm:text-base dark:text-zinc-50">
                     {feat.title}
@@ -347,10 +340,9 @@ export function HomeClient() {
       <section id="moduller" className="scroll-mt-24 space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div className="space-y-1">
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
-              <Dumbbell className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+            <p className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
               Spor ve Egzersiz Modülleri
-            </span>
+            </p>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
               Aktif analiz modülleri ve faz açıları
             </h2>
@@ -439,10 +431,9 @@ export function HomeClient() {
       {/* 4. NASIL ÇALIŞIR BÖLÜMÜ (3 Aşama) */}
       <section id="nasil-calisir" className="scroll-mt-24 space-y-5">
         <div className="space-y-1">
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
-            <Clock className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+          <p className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
             Nasıl Çalışır?
-          </span>
+          </p>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
             Üç adımda ölçülebilir teknik analiz
           </h2>
@@ -747,34 +738,34 @@ export function HomeClient() {
       <FaqSection />
 
       {/* 7. Kapanış Kurumsal Demo CTA */}
-      <section className="rounded-lg border border-slate-200 bg-slate-50 p-6 sm:p-8 dark:border-zinc-800 dark:bg-[#121216]">
+      <section className="rounded border border-slate-200 bg-slate-50 p-6 sm:p-8 dark:border-zinc-800 dark:bg-[#121216]">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="max-w-2xl space-y-2">
             <p className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
-              Pilot Kurulum & Kurumsal Demo
+              Pilot Kurulum ve Teknik Değerlendirme
             </p>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-zinc-50">
-              Kulübünüzde veya kliniğinizde MİZAN&apos;ı test etmeye hazır mısınız?
+              Kurumunuz için pilot kurulum ve demo değerlendirmesi
             </h2>
             <p className="text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-              Kurumunuzun branşlarına ve sporcu ölçeğine göre canlı ürün
-              tanıtımı ve pilot değerlendirme planlayalım.
+              Kulübünüzün veya kliniğinizin branşlarına uygun kurumsal çalışma
+              alanı ve çoklu sporcu takibi için demo görüşmesi planlayın.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <Link
               href="/demo"
-              className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+              className="inline-flex items-center gap-2 rounded bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
             >
               <Building2 className="h-4 w-4" />
               <span>Demo Talebi Oluştur</span>
             </Link>
             <Link
               href="/analiz"
-              className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:border-blue-600 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-blue-500 dark:hover:text-blue-400"
+              className="inline-flex items-center gap-2 rounded border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:border-blue-600 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-blue-500 dark:hover:text-blue-400"
             >
-              <span>Canlı Analize Başla</span>
+              <span>Analizi Başlat</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
