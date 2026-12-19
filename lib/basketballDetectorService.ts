@@ -90,10 +90,13 @@ function scoreBallChroma(r: number, g: number, b: number, luma: number): number 
   const rgRatio = r / Math.max(1, g);
   const gbRatio = g / Math.max(1, b);
 
-  // Loş ışıkta mutlak eşikleri yumuşat, parlak ışıkta doygunluğu koru
-  const minRb = luma < 85 ? 26 : 38;
+  // Loş ışıkta mutlak eşikleri yumuşat, parlak ışıkta cilt tonlarını (r/g<=1.33, sat<=0.39) dışla
+  const minRb = luma < 85 ? 28 : 48;
+  const minRg = luma < 85 ? 1.28 : 1.38;
+  const minSat = luma < 85 ? 0.36 : 0.43;
   if (rbDiff < minRb) return 0;
-  if (rgRatio < 1.12 || rgRatio > 3.15) return 0;
+  if (rgRatio < minRg || rgRatio > 3.15) return 0;
+  if (sat < minSat) return 0;
   if (gbRatio < 1.06 && b > 65) return 0;
 
   // Hue benzerliği: turuncu-kızıl deri spektrumu (hue ~ 12°..42°)
@@ -563,7 +566,13 @@ export class MultiFeatureBasketballDetector implements BasketballDetectorService
         rejectedCount += 1;
         continue;
       }
-      if (hasPrevLuma && motionRatio < 0.08 && edgeStrength < 0.26 && !hints?.wrist) {
+      // Uçuş anında veya elden uzaktayken tamamen hareketsiz (mot<0.06) statik arka plan panolarını ele
+      const allowStaticNearWrist = Boolean(
+        hints?.wrist &&
+          !hints?.inFlight &&
+          Math.hypot(cx - hints.wrist.x, cy - hints.wrist.y) < 0.16
+      );
+      if (hasPrevLuma && motionRatio < 0.06 && !allowStaticNearWrist) {
         rejectedCount += 1;
         continue;
       }
@@ -575,13 +584,13 @@ export class MultiFeatureBasketballDetector implements BasketballDetectorService
         0.12 * motionScore +
         0.08 * sizeScore;
 
-      // Konum devamlılığı ve oyuncu el yakınlığı önceliği
+      // Konum devamlılığı ve (uçuşta değilken) oyuncu el yakınlığı önceliği
       let priorBonus = 1;
-      if (hints?.wrist) {
+      if (hints?.wrist && !hints?.inFlight) {
         const dw = Math.hypot(cx - hints.wrist.x, cy - hints.wrist.y);
         if (dw < 0.16) priorBonus *= 1.24;
       }
-      if (hints?.otherWrist) {
+      if (hints?.otherWrist && !hints?.inFlight) {
         const dow = Math.hypot(cx - hints.otherWrist.x, cy - hints.otherWrist.y);
         if (dow < 0.16) priorBonus *= 1.15;
       }

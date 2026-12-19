@@ -426,18 +426,18 @@ describe("Basketbol 2. Aşama Top Takip ve Şut Analizi Senaryoları", () => {
     );
     missedTracker = updateBasketballTracker(
       missedTracker,
-      { x: 0.72, y: 0.11, radiusNorm: 0.04, confidence: 0.88 },
+      { x: 0.58, y: 0.12, radiusNorm: 0.04, confidence: 0.88 },
       lm,
       "right",
-      1180,
+      1150,
       { hoop: hoopDet.hoop }
     );
     missedTracker = updateBasketballTracker(
       missedTracker,
-      { x: 0.98, y: 0.42, radiusNorm: 0.04, confidence: 0.88 },
+      { x: 0.54, y: 0.44, radiusNorm: 0.04, confidence: 0.88 },
       lm,
       "right",
-      1380,
+      1320,
       { hoop: hoopDet.hoop }
     );
     missedTracker = updateBasketballTracker(missedTracker, null, lm, "right", 2400, {
@@ -448,5 +448,67 @@ describe("Basketbol 2. Aşama Top Takip ve Şut Analizi Senaryoları", () => {
     expect(missedTracker.verifiedMissedCount).toBe(1);
     expect(missedTracker.lastShot?.outcome).toBe("verified_missed");
     expect(missedTracker.lastShot?.outcomeLabel).toBe("İsabet Yok");
+  });
+
+  it("Senaryo 9 (Video Regresyon): El cilt tonuna kilitlenmez, üst kadraj çıkışında şutu ikiye bölmez", () => {
+    const lm = makeShooterLandmarks({
+      wrist: { x: 0.34, y: 0.19 },
+      shoulder: { x: 0.27, y: 0.32 },
+      nose: { x: 0.27, y: 0.26 },
+    });
+    const prevLuma = new Uint8ClampedArray(W * H).fill(32);
+
+    // Uçuş sırasında bilek konumunda hareketsiz cilt tonu + sağda hareketsiz turuncu pano -> ikisi de reddedilmeli
+    const frame = createBlankFrame(32, 36, 46);
+    drawCircle(frame, 0.34, 0.19, 4.5, [212, 168, 136], false); // el cilt tonu
+    drawRect(frame, 0.50, 0.60, 0.60, 0.78, [220, 108, 36]); // sabit turuncu duvar panosu
+    // Önceki karede de aynı cilt ve pano mevcut (hareketsiz)
+    for (let i = 0; i < W * H; i += 1) {
+      const idx = i * 4;
+      prevLuma[i] = Math.round(
+        0.299 * frame[idx] + 0.587 * frame[idx + 1] + 0.114 * frame[idx + 2]
+      );
+    }
+
+    const detDuringFlight = detector.detect({
+      rgba: frame,
+      width: W,
+      height: H,
+      prevLuma,
+      hints: { wrist: lm[16], nose: lm[0], inFlight: true },
+    });
+    expect(detDuringFlight.ball).toBeNull();
+
+    // Üst kenardan ~650ms ayrılıp dönen şut tek şut (shotCount = 1) kalmalı
+    let tState = createInitialBasketballTrackerState();
+    tState = updateBasketballTracker(
+      tState,
+      { x: 0.34, y: 0.19, radiusNorm: 0.04, confidence: 0.88 },
+      lm,
+      "right",
+      1000
+    );
+    tState = updateBasketballTracker(
+      tState,
+      { x: 0.44, y: 0.03, radiusNorm: 0.04, confidence: 0.88 },
+      lm,
+      "right",
+      1250
+    );
+    // 650ms üst kenar çıkışı
+    tState = updateBasketballTracker(tState, null, lm, "right", 1900);
+    expect(tState.status).toBe("in_flight");
+    expect(tState.occlusionState).toBe("brief_lost");
+
+    // Tekrar kadraja dönüş
+    tState = updateBasketballTracker(
+      tState,
+      { x: 0.65, y: 0.04, radiusNorm: 0.04, confidence: 0.88 },
+      lm,
+      "right",
+      1960
+    );
+    expect(tState.shotCount).toBe(1);
+    expect(tState.status).toBe("in_flight");
   });
 });

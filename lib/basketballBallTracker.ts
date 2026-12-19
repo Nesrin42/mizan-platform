@@ -238,10 +238,17 @@ function computeLaunchAngleFromTrajectory(
 ): number | null {
   if (trajectory.length < 2) return null;
   const first = trajectory[0];
-  const sample = trajectory[Math.min(trajectory.length - 1, 3)];
+  let sample = trajectory[trajectory.length - 1];
+  for (let i = 1; i < trajectory.length; i += 1) {
+    const pt = trajectory[i];
+    if (first.y - pt.y >= 0.04 || Math.hypot(pt.x - first.x, pt.y - first.y) >= 0.07) {
+      sample = pt;
+      if (i >= 3) break;
+    }
+  }
   const dx = Math.abs(sample.x - first.x);
   const dyUp = first.y - sample.y; // yukarı hareket pozitif
-  if (dyUp <= 0.025) return null;
+  if (dyUp <= 0.02) return null;
   const effectiveDx = Math.max(0.02, dx);
   const deg = (Math.atan2(dyUp, effectiveDx) * 180) / Math.PI;
   return Math.round(clamp(deg, 18, 82));
@@ -268,6 +275,22 @@ function buildPredictedArc(
   return arc;
 }
 
+function pointToSegmentDist(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): number {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const len2 = vx * vx + vy * vy;
+  if (len2 < 1e-8) return Math.hypot(px - ax, py - ay);
+  const t = clamp(((px - ax) * vx + (py - ay) * vy) / len2, 0, 1);
+  return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+}
+
 function evaluateShotOutcome(
   trajectory: BallTrajectoryPoint[],
   hoop: HoopObservation
@@ -280,16 +303,16 @@ function evaluateShotOutcome(
   }
 
   const rim = hoop.rimCenter;
-  const hitRadius = Math.max(hoop.rimRadiusNorm * 0.92, 0.032);
-  const missOutsideRadius = Math.max(hoop.rimRadiusNorm * 1.32, 0.055);
+  const hitRadius = Math.max(hoop.rimRadiusNorm * 1.05, 0.036);
+  const missOutsideRadius = Math.max(hoop.rimRadiusNorm * 1.5, 0.065);
   let minDist = Number.POSITIVE_INFINITY;
   let passedRimPlane = false;
 
   for (let i = 1; i < trajectory.length; i += 1) {
     const pt = trajectory[i];
     const prev = trajectory[i - 1];
-    const d = Math.hypot(pt.x - rim.x, pt.y - rim.y);
-    if (d < minDist) minDist = d;
+    const segDist = pointToSegmentDist(rim.x, rim.y, prev.x, prev.y, pt.x, pt.y);
+    if (segDist < minDist) minDist = segDist;
 
     // İniş fazında çember hizasını geçti mi?
     if (pt.y >= rim.y && prev.y <= rim.y + 0.05 && pt.y >= prev.y - 0.01) {
@@ -403,8 +426,10 @@ export function updateBasketballTracker(
       };
     }
 
-    // Uçuşta kısa süreli kadraj çıkışı veya kare düşmesi (<= 750 ms)
-    if (prev.status === "in_flight" && gapMs <= 750 && prev.position) {
+    // Uçuşta kısa süreli kadraj çıkışı veya kare düşmesi (üst kenarda tepe yayda 1100ms'ye kadar koru)
+    const maxFlightCoastMs =
+      prev.position && prev.position.y < 0.16 ? 1100 : 750;
+    if (prev.status === "in_flight" && gapMs <= maxFlightCoastMs && prev.position) {
       const coastX = clamp(prev.position.x + prev.velocity.vx * 0.033, 0, 1);
       const coastY = clamp(
         prev.position.y + prev.velocity.vy * 0.033 + 0.5 * 0.9 * 0.033 * 0.033,
@@ -437,7 +462,7 @@ export function updateBasketballTracker(
       };
     }
 
-    // Süre aşımı: açık şut varsa dürüst şekilde sonuçlandır
+    // Süre aşımı: açık şut varsa dürüst şekilde sonuçlandır ve lastInHandMs'i sıfırla (ikinci şut bölünmesini önle)
     if (gapMs > 650 || prev.status === "searching") {
       let nextMade = prev.verifiedMadeCount;
       let nextMissed = prev.verifiedMissedCount;
@@ -479,6 +504,7 @@ export function updateBasketballTracker(
         trajectory:
           prev.status === "in_flight" && gapMs < 1400 ? prev.trajectory : [],
         predictedArc: [],
+        lastInHandMs: prev.status === "in_flight" ? 0 : prev.lastInHandMs,
         missedFrames: prev.missedFrames + 1,
         jumpStreak: 0,
         shotPhase: nextLastShot && prev.status === "in_flight" ? "completed" : "idle",
@@ -513,7 +539,13 @@ export function updateBasketballTracker(
     ? Math.hypot(detection.x - otherWrist.x, detection.y - otherWrist.y)
     : 1;
   const nearestWristDist = Math.min(distToWrist, distToOtherWrist);
-  const nearHand = nearestWristDist <= 0.14;
+  const handThreshold =
+    prev.status === "in_flight"
+      ? 0.095
+      : Math.max(0.09, Math.min(0.14, detection.radiusNorm * 2.5));
+  const nearHand =
+    nearestWristDist <= handThreshold &&
+    (prev.status !== "in_flight" || timestampMs - prev.lastInHandMs > 420);
 
   if (prev.position && prev.lastSeenMs > 0) {
     const predictedX = prev.position.x + prev.velocity.vx * dtSec;
@@ -524,10 +556,18 @@ export function updateBasketballTracker(
     );
     const maxPlausibleJump = (nearHand ? 0.14 : 0.11) + 2.2 * dtSec;
 
+    // Uçuşta ani geri sıçrama veya yüksek sapmalı sahte kümeyi ele (üst kadraj dönüşü hariç)
+    const returningFromTop =
+      prev.status === "in_flight" &&
+      prev.occlusionState === "brief_lost" &&
+      detection.y < 0.25 &&
+      detection.x >= prev.position.x - 0.08;
+
     if (
+      !returningFromTop &&
       innovation > maxPlausibleJump &&
       prev.jumpStreak < 1 &&
-      detection.confidence < 0.88
+      detection.confidence < 0.9
     ) {
       return {
         ...prev,
@@ -561,8 +601,13 @@ export function updateBasketballTracker(
   const vx = clamp(0.65 * rawVx + 0.35 * prev.velocity.vx, -2.5, 2.5);
   const vy = clamp(0.65 * rawVy + 0.35 * prev.velocity.vy, -2.5, 2.5);
 
-  const aboveReleaseBand = shoulder ? smoothY < shoulder.y + 0.08 : true;
-  const recentlyHeld = timestampMs - prev.lastInHandMs <= 2200;
+  const aboveReleaseBand = shoulder
+    ? smoothY < shoulder.y + 0.08
+    : true;
+  const recentlyHeld =
+    prev.lastInHandMs > 0 && timestampMs - prev.lastInHandMs <= 2200;
+  const shotCooldownActive =
+    prev.lastShot !== null && timestampMs - prev.lastShot.endedAtMs < 950;
 
   // Şut öncesi hazırlık kontrolü (elde + dirsek bükülü veya atış cebinde)
   const elbowAngle =
@@ -627,14 +672,17 @@ export function updateBasketballTracker(
     };
   }
 
-  // Uçuş durumu (elden ayrılma -> uçuş rotası)
-  if ((recentlyHeld || prev.status === "in_flight") && aboveReleaseBand) {
+  // Uçuş durumu (elden ayrılma -> uçuş rotası -> pota sonrası tamamlama)
+  const stayInFlight =
+    prev.status === "in_flight" || (recentlyHeld && aboveReleaseBand && !shotCooldownActive);
+
+  if (stayInFlight) {
     const pt: BallTrajectoryPoint = { x: smoothX, y: smoothY, tMs: timestampMs };
     const isNewRelease = prev.status !== "in_flight";
     const nextTraj = [
-      ...prev.trajectory.filter((p) => timestampMs - p.tMs <= 1800),
+      ...prev.trajectory.filter((p) => timestampMs - p.tMs <= 2800),
       pt,
-    ].slice(-36);
+    ].slice(-64);
 
     const releasePoint = isNewRelease
       ? prev.trajectory[0] ?? pt
@@ -652,6 +700,70 @@ export function updateBasketballTracker(
     );
 
     const shotCount = isNewRelease ? prev.shotCount + 1 : prev.shotCount;
+
+    // Pota görünürken top pota hizasından aşağı indiğinde şutu tamamla ve isabeti kaydet
+    const droppedBelowHoop =
+      hoop.visible &&
+      hoop.rimCenter !== null &&
+      nextTraj.length >= 4 &&
+      smoothY > hoop.rimCenter.y + 0.14 &&
+      vy > 0.1;
+
+    if (droppedBelowHoop) {
+      const tempState: BasketballTrackerState = {
+        ...prev,
+        trajectory: nextTraj,
+        shotCount,
+        activeReleasePoint: releasePoint,
+        activePeakPoint: peakPoint,
+        activeLaunchAngleDeg: launchAngleDeg,
+      };
+      const finalized = finalizeShot(tempState, timestampMs, hoop);
+      const nextMade =
+        prev.verifiedMadeCount + (finalized.outcome === "verified_made" ? 1 : 0);
+      const nextMissed =
+        prev.verifiedMissedCount +
+        (finalized.outcome === "verified_missed" ? 1 : 0);
+      const nextUnverified =
+        prev.unverifiedCount + (finalized.outcome === "unverified" ? 1 : 0);
+      const notice =
+        finalized.outcome === "verified_made"
+          ? "Şut tamamlandı: potada isabet doğrulandı."
+          : finalized.outcome === "verified_missed"
+          ? "Şut tamamlandı: potada isabet sağlanamadı."
+          : "Şut tamamlandı — isabet doğrulanamadı.";
+
+      return {
+        ...prev,
+        status: "searching",
+        label: "Aranıyor",
+        occlusionState: "none",
+        confidence: detection.confidence,
+        confidenceLevel: toConfidenceLevel(detection.confidence),
+        position: { x: smoothX, y: smoothY },
+        velocity: { vx, vy },
+        radiusNorm: detection.radiusNorm,
+        trajectory: nextTraj,
+        predictedArc: [],
+        lastInHandMs: 0,
+        lastSeenMs: timestampMs,
+        missedFrames: 0,
+        jumpStreak: 0,
+        shotPhase: "completed",
+        prepStartPoint: null,
+        activeReleasePoint: null,
+        activePeakPoint: null,
+        activeLaunchAngleDeg: launchAngleDeg,
+        shotCount,
+        verifiedMadeCount: nextMade,
+        verifiedMissedCount: nextMissed,
+        unverifiedCount: nextUnverified,
+        lastShot: finalized.summary,
+        hoop,
+        cameraMotionLevel,
+        statusNotice: notice,
+      };
+    }
 
     // Pota görünürse ve top çembere/altına ulaştıysa canlı doğrulama kontrol et
     let nextNotice = isNewRelease
@@ -697,14 +809,14 @@ export function updateBasketballTracker(
     };
   }
 
-  // Aday var ama ne elde ne de doğrulanmış şut uçuşunda
+  // Aday var ama ne elde ne de doğrulanmış şut uçuşunda (şut sonrası düşen/bekleyen top)
   return {
     ...prev,
     status: "searching",
     label: "Aranıyor",
     occlusionState: "none",
-    confidence: Number((detection.confidence * 0.5).toFixed(2)),
-    confidenceLevel: toConfidenceLevel(detection.confidence * 0.5),
+    confidence: Number((detection.confidence * 0.65).toFixed(2)),
+    confidenceLevel: toConfidenceLevel(detection.confidence * 0.65),
     position: { x: smoothX, y: smoothY },
     velocity: { vx, vy },
     radiusNorm: detection.radiusNorm,
@@ -716,7 +828,9 @@ export function updateBasketballTracker(
     shotPhase: prev.lastShot ? "completed" : "idle",
     hoop,
     cameraMotionLevel,
-    statusNotice: "Aday nesne izleniyor — atış başlangıcı için el hizası bekleniyor.",
+    statusNotice: prev.lastShot
+      ? prev.statusNotice
+      : "Top algılandı — atış başlangıcı için el hizası bekleniyor.",
   };
 }
 
