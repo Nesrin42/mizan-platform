@@ -12,8 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Runtime local store & local archive backup folder:
+    // Runtime local store & local archive/backup folders:
     ".mizan-data/**",
+    ".mizan-backups/**",
     "mizan-kod-only/**",
     // Vendored MediaPipe WASM/model assets copied from node_modules:
     "public/mediapipe/**",

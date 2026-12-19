@@ -6,10 +6,10 @@ type LoadEnvProcess = NodeJS.Process & {
   loadEnvFile?: (filePath?: string) => void;
 };
 
-// Prisma config dosyası mevcut olduğunda otomatik .env yüklemesini koru
+// Prisma config dosyası mevcut olduğunda .env.local öncelikli otomatik .env yüklemesini koru
 const loadEnvFile = (process as LoadEnvProcess).loadEnvFile;
 if (typeof loadEnvFile === "function") {
-  for (const envFile of [".env", ".env.local"]) {
+  for (const envFile of [".env.local", ".env"]) {
     const envPath = path.join(process.cwd(), envFile);
     if (fs.existsSync(envPath)) {
       try {

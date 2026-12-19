@@ -25,8 +25,18 @@ jobs:
       - name: Bağımlılıkları yükle
         run: npm ci
 
+      - name: Prisma şemasını doğrula
+        run: npx prisma validate
+
       - name: Prisma istemcisini üret
         run: npx prisma generate
+
+      - name: Ortam kontrol betiği (env:check)
+        run: npm run env:check
+
+      - name: Bağımlılık güvenlik denetimi (rapor)
+        run: npm audit --audit-level=high
+        continue-on-error: true
 
       - name: ESLint kontrolü
         run: npm run lint

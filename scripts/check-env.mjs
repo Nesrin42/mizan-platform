@@ -3,9 +3,9 @@ import path from "node:path";
 
 const strictProd = process.argv.includes("--strict-prod");
 
-// Yerel çalıştırmada .env ve .env.local varsa yükle (yoksa sessizce atla)
+// Yerel çalıştırmada .env.local öncelikli olacak şekilde .env dosyalarını yükle (process.loadEnvFile mevcut anahtarları ezmez)
 if (typeof process.loadEnvFile === "function") {
-  for (const envName of [".env", ".env.local"]) {
+  for (const envName of [".env.local", ".env"]) {
     const filePath = path.join(process.cwd(), envName);
     if (fs.existsSync(filePath)) {
       try {
@@ -27,6 +27,23 @@ function lenInfo(name) {
   return typeof val === "string" ? val.trim().length : 0;
 }
 
+const WEAK_PLACEHOLDER_SECRETS = new Set([
+  "mizan-dev-local-hmac-secret-change-in-prod-2026",
+  "replace-with-a-strong-32-char-random-secret",
+  "changeme",
+  "secret",
+]);
+
+function isStrongAuthSecret() {
+  const val = process.env.MIZAN_AUTH_SECRET?.trim() ?? "";
+  return val.length >= 32 && !WEAK_PLACEHOLDER_SECRETS.has(val);
+}
+
+function isPlaceholderAuthSecret() {
+  const val = process.env.MIZAN_AUTH_SECRET?.trim() ?? "";
+  return val.length > 0 && WEAK_PLACEHOLDER_SECRETS.has(val);
+}
+
 const requiredProd = [
   {
     name: "DATABASE_URL",
@@ -35,8 +52,10 @@ const requiredProd = [
   },
   {
     name: "MIZAN_AUTH_SECRET",
-    ok: lenInfo("MIZAN_AUTH_SECRET") >= 32,
-    note: `Oturum HMAC imza anahtarı (en az 32 karakter önerilir; mevcut uzunluk: ${lenInfo("MIZAN_AUTH_SECRET")})`,
+    ok: isStrongAuthSecret(),
+    note: isPlaceholderAuthSecret()
+      ? "Örnek/varsayılan yer tutucu değer algılandı — üretimde benzersiz ve en az 32 karakterli değer gerekir"
+      : `Oturum HMAC imza anahtarı (en az 32 karakter önerilir; mevcut uzunluk: ${lenInfo("MIZAN_AUTH_SECRET")})`,
   },
 ];
 
