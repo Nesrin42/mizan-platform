@@ -74,7 +74,8 @@ function formatDelta(diff: number, unit: string = ""): string {
 }
 
 export default function GelisimPage() {
-  const { sessions, profile, clearSessions, deleteSession } = useMizanData();
+  const { sessions, profile, clearSessions, deleteSession, setDemoMode } =
+    useMizanData();
   const { authenticated, user, organization } = useWorkspaceAuth();
 
   const [filterExercise, setFilterExercise] = useState<ExerciseId | "all">("all");
@@ -493,15 +494,24 @@ export default function GelisimPage() {
           <div className="flex items-start gap-2">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-700 dark:text-blue-400" />
             <span>
-              <strong>DEMO Veri Görünümü:</strong> Şu anda örnek başlangıç kayıtları listeleniyor. Canlı Analiz Stüdyosu üzerinden kendi antrenmanınızı kaydettiğinizde gerçek ölçümleriniz bu ekrana yansır.
+              <strong>DEMO Veri Görünümü:</strong> Şu anda açıkça seçilen örnek başlangıç kayıtları listeleniyor. Canlı Analiz Stüdyosu üzerinden kendi antrenmanınızı kaydettiğinizde gerçek ölçümleriniz bu ekrana yansır.
             </span>
           </div>
-          <Link
-            href="/analiz"
-            className="inline-flex items-center gap-1 rounded-md bg-blue-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
-          >
-            <span>Gerçek Analiz Başlat</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDemoMode(false)}
+              className="inline-flex items-center gap-1 rounded-md border border-blue-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-blue-800 hover:bg-blue-100 dark:border-blue-700 dark:bg-zinc-900 dark:text-blue-300"
+            >
+              Demo Veriyi Kapat
+            </button>
+            <Link
+              href="/analiz"
+              className="inline-flex items-center gap-1 rounded-md bg-blue-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
+            >
+              <span>Gerçek Analiz Başlat</span>
+            </Link>
+          </div>
         </div>
       )}
 
@@ -517,12 +527,23 @@ export default function GelisimPage() {
           <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
             Canlı kamera veya yerel video yükleme moduyla analiz oturumu tamamlayıp kaydettiğinizde performans grafikleri, tekrar doğruluk oranları ve PDF raporlar burada oluşur.
           </p>
-          <Link
-            href="/analiz"
-            className="mt-5 inline-flex items-center gap-2 rounded-md bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
-          >
-            <span>Canlı Analiz Stüdyosuna Git</span>
-          </Link>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            <Link
+              href="/analiz"
+              className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
+            >
+              <span>Canlı Analiz Stüdyosuna Git</span>
+            </Link>
+            {!authenticated && (
+              <button
+                type="button"
+                onClick={() => setDemoMode(true)}
+                className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+              >
+                <span>Örnek Demo Verilerini Yükle</span>
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <>

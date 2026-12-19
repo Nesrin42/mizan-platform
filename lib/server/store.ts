@@ -14,7 +14,10 @@ import type {
 import * as localRepo from "./localRepository";
 import { isPostgresConfigured } from "./prisma";
 import * as prismaRepo from "./prismaRepository";
-import type { ValidatedCalibrationUpsert } from "./validators";
+import type {
+  ValidatedCalibrationUpsert,
+  ValidatedValidationPairInput,
+} from "./validators";
 
 export function getActiveDatabaseMode(): "postgresql" | "local-fallback" {
   return isPostgresConfigured() ? "postgresql" : "local-fallback";
@@ -426,4 +429,41 @@ export async function resetPasswordWithToken(
   return shouldUsePostgresRepo()
     ? prismaRepo.resetPasswordWithTokenDb(rawToken, newPassword)
     : localRepo.resetPasswordWithToken(rawToken, newPassword);
+}
+
+export async function listValidationRecordsForOrg(organizationId: string) {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.listValidationRecordsForOrgDb(organizationId)
+    : localRepo.listValidationRecordsForOrg(organizationId);
+}
+
+export async function createValidationRecordsForOrg(
+  organizationId: string,
+  actor: MemberUser,
+  items: ValidatedValidationPairInput[],
+  replace: boolean
+) {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.createValidationRecordsForOrgDb(
+        organizationId,
+        actor,
+        items,
+        replace
+      )
+    : localRepo.createValidationRecordsForOrg(
+        organizationId,
+        actor,
+        items,
+        replace
+      );
+}
+
+export async function deleteValidationRecordForOrg(
+  organizationId: string,
+  actor: MemberUser,
+  options: { id?: string; clearAll?: boolean }
+) {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.deleteValidationRecordForOrgDb(organizationId, actor, options)
+    : localRepo.deleteValidationRecordForOrg(organizationId, actor, options);
 }

@@ -16,6 +16,7 @@ import type {
   RosterAthlete,
   Team,
   UserRole,
+  ValidationRecordItem,
   WorkoutSession,
 } from "@/lib/types";
 import { buildCalibrationFromSessions } from "@/lib/calibration";
@@ -35,7 +36,10 @@ import {
   verifyPassword,
 } from "./auth";
 import { PLAN_QUOTAS } from "./quotas";
-import type { ValidatedCalibrationUpsert } from "./validators";
+import type {
+  ValidatedCalibrationUpsert,
+  ValidatedValidationPairInput,
+} from "./validators";
 
 interface StoredUser extends MemberUser {
   passwordHash: string;
@@ -59,6 +63,7 @@ interface MizanServerStoreData {
   sessions: WorkoutSession[];
   assignments?: ProgramAssignment[];
   calibrationProfiles?: CalibrationProfileRecord[];
+  validationRecords?: ValidationRecordItem[];
   passwordResetTokens?: StoredPasswordResetToken[];
   demoRequests: DemoRequestRecord[];
   auditLogs: AuditLogEntry[];
@@ -274,32 +279,36 @@ function createSeedStore(): MizanServerStoreData {
     },
   ];
 
-  const seededOrgSessions: WorkoutSession[] = INITIAL_SESSIONS.map((s) => ({
-    ...s,
-    organizationId: orgAnadolu.id,
-    athleteId: "ath-kerem",
-    athleteName: "Kerem Demir",
-    coachId: "user-coach-1",
-    reviewStatus: "REVIEWED",
-  }));
-
-  const bosphorusSession: WorkoutSession = {
-    id: "sess-bosphorus-1",
-    dateIso: "2026-12-11T14:30:00",
-    exerciseId: "plank",
-    exerciseLabel: "Statik Duruş (Plank)",
-    reps: 2,
-    formScore: 81,
-    durationSeconds: 120,
-    avgPrimaryAngle: 172,
-    validHoldSeconds: 48,
-    notes: "Klinik kontrol: kalça hizası ilk 48 saniyede stabil kaldı.",
-    organizationId: orgBosphorus.id,
-    athleteId: "ath-emre-clinic",
-    athleteName: "Emre Şahin",
-    coachId: "user-admin-2",
-    reviewStatus: "REVIEWED",
-  };
+  const seededOrgSessions: WorkoutSession[] =
+    process.env.ALLOW_DEMO_SEED === "true"
+      ? [
+          ...INITIAL_SESSIONS.map((s) => ({
+            ...s,
+            organizationId: orgAnadolu.id,
+            athleteId: "ath-kerem",
+            athleteName: "Kerem Demir",
+            coachId: "user-coach-1",
+            reviewStatus: "REVIEWED" as const,
+          })),
+          {
+            id: "sess-bosphorus-1",
+            dateIso: "2026-12-11T14:30:00",
+            exerciseId: "plank",
+            exerciseLabel: "Statik Duruş (Plank)",
+            reps: 2,
+            formScore: 81,
+            durationSeconds: 120,
+            avgPrimaryAngle: 172,
+            validHoldSeconds: 48,
+            notes: "Klinik kontrol: kalça hizası ilk 48 saniyede stabil kaldı.",
+            organizationId: orgBosphorus.id,
+            athleteId: "ath-emre-clinic",
+            athleteName: "Emre Şahin",
+            coachId: "user-admin-2",
+            reviewStatus: "REVIEWED",
+          },
+        ]
+      : [];
 
   const auditLogs: AuditLogEntry[] = [
     {
@@ -334,8 +343,9 @@ function createSeedStore(): MizanServerStoreData {
     teams,
     users,
     athletes,
-    sessions: [...seededOrgSessions, bosphorusSession],
+    sessions: seededOrgSessions,
     assignments: createSeedAssignments(),
+    validationRecords: [],
     demoRequests: [],
     auditLogs,
   };
@@ -1910,5 +1920,127 @@ export async function resetPasswordWithToken(
     });
 
     return { ok: true };
+  });
+}
+
+export async function listValidationRecordsForOrg(
+  organizationId: string
+): Promise<ValidationRecordItem[]> {
+  const store = await readStore();
+  return (store.validationRecords ?? [])
+    .filter((r) => r.organizationId === organizationId)
+    .sort((a, b) => a.createdAtIso.localeCompare(b.createdAtIso));
+}
+
+export async function createValidationRecordsForOrg(
+  organizationId: string,
+  actor: MemberUser,
+  items: ValidatedValidationPairInput[],
+  replace: boolean
+): Promise<ValidationRecordItem[]> {
+  return mutateStore((data) => {
+    const existing = data.validationRecords ?? [];
+    const baseList = replace
+      ? existing.filter((r) => r.organizationId !== organizationId)
+      : [...existing];
+
+    const nowMs = Date.now();
+    const created: ValidationRecordItem[] = items.map((item, idx) => ({
+      id: `val_${nowMs}_${idx}_${randomBytes(3).toString("hex")}`,
+      organizationId,
+      createdById: actor.id,
+      createdByName: actor.name,
+      label: item.label,
+      reference: item.reference,
+      camera: item.camera,
+      exerciseKey: item.exerciseKey,
+      sourceMethod: item.sourceMethod,
+      createdAtIso: new Date(nowMs + idx).toISOString(),
+    }));
+
+    data.validationRecords = [...baseList, ...created];
+
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: replace
+        ? "VALIDATION_RECORDS_REPLACED"
+        : "VALIDATION_RECORDS_ADDED",
+      targetType: "validation",
+      summary: `${created.length} adet doğrulama ölçüm çifti kaydedildi.`,
+    });
+
+    return data.validationRecords
+      .filter((r) => r.organizationId === organizationId)
+      .sort((a, b) => a.createdAtIso.localeCompare(b.createdAtIso));
+  });
+}
+
+export async function deleteValidationRecordForOrg(
+  organizationId: string,
+  actor: MemberUser,
+  options: { id?: string; clearAll?: boolean }
+): Promise<
+  | { ok: true; deletedCount: number }
+  | { ok: false; status: number; error: string }
+> {
+  return mutateStore((data) => {
+    const list = data.validationRecords ?? [];
+    if (options.clearAll) {
+      const canClearOrg =
+        actor.role === "ORG_ADMIN" || actor.role === "COACH";
+      if (!canClearOrg) {
+        const before = list.length;
+        data.validationRecords = list.filter(
+          (r) => !(r.organizationId === organizationId && r.createdById === actor.id)
+        );
+        return { ok: true, deletedCount: before - data.validationRecords.length };
+      }
+
+      const before = list.length;
+      data.validationRecords = list.filter(
+        (r) => r.organizationId !== organizationId
+      );
+      const deletedCount = before - data.validationRecords.length;
+      if (deletedCount > 0) {
+        appendAudit(data, {
+          organizationId,
+          actorId: actor.id,
+          actorName: actor.name,
+          actorRole: actor.role,
+          action: "VALIDATION_RECORDS_CLEARED",
+          targetType: "validation",
+          summary: `${deletedCount} adet doğrulama ölçüm kaydı temizlendi.`,
+        });
+      }
+      return { ok: true, deletedCount };
+    }
+
+    if (!options.id) {
+      return { ok: false, status: 400, error: "Silinecek kayıt kimliği gerekli." };
+    }
+
+    const target = list.find(
+      (r) => r.id === options.id && r.organizationId === organizationId
+    );
+    if (!target) {
+      return { ok: false, status: 404, error: "Doğrulama kaydı bulunamadı." };
+    }
+    if (
+      actor.role === "ATHLETE" &&
+      target.createdById &&
+      target.createdById !== actor.id
+    ) {
+      return {
+        ok: false,
+        status: 403,
+        error: "Yalnızca kendi eklediğiniz ölçüm kayıtlarını silebilirsiniz.",
+      };
+    }
+
+    data.validationRecords = list.filter((r) => r.id !== target.id);
+    return { ok: true, deletedCount: 1 };
   });
 }

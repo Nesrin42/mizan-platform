@@ -126,15 +126,45 @@ export function saveAthleteProfile(profile: AthleteProfile): void {
   }
 }
 
+const DEMO_MODE_STORAGE_KEY = "mizan_demo_mode_v1";
+
+export function isDemoModeEnabled(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(DEMO_MODE_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setDemoModeEnabled(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (enabled) {
+      window.localStorage.setItem(DEMO_MODE_STORAGE_KEY, "1");
+    } else {
+      window.localStorage.removeItem(DEMO_MODE_STORAGE_KEY);
+    }
+  } catch {
+    // Depolama doluysa yoksay
+  }
+}
+
 export function loadWorkoutSessions(): WorkoutSession[] {
-  if (typeof window === "undefined") return INITIAL_SESSIONS;
+  if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(SESSIONS_STORAGE_KEY);
-    if (!raw) return INITIAL_SESSIONS;
+    if (!raw) {
+      return isDemoModeEnabled() ? INITIAL_SESSIONS : [];
+    }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : INITIAL_SESSIONS;
+    return Array.isArray(parsed)
+      ? parsed
+      : isDemoModeEnabled()
+      ? INITIAL_SESSIONS
+      : [];
   } catch {
-    return INITIAL_SESSIONS;
+    return isDemoModeEnabled() ? INITIAL_SESSIONS : [];
   }
 }
 

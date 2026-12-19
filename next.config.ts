@@ -32,6 +32,7 @@ function buildContentSecurityPolicy(isProduction: boolean): string {
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  serverExternalPackages: ["msedge-tts"],
   turbopack: {
     rules: {
       "*.css": {

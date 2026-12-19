@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import {
   DEFAULT_PROFILE,
-  INITIAL_SESSIONS,
+  isDemoModeEnabled,
   loadAthleteProfile,
   loadCompletedPlanIds,
   loadWorkoutSessions,
   saveAthleteProfile,
   saveCompletedPlanIds,
   saveWorkoutSessions,
+  setDemoModeEnabled,
 } from "@/lib/storage";
 import type {
   AthleteProfile,
@@ -54,14 +55,16 @@ function getProfileSnapshot(): AthleteProfile {
   return cachedProfileObj;
 }
 
-let cachedSessionsRaw: string | null = null;
-let cachedSessionsArr: WorkoutSession[] = INITIAL_SESSIONS;
+const EMPTY_SESSIONS: WorkoutSession[] = [];
+let cachedSessionsKey: string | null = null;
+let cachedSessionsArr: WorkoutSession[] = EMPTY_SESSIONS;
 
 function getSessionsSnapshot(): WorkoutSession[] {
-  if (typeof window === "undefined") return INITIAL_SESSIONS;
+  if (typeof window === "undefined") return EMPTY_SESSIONS;
   const raw = window.localStorage.getItem("mizan_workout_sessions_v2");
-  if (raw === cachedSessionsRaw) return cachedSessionsArr;
-  cachedSessionsRaw = raw;
+  const key = `${raw ?? ""}|demo:${isDemoModeEnabled() ? "1" : "0"}`;
+  if (key === cachedSessionsKey) return cachedSessionsArr;
+  cachedSessionsKey = key;
   cachedSessionsArr = loadWorkoutSessions();
   return cachedSessionsArr;
 }
@@ -148,7 +151,7 @@ export function useMizanData() {
   const localSessions = useSyncExternalStore(
     subscribeData,
     getSessionsSnapshot,
-    () => INITIAL_SESSIONS
+    () => EMPTY_SESSIONS
   );
 
   const serverSessions = useSyncExternalStore(
@@ -211,7 +214,7 @@ export function useMizanData() {
       const current = loadWorkoutSessions();
       const updated = [...current, session];
       saveWorkoutSessions(updated);
-      cachedSessionsRaw = null;
+      cachedSessionsKey = null;
       window.dispatchEvent(new Event(DATA_EVENT));
       return null;
     },
@@ -230,7 +233,7 @@ export function useMizanData() {
     }
 
     saveWorkoutSessions([]);
-    cachedSessionsRaw = null;
+    cachedSessionsKey = null;
     window.dispatchEvent(new Event(DATA_EVENT));
   }, [orgKey]);
 
@@ -248,11 +251,17 @@ export function useMizanData() {
       const current = loadWorkoutSessions();
       const updated = current.filter((item) => item.id !== id);
       saveWorkoutSessions(updated);
-      cachedSessionsRaw = null;
+      cachedSessionsKey = null;
       window.dispatchEvent(new Event(DATA_EVENT));
     },
     [orgKey]
   );
+
+  const setDemoMode = useCallback((enabled: boolean) => {
+    setDemoModeEnabled(enabled);
+    cachedSessionsKey = null;
+    window.dispatchEvent(new Event(DATA_EVENT));
+  }, []);
 
   const togglePlanCompleted = useCallback((id: string) => {
     const current = loadCompletedPlanIds();
@@ -273,6 +282,7 @@ export function useMizanData() {
     addSession,
     clearSessions,
     deleteSession,
+    setDemoMode,
     togglePlanCompleted,
   };
 }

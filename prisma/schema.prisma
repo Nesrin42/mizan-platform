@@ -25,6 +25,7 @@ model Organization {
   trainingPrograms    TrainingProgram[]
   assignments         ProgramAssignment[]
   calibrationProfiles CalibrationProfile[]
+  validationRecords   ValidationRecord[]
   auditLogs           AuditLog[]
 }
 
@@ -239,4 +240,22 @@ model CalibrationProfile {
   @@unique([athleteId, exerciseKey])
   @@index([organizationId, athleteId])
   @@index([organizationId, athleteId, exerciseKey])
+}
+
+model ValidationRecord {
+  id             String   @id
+  organizationId String
+  createdById    String?
+  createdByName  String?
+  label          String
+  referenceDeg   Float
+  cameraDeg      Float
+  exerciseKey    String?
+  sourceMethod   String   @default("manual")
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([organizationId, createdAt])
 }

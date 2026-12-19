@@ -16,6 +16,7 @@ import type {
   SessionMetricSummary,
   Team,
   UserRole,
+  ValidationRecordItem,
   WorkoutSession,
 } from "@/lib/types";
 import { buildCalibrationFromSessions } from "@/lib/calibration";
@@ -35,7 +36,10 @@ import {
 } from "./auth";
 import { getPrismaClient } from "./prisma";
 import { PLAN_QUOTAS } from "./quotas";
-import type { ValidatedCalibrationUpsert } from "./validators";
+import type {
+  ValidatedCalibrationUpsert,
+  ValidatedValidationPairInput,
+} from "./validators";
 
 function toOrganization(row: {
   id: string;
@@ -1932,4 +1936,155 @@ export async function resetPasswordWithTokenDb(
   }
 
   return { ok: true };
+}
+
+function toValidationRecord(row: {
+  id: string;
+  organizationId: string;
+  createdById: string | null;
+  createdByName: string | null;
+  label: string;
+  referenceDeg: number;
+  cameraDeg: number;
+  exerciseKey: string | null;
+  sourceMethod: string;
+  createdAt: Date;
+}): ValidationRecordItem {
+  return {
+    id: row.id,
+    organizationId: row.organizationId,
+    createdById: row.createdById ?? undefined,
+    createdByName: row.createdByName ?? undefined,
+    label: row.label,
+    reference: row.referenceDeg,
+    camera: row.cameraDeg,
+    exerciseKey: (row.exerciseKey as ExerciseId | null) ?? undefined,
+    sourceMethod: row.sourceMethod === "csv" ? "csv" : "manual",
+    createdAtIso: row.createdAt.toISOString(),
+  };
+}
+
+export async function listValidationRecordsForOrgDb(
+  organizationId: string
+): Promise<ValidationRecordItem[]> {
+  const prisma = getPrismaClient();
+  const rows = await prisma.validationRecord.findMany({
+    where: { organizationId },
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.map(toValidationRecord);
+}
+
+export async function createValidationRecordsForOrgDb(
+  organizationId: string,
+  actor: MemberUser,
+  items: ValidatedValidationPairInput[],
+  replace: boolean
+): Promise<ValidationRecordItem[]> {
+  const prisma = getPrismaClient();
+  const nowMs = Date.now();
+
+  const rows = await prisma.$transaction(async (tx) => {
+    if (replace) {
+      await tx.validationRecord.deleteMany({
+        where: { organizationId },
+      });
+    }
+
+    const payload = items.map((item, idx) => ({
+      id: `val_${nowMs}_${idx}_${randomBytes(3).toString("hex")}`,
+      organizationId,
+      createdById: actor.id,
+      createdByName: actor.name,
+      label: item.label,
+      referenceDeg: item.reference,
+      cameraDeg: item.camera,
+      exerciseKey: item.exerciseKey ?? null,
+      sourceMethod: item.sourceMethod,
+      createdAt: new Date(nowMs + idx),
+    }));
+
+    await tx.validationRecord.createMany({
+      data: payload,
+    });
+
+    await tx.auditLog.create({
+      data: {
+        id: `audit_${nowMs}_${randomBytes(2).toString("hex")}`,
+        organizationId,
+        actorId: actor.id,
+        actorName: actor.name,
+        actorRole: actor.role,
+        action: replace
+          ? "VALIDATION_RECORDS_REPLACED"
+          : "VALIDATION_RECORDS_ADDED",
+        targetType: "validation",
+        summary: `${payload.length} adet doğrulama ölçüm çifti kaydedildi.`,
+      },
+    });
+
+    return tx.validationRecord.findMany({
+      where: { organizationId },
+      orderBy: { createdAt: "asc" },
+    });
+  });
+
+  return rows.map(toValidationRecord);
+}
+
+export async function deleteValidationRecordForOrgDb(
+  organizationId: string,
+  actor: MemberUser,
+  options: { id?: string; clearAll?: boolean }
+): Promise<
+  | { ok: true; deletedCount: number }
+  | { ok: false; status: number; error: string }
+> {
+  const prisma = getPrismaClient();
+
+  if (options.clearAll) {
+    const canClearOrg = actor.role === "ORG_ADMIN" || actor.role === "COACH";
+    const result = await prisma.validationRecord.deleteMany({
+      where: canClearOrg
+        ? { organizationId }
+        : { organizationId, createdById: actor.id },
+    });
+    if (result.count > 0 && canClearOrg) {
+      await appendAuditDb(organizationId, {
+        actorId: actor.id,
+        actorName: actor.name,
+        actorRole: actor.role,
+        action: "VALIDATION_RECORDS_CLEARED",
+        targetType: "validation",
+        summary: `${result.count} adet doğrulama ölçüm kaydı temizlendi.`,
+      });
+    }
+    return { ok: true, deletedCount: result.count };
+  }
+
+  if (!options.id) {
+    return { ok: false, status: 400, error: "Silinecek kayıt kimliği gerekli." };
+  }
+
+  const target = await prisma.validationRecord.findFirst({
+    where: { id: options.id, organizationId },
+  });
+  if (!target) {
+    return { ok: false, status: 404, error: "Doğrulama kaydı bulunamadı." };
+  }
+
+  if (
+    actor.role === "ATHLETE" &&
+    target.createdById &&
+    target.createdById !== actor.id
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Yalnızca kendi eklediğiniz ölçüm kayıtlarını silebilirsiniz.",
+    };
+  }
+
+  await prisma.validationRecord.delete({ where: { id: target.id } });
+  return { ok: true, deletedCount: 1 };
 }

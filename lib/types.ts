@@ -278,3 +278,16 @@ export interface DailyExercisePlanItem {
   focus: string;
   restSeconds: number;
 }
+
+export interface ValidationRecordItem {
+  id: string;
+  organizationId: string;
+  createdById?: string;
+  createdByName?: string;
+  label: string;
+  reference: number;
+  camera: number;
+  exerciseKey?: ExerciseId;
+  sourceMethod: "manual" | "csv";
+  createdAtIso: string;
+}

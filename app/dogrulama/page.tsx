@@ -1,28 +1,37 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowLeft,
   CheckCircle2,
+  Database,
   FlaskConical,
   Plus,
   RotateCcw,
   Trash2,
   Upload,
 } from "lucide-react";
+import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import {
   computeValidationStatistics,
   parseValidationCsv,
   type PairedMeasurement,
 } from "@/lib/validationStats";
+import type { ValidationRecordItem } from "@/lib/types";
+
+interface DisplayPair extends PairedMeasurement {
+  id?: string;
+}
+
+const GUEST_VALIDATION_STORAGE_KEY = "mizan_guest_validation_pairs_v1";
 
 function formatSignedDeg(val: number): string {
   return val > 0 ? `+${val}°` : `${val}°`;
 }
 
-const SAMPLE_VALIDATION_PAIRS: PairedMeasurement[] = [
+const SAMPLE_VALIDATION_PAIRS: DisplayPair[] = [
   { label: "Şınav Dip #1", reference: 84, camera: 86 },
   { label: "Şınav Dip #2", reference: 89, camera: 88 },
   { label: "Şınav Dip #3", reference: 93, camera: 95 },
@@ -36,10 +45,12 @@ const SAMPLE_VALIDATION_PAIRS: PairedMeasurement[] = [
 ];
 
 export default function DogrulamaLabPage() {
-  const [pairs, setPairs] = useState<PairedMeasurement[]>(
-    SAMPLE_VALIDATION_PAIRS
-  );
-  const [isSampleData, setIsSampleData] = useState(true);
+  const { authenticated, loading: authLoading } = useWorkspaceAuth();
+  const [pairs, setPairs] = useState<DisplayPair[]>([]);
+  const [isSampleData, setIsSampleData] = useState(false);
+  const [loadingDb, setLoadingDb] = useState(false);
+  const [savingDb, setSavingDb] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [labelInput, setLabelInput] = useState("");
   const [refInput, setRefInput] = useState("");
   const [camInput, setCamInput] = useState("");
@@ -47,30 +58,140 @@ export default function DogrulamaLabPage() {
   const [csvMsg, setCsvMsg] = useState<string | null>(null);
   const csvFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const loadGuestPairs = useCallback((): DisplayPair[] => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = window.localStorage.getItem(GUEST_VALIDATION_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const saveGuestPairs = useCallback((nextPairs: DisplayPair[]) => {
+    if (typeof window === "undefined") return;
+    try {
+      if (nextPairs.length === 0) {
+        window.localStorage.removeItem(GUEST_VALIDATION_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(
+          GUEST_VALIDATION_STORAGE_KEY,
+          JSON.stringify(nextPairs)
+        );
+      }
+    } catch {
+      // Yoksay
+    }
+  }, []);
+
+  useEffect(() => {
+    if (authLoading) return;
+    let active = true;
+    const t = window.setTimeout(async () => {
+      if (!authenticated) {
+        if (active) {
+          setPairs(loadGuestPairs());
+          setIsSampleData(false);
+        }
+        return;
+      }
+
+      if (active) setLoadingDb(true);
+      try {
+        const res = await fetch("/api/validation", { cache: "no-store" });
+        if (res.ok && active) {
+          const json = (await res.json()) as {
+            records?: ValidationRecordItem[];
+          };
+          const mapped: DisplayPair[] = (json.records ?? []).map((r) => ({
+            id: r.id,
+            label: r.label,
+            reference: r.reference,
+            camera: r.camera,
+          }));
+          setPairs(mapped);
+          setIsSampleData(false);
+        }
+      } catch {
+        // Ağ hatasında mevcut liste korunur
+      } finally {
+        if (active) setLoadingDb(false);
+      }
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(t);
+    };
+  }, [authLoading, authenticated, loadGuestPairs]);
+
   const stats = useMemo(() => computeValidationStatistics(pairs), [pairs]);
 
-  const handleAddPair = (e: React.FormEvent) => {
+  const handleAddPair = async (e: React.FormEvent) => {
     e.preventDefault();
     const refVal = Number(refInput);
     const camVal = Number(camInput);
     if (!Number.isFinite(refVal) || !Number.isFinite(camVal)) return;
 
-    setIsSampleData(false);
-    setPairs((prev) => [
-      ...prev,
-      {
-        label: labelInput.trim() || `Deneme #${prev.length + 1}`,
-        reference: refVal,
-        camera: camVal,
-      },
-    ]);
+    setSyncMsg(null);
+    const basePairs = isSampleData ? [] : pairs;
+    const newItem: DisplayPair = {
+      label: labelInput.trim() || `Deneme #${basePairs.length + 1}`,
+      reference: refVal,
+      camera: camVal,
+    };
+
+    if (authenticated) {
+      setSavingDb(true);
+      try {
+        const res = await fetch("/api/validation", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: [{ ...newItem, sourceMethod: "manual" }],
+            replace: false,
+          }),
+        });
+        const json = (await res.json()) as {
+          records?: ValidationRecordItem[];
+          error?: string;
+        };
+        if (res.ok && json.records) {
+          setPairs(
+            json.records.map((r) => ({
+              id: r.id,
+              label: r.label,
+              reference: r.reference,
+              camera: r.camera,
+            }))
+          );
+          setIsSampleData(false);
+          setSyncMsg("Ölçüm veritabanına kaydedildi.");
+        } else {
+          setSyncMsg(json.error ?? "Ölçüm kaydedilemedi.");
+        }
+      } catch {
+        setSyncMsg("Sunucu bağlantısı sağlanamadı.");
+      } finally {
+        setSavingDb(false);
+      }
+    } else {
+      const updated = [...basePairs, newItem];
+      setIsSampleData(false);
+      setPairs(updated);
+      saveGuestPairs(updated);
+    }
+
     setLabelInput("");
     setRefInput("");
     setCamInput("");
   };
 
-  const handleImportCsv = (rawText = csvText) => {
+  const handleImportCsv = async (rawText = csvText) => {
     setCsvMsg(null);
+    setSyncMsg(null);
     const parsed = parseValidationCsv(rawText);
     if (parsed.length === 0) {
       setCsvMsg(
@@ -78,9 +199,101 @@ export default function DogrulamaLabPage() {
       );
       return;
     }
-    setIsSampleData(false);
-    setPairs(parsed);
-    setCsvMsg(`${parsed.length} adet ölçüm çifti içe aktarıldı.`);
+
+    if (authenticated) {
+      setSavingDb(true);
+      try {
+        const res = await fetch("/api/validation", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: parsed.map((p) => ({ ...p, sourceMethod: "csv" })),
+            replace: true,
+          }),
+        });
+        const json = (await res.json()) as {
+          records?: ValidationRecordItem[];
+          error?: string;
+        };
+        if (res.ok && json.records) {
+          setPairs(
+            json.records.map((r) => ({
+              id: r.id,
+              label: r.label,
+              reference: r.reference,
+              camera: r.camera,
+            }))
+          );
+          setIsSampleData(false);
+          setCsvMsg(
+            `${json.records.length} adet ölçüm çifti içe aktarıldı ve veritabanına kaydedildi.`
+          );
+        } else {
+          setCsvMsg(json.error ?? "CSV veritabanına kaydedilemedi.");
+        }
+      } catch {
+        setCsvMsg("Sunucu bağlantısı sağlanamadı.");
+      } finally {
+        setSavingDb(false);
+      }
+    } else {
+      setIsSampleData(false);
+      setPairs(parsed);
+      saveGuestPairs(parsed);
+      setCsvMsg(`${parsed.length} adet ölçüm çifti içe aktarıldı.`);
+    }
+  };
+
+  const handleDeleteRow = async (idx: number, row: DisplayPair) => {
+    if (isSampleData) {
+      setPairs((prev) => prev.filter((_, i) => i !== idx));
+      return;
+    }
+
+    if (authenticated && row.id) {
+      try {
+        const res = await fetch(
+          `/api/validation?id=${encodeURIComponent(row.id)}`,
+          { method: "DELETE" }
+        );
+        if (res.ok) {
+          setPairs((prev) => prev.filter((_, i) => i !== idx));
+          setSyncMsg("Kayıt silindi.");
+        }
+      } catch {
+        setSyncMsg("Kayıt silinirken ağ hatası oluştu.");
+      }
+      return;
+    }
+
+    const updated = pairs.filter((_, i) => i !== idx);
+    setPairs(updated);
+    saveGuestPairs(updated);
+  };
+
+  const handleClearAll = async () => {
+    setSyncMsg(null);
+    if (isSampleData) {
+      setIsSampleData(false);
+      setPairs([]);
+      return;
+    }
+    if (authenticated) {
+      try {
+        const res = await fetch("/api/validation?all=true", {
+          method: "DELETE",
+        });
+        if (res.ok) {
+          setPairs([]);
+          setSyncMsg("Tüm doğrulama kayıtları temizlendi.");
+        }
+      } catch {
+        setSyncMsg("Kayıtlar temizlenirken hata oluştu.");
+      }
+      return;
+    }
+    setPairs([]);
+    saveGuestPairs([]);
   };
 
   const handleCsvFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -175,20 +388,34 @@ export default function DogrulamaLabPage() {
       {isSampleData && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs text-blue-900 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-200">
           <span>
-            <strong>ÖRNEK VERİ:</strong> Başlangıçta gösterilen 10 çift ölçüm
-            arayüzü göstermek için örneklenmiştir. Kendi ölçümlerinizi ekleyebilir
-            veya CSV ile içe aktarabilirsiniz.
+            <strong>ÖRNEK VERİ (DEMO):</strong> Gösterilen 10 çift ölçüm yalnızca
+            arayüz önizlemesi içindir ve veritabanına kaydedilmez.
           </span>
           <button
             type="button"
-            onClick={() => {
-              setIsSampleData(false);
-              setPairs([]);
-            }}
+            onClick={() => void handleClearAll()}
             className="rounded border border-blue-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-800 hover:bg-blue-100 dark:border-blue-700 dark:bg-zinc-900 dark:text-blue-300"
           >
-            Örnekleri Temizle
+            Örnekleri Kapat
           </button>
+        </div>
+      )}
+
+      {!isSampleData && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-[11px] text-slate-600 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300">
+          <span className="inline-flex items-center gap-1.5">
+            <Database className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400" />
+            {loadingDb
+              ? "Veritabanı kayıtları yükleniyor..."
+              : authenticated
+              ? "Ölçüm çiftleri kurum veritabanınızda kalıcı olarak saklanır."
+              : "Misafir modu: Ölçümler bu tarayıcıda tutulur; veritabanı kaydı için oturum açın."}
+          </span>
+          {syncMsg && (
+            <span className="font-semibold text-blue-700 dark:text-blue-400">
+              {syncMsg}
+            </span>
+          )}
         </div>
       )}
 
@@ -438,8 +665,9 @@ export default function DogrulamaLabPage() {
             />
             <button
               type="submit"
+              disabled={savingDb}
               title="Ölçüm Ekle"
-              className="inline-flex items-center justify-center rounded-md bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 sm:col-span-1 dark:bg-blue-600"
+              className="inline-flex items-center justify-center rounded-md bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50 sm:col-span-1 dark:bg-blue-600"
             >
               <Plus className="h-4 w-4" />
             </button>
@@ -460,8 +688,9 @@ export default function DogrulamaLabPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => handleImportCsv()}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 dark:bg-blue-600"
+                  disabled={savingDb}
+                  onClick={() => void handleImportCsv()}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50 dark:bg-blue-600"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   <span>CSV Uygula</span>
@@ -488,11 +717,12 @@ export default function DogrulamaLabPage() {
                   setPairs(SAMPLE_VALIDATION_PAIRS);
                   setIsSampleData(true);
                   setCsvMsg(null);
+                  setSyncMsg(null);
                 }}
                 className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                <span>Örnek Veri Yükle</span>
+                <span>Örnek Veri Yükle (Demo)</span>
               </button>
             </div>
             {csvMsg && (
@@ -506,10 +736,20 @@ export default function DogrulamaLabPage() {
 
       {/* Çift Ölçüm Tablosu */}
       <section className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-zinc-800 dark:bg-[#18181B]">
-        <div className="border-b border-slate-200 px-5 py-3 dark:border-zinc-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3 dark:border-zinc-800">
           <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
             Girilen Ölçüm Çiftleri ({pairs.length})
           </h2>
+          {pairs.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleClearAll()}
+              className="inline-flex items-center gap-1 rounded border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              <Trash2 className="h-3 w-3" />
+              <span>Tümünü Temizle</span>
+            </button>
+          )}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -544,10 +784,7 @@ export default function DogrulamaLabPage() {
                     <td className="px-4 py-2.5 text-right">
                       <button
                         type="button"
-                        onClick={() => {
-                          setIsSampleData(false);
-                          setPairs((prev) => prev.filter((_, i) => i !== idx));
-                        }}
+                        onClick={() => void handleDeleteRow(idx, p)}
                         aria-label="Ölçümü sil"
                         className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
                       >
@@ -563,7 +800,7 @@ export default function DogrulamaLabPage() {
                     colSpan={5}
                     className="px-4 py-8 text-center text-xs text-slate-500 dark:text-zinc-400"
                   >
-                    Karşılaştırılacak ölçüm çifti bulunmuyor.
+                    Henüz ölçüm çifti girilmedi. Yukarıdaki formdan manuel ölçüm ekleyebilir, CSV içe aktarabilir veya Demo Örnek Veri yükleyebilirsiniz.
                   </td>
                 </tr>
               )}

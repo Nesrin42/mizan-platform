@@ -884,3 +884,72 @@ export function validateResetPasswordInput(
 
   return { ok: true, data: { token, password } };
 }
+
+export interface ValidatedValidationPairInput {
+  label: string;
+  reference: number;
+  camera: number;
+  exerciseKey?: ExerciseId;
+  sourceMethod: "manual" | "csv";
+}
+
+export function validateValidationCreateInput(body: unknown): ValidationResult<{
+  items: ValidatedValidationPairInput[];
+  replace: boolean;
+}> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz doğrulama verisi." };
+
+  const replace = obj.replace === true;
+  const rawItems = Array.isArray(obj.items) ? obj.items : [obj];
+  if (rawItems.length === 0) {
+    return { ok: false, error: "En az bir ölçüm çifti gönderilmelidir." };
+  }
+  if (rawItems.length > 500) {
+    return {
+      ok: false,
+      error: "Tek seferde en fazla 500 ölçüm çifti kaydedilebilir.",
+    };
+  }
+
+  const items: ValidatedValidationPairInput[] = [];
+  for (let i = 0; i < rawItems.length; i += 1) {
+    const item = asObject(rawItems[i]);
+    if (!item) {
+      return { ok: false, error: `${i + 1}. ölçüm satırı geçersiz.` };
+    }
+    const reference = Number(item.reference);
+    const camera = Number(item.camera);
+    if (
+      !Number.isFinite(reference) ||
+      !Number.isFinite(camera) ||
+      reference < -360 ||
+      reference > 360 ||
+      camera < -360 ||
+      camera > 360
+    ) {
+      return {
+        ok: false,
+        error: `${i + 1}. ölçüm satırındaki açı değerleri -360° ile 360° arasında olmalıdır.`,
+      };
+    }
+
+    const rawExercise = trimmedStr(item.exerciseKey) as ExerciseId;
+    const exerciseKey = VALID_EXERCISES.has(rawExercise)
+      ? rawExercise
+      : undefined;
+    const sourceMethod = trimmedStr(item.sourceMethod) === "csv" ? "csv" : "manual";
+    const label =
+      trimmedStr(item.label).slice(0, 120) || `Ölçüm #${i + 1}`;
+
+    items.push({
+      label,
+      reference: Math.round(reference * 100) / 100,
+      camera: Math.round(camera * 100) / 100,
+      exerciseKey,
+      sourceMethod,
+    });
+  }
+
+  return { ok: true, data: { items, replace } };
+}

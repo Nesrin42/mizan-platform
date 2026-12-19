@@ -1,108 +1,88 @@
 import { NextResponse } from "next/server";
-import { jsonError, rateLimitErrorResponse } from "@/lib/server/http";
+import { rateLimitErrorResponse } from "@/lib/server/http";
+import {
+  MAX_TTS_TEXT_LENGTH,
+  synthesizeTurkishSpeech,
+} from "@/lib/server/neuralTts";
 import { checkApiRateLimit } from "@/lib/server/rateLimit";
 
-const ALLOWED_VOICES = new Set([
-  "alloy",
-  "ash",
-  "ballad",
-  "coral",
-  "echo",
-  "fable",
-  "nova",
-  "onyx",
-  "sage",
-  "shimmer",
-]);
-
-const MAX_TTS_TEXT_LENGTH = 400;
-
-export async function POST(req: Request) {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!apiKey) {
-    return jsonError(
-      "Nöral TTS servisi yapılandırılmadı; tarayıcı ses sentezi kullanılacak.",
-      503
-    );
-  }
-
-  const rl = await checkApiRateLimit(req, "tts_speech", {
+export async function POST(request: Request) {
+  const rl = await checkApiRateLimit(request, "tts_speech", {
     limit: 60,
-    windowMs: 60_000,
+    windowMs: 60 * 1000,
   });
+
   if (!rl.allowed) {
     return rateLimitErrorResponse(
-      "Çok fazla ses sentezi isteği gönderildi. Lütfen kısa süre bekleyin.",
+      "Çok fazla seslendirme isteği gönderildi.",
       rl
     );
   }
 
-  let body: unknown;
+  let body: { text?: unknown; voice?: unknown; rate?: unknown } = {};
   try {
-    body = await req.json();
+    body = (await request.json()) as {
+      text?: unknown;
+      voice?: unknown;
+      rate?: unknown;
+    };
   } catch {
-    return jsonError("Geçersiz JSON gövdesi.", 400);
-  }
-
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return jsonError("Geçersiz istek gövdesi.", 400);
-  }
-
-  const obj = body as Record<string, unknown>;
-  if (typeof obj.text !== "string") {
-    return jsonError("text alanı zorunlu bir metin olmalıdır.", 400);
-  }
-
-  const text = obj.text.trim();
-  if (!text) {
-    return jsonError("text alanı boş olamaz.", 400);
-  }
-  if (text.length > MAX_TTS_TEXT_LENGTH) {
-    return jsonError(
-      `text alanı en fazla ${MAX_TTS_TEXT_LENGTH} karakter olabilir.`,
-      400
+    return NextResponse.json(
+      { error: "Geçersiz JSON istek gövdesi." },
+      { status: 400 }
     );
   }
 
-  const requestedVoice =
-    typeof obj.voice === "string" ? obj.voice.trim().toLowerCase() : "alloy";
-  const voice = ALLOWED_VOICES.has(requestedVoice) ? requestedVoice : "alloy";
+  const rawText = typeof body.text === "string" ? body.text.trim() : "";
+  if (!rawText) {
+    return NextResponse.json(
+      { error: "Seslendirilecek metin (text) zorunludur." },
+      { status: 400 }
+    );
+  }
+
+  if (rawText.length > MAX_TTS_TEXT_LENGTH) {
+    return NextResponse.json(
+      {
+        error: `Metin en fazla ${MAX_TTS_TEXT_LENGTH} karakter olabilir.`,
+      },
+      { status: 400 }
+    );
+  }
+
+  const voice = typeof body.voice === "string" ? body.voice.trim() : undefined;
+  const rate =
+    typeof body.rate === "number" && Number.isFinite(body.rate)
+      ? body.rate
+      : undefined;
 
   try {
-    const upstream = await fetch("https://api.openai.com/v1/audio/speech", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "gpt-4o-mini-tts",
-        input: text,
-        voice,
-        response_format: "mp3",
-      }),
-      signal: AbortSignal.timeout(12_000),
+    const result = await synthesizeTurkishSpeech({
+      text: rawText,
+      voice,
+      rate,
     });
 
-    if (!upstream.ok) {
-      return jsonError(
-        "Nöral TTS servisi yanıt üretemedi; tarayıcı ses sentezine geri dönülebilir.",
-        502
-      );
-    }
-
-    const audioBuffer = await upstream.arrayBuffer();
-    return new NextResponse(audioBuffer, {
+    return new NextResponse(new Uint8Array(result.audio), {
       status: 200,
       headers: {
         "Content-Type": "audio/mpeg",
-        "Cache-Control": "public, max-age=86400",
+        "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+        "X-TTS-Cache": result.cacheStatus,
+        "X-TTS-Voice": result.voice,
       },
     });
-  } catch {
-    return jsonError(
-      "Nöral TTS servisine ulaşılamadı; tarayıcı ses sentezine geri dönülebilir.",
-      502
+  } catch (err) {
+    console.warn(
+      "[TTS] Nöral Türkçe seslendirme geçici olarak kullanılamıyor:",
+      err instanceof Error ? err.message : "Bilinmeyen hata"
+    );
+    return NextResponse.json(
+      {
+        error: "Nöral seslendirme servisine ulaşılamadı.",
+        fallback: "speechSynthesis",
+      },
+      { status: 503 }
     );
   }
 }
