@@ -932,6 +932,9 @@ export function AnalysisStudioClient() {
                       }`}
                     >
                       Top: {ballTracker.label}
+                      {ballTracker.position
+                        ? ` (%${Math.round(ballTracker.confidence * 100)})`
+                        : ""}
                     </span>
                     <span className="text-slate-300 dark:text-zinc-600">|</span>
                   </>
@@ -1239,6 +1242,66 @@ export function AnalysisStudioClient() {
               </div>
             </div>
           </div>
+
+          {/* Basketbol Top Takibi ve Şut Doğrulama Özeti (Yalnızca Basketbol Modunda) */}
+          {selectedExercise === "basketball_ft" &&
+            (isAnalyzing || ballTracker.shotCount > 0) && (
+              <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2 dark:border-zinc-800">
+                  <span className="text-xs font-bold text-slate-900 dark:text-zinc-100">
+                    Top Takibi & Şut Analizi
+                  </span>
+                  <span className="font-mono text-[11px] font-semibold text-slate-600 dark:text-zinc-300">
+                    Güven: {ballTracker.confidenceLevel} (%
+                    {Math.round(ballTracker.confidence * 100)})
+                  </span>
+                </div>
+
+                <div className="mt-2.5 grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-zinc-800 dark:bg-[#121216]">
+                    <span className="block text-[10px] text-slate-500 dark:text-zinc-400">
+                      Algılanan Şut
+                    </span>
+                    <span className="font-mono text-sm font-bold text-slate-900 dark:text-zinc-100">
+                      {ballTracker.shotCount}
+                    </span>
+                  </div>
+                  <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-zinc-800 dark:bg-[#121216]">
+                    <span className="block text-[10px] text-slate-500 dark:text-zinc-400">
+                      Son Çıkış Açısı
+                    </span>
+                    <span className="font-mono text-sm font-bold text-slate-900 dark:text-zinc-100">
+                      {ballTracker.activeLaunchAngleDeg ??
+                      ballTracker.lastShot?.launchAngleDeg
+                        ? `~${
+                            ballTracker.activeLaunchAngleDeg ??
+                            ballTracker.lastShot?.launchAngleDeg
+                          }°`
+                        : "--"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+                  <span className="rounded bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                    İsabet: {ballTracker.verifiedMadeCount}
+                  </span>
+                  <span className="rounded bg-rose-50 px-2 py-0.5 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                    İsabet Yok: {ballTracker.verifiedMissedCount}
+                  </span>
+                  <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
+                    Doğrulanamadı: {ballTracker.unverifiedCount}
+                  </span>
+                  <span className="ml-auto text-[10px] font-medium text-slate-500 dark:text-zinc-400">
+                    {ballTracker.hoop.visible ? "Pota Görünür" : "Pota Yok"}
+                  </span>
+                </div>
+
+                <p className="mt-2 text-[11px] leading-snug text-slate-600 dark:text-zinc-300">
+                  {ballTracker.statusNotice}
+                </p>
+              </div>
+            )}
 
           {/* Anlık Eklem Açıları */}
           <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">

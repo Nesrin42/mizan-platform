@@ -16,7 +16,7 @@ import {
 } from "@/lib/biomechanics";
 import {
   createInitialBasketballTrackerState,
-  detectOrangeBasketballBlob,
+  detectBasketballFrame,
   drawBasketballTrackerOverlay,
   updateBasketballTracker,
   type BasketballTrackerState,
@@ -225,6 +225,10 @@ export function usePoseAnalysis({
     createInitialBasketballTrackerState()
   );
   const ballSampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const ballPrevLumaRef = useRef<Uint8ClampedArray | null>(null);
+  const ballCurLumaRef = useRef<Uint8ClampedArray | null>(null);
+  const ballHasPrevLumaRef = useRef<boolean>(false);
+  const ballLastFrameMsRef = useRef<number>(0);
   const skeletonRecorderRef = useRef<{
     lastSampleMs: number;
     sampleStepMs: number;
@@ -342,6 +346,8 @@ export function usePoseAnalysis({
       cameraYawRef.current = undefined;
       setCameraAngleGuide(null);
       ballTrackerRef.current = createInitialBasketballTrackerState();
+      ballHasPrevLumaRef.current = false;
+      ballLastFrameMsRef.current = 0;
       setBallTracker(ballTrackerRef.current);
       setLastSummary(null);
       emitLivePose(null);
@@ -608,7 +614,27 @@ export function usePoseAnalysis({
       branchSamplesRef.current = [];
       cameraYawRef.current = undefined;
       setCameraAngleGuide(null);
-      ballTrackerRef.current = createInitialBasketballTrackerState();
+      if (ballTrackerRef.current.status === "in_flight") {
+        ballTrackerRef.current = updateBasketballTracker(
+          ballTrackerRef.current,
+          null,
+          undefined,
+          poseContextRef.current.activeSide,
+          evalClockMsRef.current + 1200
+        );
+      } else {
+        ballTrackerRef.current = {
+          ...ballTrackerRef.current,
+          status: "searching",
+          label: "Aranıyor",
+          occlusionState: "none",
+          position: null,
+          trajectory: [],
+          predictedArc: [],
+        };
+      }
+      ballHasPrevLumaRef.current = false;
+      ballLastFrameMsRef.current = 0;
       setBallTracker(ballTrackerRef.current);
       if (!hadValidPose) {
         emitLivePose(null);
@@ -630,6 +656,10 @@ export function usePoseAnalysis({
         URL.revokeObjectURL(videoObjectUrlRef.current);
         videoObjectUrlRef.current = null;
       }
+      ballSampleCanvasRef.current = null;
+      ballPrevLumaRef.current = null;
+      ballCurLumaRef.current = null;
+      ballHasPrevLumaRef.current = false;
     };
   }, [stopMediaTracks]);
 
@@ -793,53 +823,78 @@ export function usePoseAnalysis({
               cameraYawRef.current = nextAngleGuide.estimatedYawDeg;
             }
 
-            // E-03: Basketbol serbest atışta hafif top takip halkası ve uçuş parabolü
+            // Basketbol serbest atışta çok özellikli top algılama, örtülme takibi ve şut analizi
             if (exerciseId === "basketball_ft") {
+              const sampleW = 160;
+              const sampleH = 90;
               let sampleCanvas = ballSampleCanvasRef.current;
               if (!sampleCanvas && typeof document !== "undefined") {
                 sampleCanvas = document.createElement("canvas");
-                sampleCanvas.width = 128;
-                sampleCanvas.height = 72;
+                sampleCanvas.width = sampleW;
+                sampleCanvas.height = sampleH;
                 ballSampleCanvasRef.current = sampleCanvas;
               }
+              if (
+                !ballPrevLumaRef.current ||
+                ballPrevLumaRef.current.length !== sampleW * sampleH
+              ) {
+                ballPrevLumaRef.current = new Uint8ClampedArray(sampleW * sampleH);
+                ballCurLumaRef.current = new Uint8ClampedArray(sampleW * sampleH);
+                ballHasPrevLumaRef.current = false;
+              }
+
               let detectedBall = null;
+              let frameMeta:
+                | {
+                    hoop: ReturnType<typeof detectBasketballFrame>["hoop"];
+                    cameraMotionLevel: number;
+                  }
+                | undefined;
+
               if (sampleCanvas) {
                 const sctx = sampleCanvas.getContext("2d", {
                   willReadFrequently: true,
                 });
                 if (sctx) {
-                  sctx.drawImage(video, 0, 0, sampleCanvas.width, sampleCanvas.height);
-                  const imgData = sctx.getImageData(
-                    0,
-                    0,
-                    sampleCanvas.width,
-                    sampleCanvas.height
-                  );
-                  detectedBall = detectOrangeBasketballBlob(
-                    imgData.data,
-                    sampleCanvas.width,
-                    sampleCanvas.height,
-                    {
-                      wrist: activeWristLm
-                        ? { x: activeWristLm.x, y: activeWristLm.y }
-                        : undefined,
-                      nose: landmarks[POSE_INDEX.NOSE]
-                        ? {
-                            x: landmarks[POSE_INDEX.NOSE].x,
-                            y: landmarks[POSE_INDEX.NOSE].y,
-                          }
-                        : undefined,
-                      previous: ballTrackerRef.current.position,
-                    }
-                  );
+                  sctx.drawImage(video, 0, 0, sampleW, sampleH);
+                  const imgData = sctx.getImageData(0, 0, sampleW, sampleH);
+                  const dtMs =
+                    ballLastFrameMsRef.current > 0
+                      ? Math.max(8, evalTimestampMs - ballLastFrameMsRef.current)
+                      : 33;
+                  const detResult = detectBasketballFrame({
+                    rgba: imgData.data,
+                    width: sampleW,
+                    height: sampleH,
+                    prevLuma: ballHasPrevLumaRef.current
+                      ? ballPrevLumaRef.current
+                      : null,
+                    currentLumaOut: ballCurLumaRef.current ?? undefined,
+                    dtMs,
+                    tracker: ballTrackerRef.current,
+                    landmarks,
+                    activeSide: evalResult.activeSide,
+                  });
+                  detectedBall = detResult.ball;
+                  frameMeta = {
+                    hoop: detResult.hoop,
+                    cameraMotionLevel: detResult.cameraMotionLevel,
+                  };
+                  const prevBuf = ballPrevLumaRef.current;
+                  ballPrevLumaRef.current = ballCurLumaRef.current;
+                  ballCurLumaRef.current = prevBuf;
+                  ballHasPrevLumaRef.current = true;
+                  ballLastFrameMsRef.current = evalTimestampMs;
                 }
               }
+
               ballTrackerRef.current = updateBasketballTracker(
                 ballTrackerRef.current,
                 detectedBall,
                 landmarks,
                 evalResult.activeSide,
-                evalTimestampMs
+                evalTimestampMs,
+                frameMeta
               );
             }
 
@@ -1150,6 +1205,8 @@ export function usePoseAnalysis({
     cameraYawRef.current = undefined;
     setCameraAngleGuide(null);
     ballTrackerRef.current = createInitialBasketballTrackerState();
+    ballHasPrevLumaRef.current = false;
+    ballLastFrameMsRef.current = 0;
     setBallTracker(ballTrackerRef.current);
     setLastSummary(null);
     emitLivePose(null);

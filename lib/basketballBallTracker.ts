@@ -1,6 +1,21 @@
+import {
+  defaultBasketballDetectorService,
+  estimateExpectedBallRadiusNorm,
+  type BallDetectionCandidate,
+  type BallDetectorHints,
+  type BasketballDetectionFrameResult,
+  type BasketballDetectorService,
+  type HoopObservation,
+} from "./basketballDetectorService";
 import type { PoseLandmark } from "./types";
 
 export type BallTrackingStatus = "searching" | "in_hand" | "in_flight";
+export type BallOcclusionState = "none" | "hand_occluded" | "brief_lost";
+export type ShotPhase = "idle" | "prep" | "release" | "flight" | "completed";
+export type ShotVerificationOutcome =
+  | "verified_made"
+  | "verified_missed"
+  | "unverified";
 
 export interface BallTrajectoryPoint {
   x: number; // 0..1 normalize
@@ -8,233 +23,706 @@ export interface BallTrajectoryPoint {
   tMs: number;
 }
 
+export interface ShotAnalysisSummary {
+  id: number;
+  startPoint: BallTrajectoryPoint;
+  releasePoint: BallTrajectoryPoint;
+  peakPoint: BallTrajectoryPoint;
+  endPoint: BallTrajectoryPoint;
+  launchAngleDeg: number | null;
+  hoopVisible: boolean;
+  outcome: ShotVerificationOutcome;
+  outcomeLabel: "İsabet" | "İsabet Yok" | "Doğrulanamadı";
+  pointCount: number;
+  startedAtMs: number;
+  endedAtMs: number;
+}
+
 export interface BasketballTrackerState {
   status: BallTrackingStatus;
   label: "Aranıyor" | "Elde" | "Uçuşta";
+  occlusionState: BallOcclusionState;
   confidence: number;
+  confidenceLevel: "Düşük" | "Orta" | "Yüksek";
   position: { x: number; y: number } | null;
+  velocity: { vx: number; vy: number };
   radiusNorm: number;
   trajectory: BallTrajectoryPoint[];
+  predictedArc: Array<{ x: number; y: number }>;
   lastInHandMs: number;
   lastSeenMs: number;
+  missedFrames: number;
+  jumpStreak: number;
+  shotPhase: ShotPhase;
+  prepStartPoint: BallTrajectoryPoint | null;
+  activeReleasePoint: BallTrajectoryPoint | null;
+  activePeakPoint: BallTrajectoryPoint | null;
+  activeLaunchAngleDeg: number | null;
+  shotCount: number;
+  verifiedMadeCount: number;
+  verifiedMissedCount: number;
+  unverifiedCount: number;
+  lastShot: ShotAnalysisSummary | null;
+  hoop: HoopObservation;
+  cameraMotionLevel: number;
+  statusNotice: string;
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function toConfidenceLevel(confidence: number): "Düşük" | "Orta" | "Yüksek" {
+  if (confidence >= 0.72) return "Yüksek";
+  if (confidence >= 0.44) return "Orta";
+  return "Düşük";
+}
+
+function emptyHoop(): HoopObservation {
+  return {
+    visible: false,
+    confidence: 0,
+    rimCenter: null,
+    rimRadiusNorm: 0,
+    box: null,
+  };
 }
 
 export function createInitialBasketballTrackerState(): BasketballTrackerState {
   return {
     status: "searching",
     label: "Aranıyor",
+    occlusionState: "none",
     confidence: 0,
+    confidenceLevel: "Düşük",
     position: null,
-    radiusNorm: 0.035,
+    velocity: { vx: 0, vy: 0 },
+    radiusNorm: 0.038,
     trajectory: [],
+    predictedArc: [],
     lastInHandMs: 0,
     lastSeenMs: 0,
+    missedFrames: 0,
+    jumpStreak: 0,
+    shotPhase: "idle",
+    prepStartPoint: null,
+    activeReleasePoint: null,
+    activePeakPoint: null,
+    activeLaunchAngleDeg: null,
+    shotCount: 0,
+    verifiedMadeCount: 0,
+    verifiedMissedCount: 0,
+    unverifiedCount: 0,
+    lastShot: null,
+    hoop: emptyHoop(),
+    cameraMotionLevel: 0,
+    statusNotice: "Top aranıyor — basketbol topu kadraja girdiğinde takip başlar.",
   };
 }
 
-function isBasketballPixel(r: number, g: number, b: number): boolean {
-  // Turuncu/deri basketbol topu kromatik koşulu
-  return (
-    r >= 118 &&
-    g >= 42 &&
-    g <= 185 &&
-    b <= 115 &&
-    r - b >= 48 &&
-    r >= g * 1.18 &&
-    g >= b * 1.15
-  );
-}
-
 /**
- * Küçük örneklenmiş RGB(A) karesinden turuncu basketbol topu kümesini tespit eder.
- * Güvenilir küme bulunamazsa null döner (arayüz şeffaf biçimde "Aranıyor" gösterir).
+ * Mevcut çağrıcılar ve testlerle uyumlu tek-kare top algılama sarmalayıcısı.
+ * Arka planda çok özellikli `MultiFeatureBasketballDetector` kullanır.
  */
 export function detectOrangeBasketballBlob(
   rgba: Uint8ClampedArray,
   width: number,
   height: number,
-  hints?: {
-    wrist?: { x: number; y: number };
-    nose?: { x: number; y: number };
-    previous?: { x: number; y: number } | null;
-  }
+  hints?: BallDetectorHints,
+  detector: BasketballDetectorService = defaultBasketballDetectorService
 ): { x: number; y: number; radiusNorm: number; confidence: number } | null {
-  if (!rgba || rgba.length < width * height * 4 || width < 8 || height < 8) {
-    return null;
-  }
-
-  // Kaba ızgara yoğunluğu (8x6 hücre) ile cilt/arka plan gürültüsünden en kompakt top adayını seç
-  const gridCols = 8;
-  const gridRows = 6;
-  const cellCounts = new Int32Array(gridCols * gridRows);
-  const cellSumX = new Float64Array(gridCols * gridRows);
-  const cellSumY = new Float64Array(gridCols * gridRows);
-
-  for (let py = 0; py < height; py += 1) {
-    const normY = (py + 0.5) / height;
-    const row = Math.min(gridRows - 1, Math.floor(normY * gridRows));
-
-    for (let px = 0; px < width; px += 1) {
-      const idx = (py * width + px) * 4;
-      const r = rgba[idx];
-      const g = rgba[idx + 1];
-      const b = rgba[idx + 2];
-      if (!isBasketballPixel(r, g, b)) continue;
-
-      const normX = (px + 0.5) / width;
-      // Baş/yüz bölgesine çok yakın cilt tonu yanlış pozitiflerini bastır
-      if (hints?.nose) {
-        const distNose = Math.hypot(normX - hints.nose.x, normY - hints.nose.y);
-        if (distNose < 0.06) continue;
-      }
-
-      const col = Math.min(gridCols - 1, Math.floor(normX * gridCols));
-      const cellIdx = row * gridCols + col;
-      cellCounts[cellIdx] += 1;
-      cellSumX[cellIdx] += normX;
-      cellSumY[cellIdx] += normY;
-    }
-  }
-
-  let bestScore = -1;
-  let bestCell = -1;
-  for (let i = 0; i < cellCounts.length; i += 1) {
-    const c = cellCounts[i];
-    if (c < 4) continue;
-    const cx = cellSumX[i] / c;
-    const cy = cellSumY[i] / c;
-    let score = c;
-    if (hints?.wrist) {
-      const d = Math.hypot(cx - hints.wrist.x, cy - hints.wrist.y);
-      if (d < 0.16) score *= 1.45;
-    }
-    if (hints?.previous) {
-      const dp = Math.hypot(cx - hints.previous.x, cy - hints.previous.y);
-      if (dp < 0.18) score *= 1.35;
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      bestCell = i;
-    }
-  }
-
-  if (bestCell < 0) return null;
-
-  const anchorX = cellSumX[bestCell] / cellCounts[bestCell];
-  const anchorY = cellSumY[bestCell] / cellCounts[bestCell];
-
-  // Çapa hücresinin yakın çevresindeki (~0.11 yarıçap) eşleşen piksellerle hassas merkez
-  let totalCount = 0;
-  let sumX = 0;
-  let sumY = 0;
-  for (let py = 0; py < height; py += 1) {
-    const normY = (py + 0.5) / height;
-    if (Math.abs(normY - anchorY) > 0.12) continue;
-    for (let px = 0; px < width; px += 1) {
-      const normX = (px + 0.5) / width;
-      if (Math.abs(normX - anchorX) > 0.12) continue;
-      const idx = (py * width + px) * 4;
-      if (isBasketballPixel(rgba[idx], rgba[idx + 1], rgba[idx + 2])) {
-        totalCount += 1;
-        sumX += normX;
-        sumY += normY;
-      }
-    }
-  }
-
-  if (totalCount < 5 || totalCount > width * height * 0.14) {
-    return null;
-  }
-
-  const areaFrac = totalCount / (width * height);
-  const radiusNorm = Math.max(0.025, Math.min(0.075, Math.sqrt(areaFrac / Math.PI) * 1.15));
-  const confidence = Math.min(1, totalCount / 22);
-
+  const result = detector.detect({
+    rgba,
+    width,
+    height,
+    hints,
+  });
+  if (!result.ball) return null;
   return {
-    x: sumX / totalCount,
-    y: sumY / totalCount,
-    radiusNorm,
-    confidence: Number(confidence.toFixed(2)),
+    x: result.ball.x,
+    y: result.ball.y,
+    radiusNorm: result.ball.radiusNorm,
+    confidence: result.ball.confidence,
   };
+}
+
+export function detectBasketballFrame(
+  input: {
+    rgba: Uint8ClampedArray;
+    width: number;
+    height: number;
+    prevLuma?: Uint8ClampedArray | null;
+    currentLumaOut?: Uint8ClampedArray;
+    dtMs?: number;
+    tracker: BasketballTrackerState;
+    landmarks?: PoseLandmark[];
+    activeSide?: "left" | "right";
+  },
+  detector: BasketballDetectorService = defaultBasketballDetectorService
+): BasketballDetectionFrameResult {
+  const { landmarks, activeSide = "right", tracker, dtMs = 33 } = input;
+  const wristIdx = activeSide === "left" ? 15 : 16;
+  const otherWristIdx = activeSide === "left" ? 16 : 15;
+  const shoulderIdx = activeSide === "left" ? 11 : 12;
+  const otherShoulderIdx = activeSide === "left" ? 12 : 11;
+
+  const wrist = landmarks?.[wristIdx];
+  const otherWrist = landmarks?.[otherWristIdx];
+  const shoulder = landmarks?.[shoulderIdx];
+  const otherShoulder = landmarks?.[otherShoulderIdx];
+  const nose = landmarks?.[0];
+
+  const dtSec = clamp(dtMs / 1000, 0.01, 0.25);
+  const predicted =
+    tracker.position !== null
+      ? {
+          x: clamp(tracker.position.x + tracker.velocity.vx * dtSec, 0, 1),
+          y: clamp(
+            tracker.position.y +
+              tracker.velocity.vy * dtSec +
+              (tracker.status === "in_flight" ? 0.4 * dtSec * dtSec : 0),
+            0,
+            1
+          ),
+        }
+      : null;
+
+  const hints: BallDetectorHints = {
+    wrist: wrist ? { x: wrist.x, y: wrist.y } : undefined,
+    otherWrist: otherWrist ? { x: otherWrist.x, y: otherWrist.y } : undefined,
+    shoulder: shoulder ? { x: shoulder.x, y: shoulder.y } : undefined,
+    otherShoulder: otherShoulder
+      ? { x: otherShoulder.x, y: otherShoulder.y }
+      : undefined,
+    nose: nose ? { x: nose.x, y: nose.y } : undefined,
+    previous: tracker.position,
+    predicted,
+    expectedRadiusNorm: estimateExpectedBallRadiusNorm({
+      shoulder: shoulder ? { x: shoulder.x, y: shoulder.y } : undefined,
+      otherShoulder: otherShoulder
+        ? { x: otherShoulder.x, y: otherShoulder.y }
+        : undefined,
+      expectedRadiusNorm: tracker.position ? tracker.radiusNorm : undefined,
+    }),
+    inFlight: tracker.status === "in_flight",
+  };
+
+  return detector.detect({
+    rgba: input.rgba,
+    width: input.width,
+    height: input.height,
+    prevLuma: input.prevLuma,
+    currentLumaOut: input.currentLumaOut,
+    dtMs,
+    hints,
+  });
+}
+
+function angle3PointsDeg(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  c: { x: number; y: number }
+): number {
+  const bax = a.x - b.x;
+  const bay = a.y - b.y;
+  const bcx = c.x - b.x;
+  const bcy = c.y - b.y;
+  const mag = Math.hypot(bax, bay) * Math.hypot(bcx, bcy);
+  if (mag < 1e-6) return 180;
+  const cos = clamp((bax * bcx + bay * bcy) / mag, -1, 1);
+  return (Math.acos(cos) * 180) / Math.PI;
+}
+
+function computeLaunchAngleFromTrajectory(
+  trajectory: BallTrajectoryPoint[]
+): number | null {
+  if (trajectory.length < 2) return null;
+  const first = trajectory[0];
+  const sample = trajectory[Math.min(trajectory.length - 1, 3)];
+  const dx = Math.abs(sample.x - first.x);
+  const dyUp = first.y - sample.y; // yukarı hareket pozitif
+  if (dyUp <= 0.025) return null;
+  const effectiveDx = Math.max(0.02, dx);
+  const deg = (Math.atan2(dyUp, effectiveDx) * 180) / Math.PI;
+  return Math.round(clamp(deg, 18, 82));
+}
+
+function buildPredictedArc(
+  pos: { x: number; y: number },
+  vel: { vx: number; vy: number },
+  status: BallTrackingStatus
+): Array<{ x: number; y: number }> {
+  if (status !== "in_flight") return [];
+  const speed = Math.hypot(vel.vx, vel.vy);
+  if (speed < 0.14) return [];
+
+  const arc: Array<{ x: number; y: number }> = [];
+  const gravity = 0.95; // normalize y/s^2
+  for (let step = 1; step <= 6; step += 1) {
+    const dt = step * 0.07;
+    const px = pos.x + vel.vx * dt;
+    const py = pos.y + vel.vy * dt + 0.5 * gravity * dt * dt;
+    if (px < -0.05 || px > 1.05 || py < -0.05 || py > 1.05) break;
+    arc.push({ x: clamp(px, 0, 1), y: clamp(py, 0, 1) });
+  }
+  return arc;
+}
+
+function evaluateShotOutcome(
+  trajectory: BallTrajectoryPoint[],
+  hoop: HoopObservation
+): {
+  outcome: ShotVerificationOutcome;
+  outcomeLabel: "İsabet" | "İsabet Yok" | "Doğrulanamadı";
+} {
+  if (!hoop.visible || !hoop.rimCenter || trajectory.length < 3) {
+    return { outcome: "unverified", outcomeLabel: "Doğrulanamadı" };
+  }
+
+  const rim = hoop.rimCenter;
+  const hitRadius = Math.max(hoop.rimRadiusNorm * 0.92, 0.032);
+  const missOutsideRadius = Math.max(hoop.rimRadiusNorm * 1.32, 0.055);
+  let minDist = Number.POSITIVE_INFINITY;
+  let passedRimPlane = false;
+
+  for (let i = 1; i < trajectory.length; i += 1) {
+    const pt = trajectory[i];
+    const prev = trajectory[i - 1];
+    const d = Math.hypot(pt.x - rim.x, pt.y - rim.y);
+    if (d < minDist) minDist = d;
+
+    // İniş fazında çember hizasını geçti mi?
+    if (pt.y >= rim.y && prev.y <= rim.y + 0.05 && pt.y >= prev.y - 0.01) {
+      passedRimPlane = true;
+    }
+  }
+
+  if (minDist <= hitRadius) {
+    return { outcome: "verified_made", outcomeLabel: "İsabet" };
+  }
+  if (passedRimPlane && minDist > missOutsideRadius) {
+    return { outcome: "verified_missed", outcomeLabel: "İsabet Yok" };
+  }
+  return { outcome: "unverified", outcomeLabel: "Doğrulanamadı" };
+}
+
+function finalizeShot(
+  prev: BasketballTrackerState,
+  endTimeMs: number,
+  hoop: HoopObservation
+): {
+  summary: ShotAnalysisSummary;
+  outcome: ShotVerificationOutcome;
+} {
+  const traj = prev.trajectory;
+  const startPoint = prev.prepStartPoint ?? traj[0] ?? {
+    x: prev.position?.x ?? 0.5,
+    y: prev.position?.y ?? 0.5,
+    tMs: endTimeMs,
+  };
+  const releasePoint = prev.activeReleasePoint ?? traj[0] ?? startPoint;
+  const endPoint = traj[traj.length - 1] ?? releasePoint;
+  let peakPoint = prev.activePeakPoint ?? releasePoint;
+  for (const pt of traj) {
+    if (pt.y < peakPoint.y) peakPoint = pt;
+  }
+
+  const launchAngleDeg =
+    prev.activeLaunchAngleDeg ?? computeLaunchAngleFromTrajectory(traj);
+  const verification = evaluateShotOutcome(traj, hoop);
+
+  const summary: ShotAnalysisSummary = {
+    id: prev.shotCount,
+    startPoint,
+    releasePoint,
+    peakPoint,
+    endPoint,
+    launchAngleDeg,
+    hoopVisible: hoop.visible,
+    outcome: verification.outcome,
+    outcomeLabel: verification.outcomeLabel,
+    pointCount: traj.length,
+    startedAtMs: startPoint.tMs,
+    endedAtMs: endTimeMs,
+  };
+
+  return { summary, outcome: verification.outcome };
+}
+
+export interface TrackerUpdateMetadata {
+  hoop?: HoopObservation;
+  cameraMotionLevel?: number;
 }
 
 export function updateBasketballTracker(
   prev: BasketballTrackerState,
-  detection: { x: number; y: number; radiusNorm: number; confidence: number } | null,
+  detection:
+    | { x: number; y: number; radiusNorm: number; confidence: number }
+    | BallDetectionCandidate
+    | null,
   landmarks: PoseLandmark[] | undefined,
   activeSide: "left" | "right",
-  timestampMs: number
+  timestampMs: number,
+  metadata?: TrackerUpdateMetadata
 ): BasketballTrackerState {
   const wrist = landmarks?.[activeSide === "left" ? 15 : 16];
+  const otherWrist = landmarks?.[activeSide === "left" ? 16 : 15];
+  const elbow = landmarks?.[activeSide === "left" ? 13 : 14];
   const shoulder = landmarks?.[activeSide === "left" ? 11 : 12];
+  const hoop = metadata?.hoop ?? (prev.hoop.visible ? prev.hoop : emptyHoop());
+  const cameraMotionLevel = metadata?.cameraMotionLevel ?? prev.cameraMotionLevel;
 
+  const dtSec =
+    prev.lastSeenMs > 0
+      ? clamp((timestampMs - prev.lastSeenMs) / 1000, 0.01, 0.35)
+      : 0.033;
+
+  // 1. Tespit yoksa: el örtülmesi veya kısa kadraj dışı uçuşta kararlı tahmin sürdür
   if (!detection) {
-    // Kısa kayıpta son bilinen uçuş izini 650ms tut, sonra Aranıyor'a dön
-    if (timestampMs - prev.lastSeenMs > 650) {
+    const gapMs = prev.lastSeenMs > 0 ? timestampMs - prev.lastSeenMs : 9999;
+
+    // Elde kısa süreli örtülme (<= 450 ms)
+    if (prev.status === "in_hand" && gapMs <= 450 && prev.position) {
+      const anchor = wrist
+        ? {
+            x: 0.65 * wrist.x + 0.35 * prev.position.x,
+            y: 0.65 * wrist.y + 0.35 * prev.position.y,
+          }
+        : prev.position;
+      const decayedConf = Number(Math.max(0.25, prev.confidence * 0.88).toFixed(2));
+      return {
+        ...prev,
+        occlusionState: "hand_occluded",
+        confidence: decayedConf,
+        confidenceLevel: toConfidenceLevel(decayedConf),
+        position: anchor,
+        missedFrames: prev.missedFrames + 1,
+        hoop,
+        cameraMotionLevel,
+        statusNotice: "Top el/vücut tarafından kısmen örtüldü — takip korunuyor.",
+      };
+    }
+
+    // Uçuşta kısa süreli kadraj çıkışı veya kare düşmesi (<= 750 ms)
+    if (prev.status === "in_flight" && gapMs <= 750 && prev.position) {
+      const coastX = clamp(prev.position.x + prev.velocity.vx * 0.033, 0, 1);
+      const coastY = clamp(
+        prev.position.y + prev.velocity.vy * 0.033 + 0.5 * 0.9 * 0.033 * 0.033,
+        0,
+        1
+      );
+      const decayedConf = Number(Math.max(0.2, prev.confidence * 0.86).toFixed(2));
+      const peakPoint =
+        !prev.activePeakPoint || coastY < prev.activePeakPoint.y
+          ? { x: coastX, y: coastY, tMs: timestampMs }
+          : prev.activePeakPoint;
+
+      return {
+        ...prev,
+        occlusionState: "brief_lost",
+        confidence: decayedConf,
+        confidenceLevel: toConfidenceLevel(decayedConf),
+        position: { x: coastX, y: coastY },
+        predictedArc: buildPredictedArc(
+          { x: coastX, y: coastY },
+          prev.velocity,
+          "in_flight"
+        ),
+        activePeakPoint: peakPoint,
+        missedFrames: prev.missedFrames + 1,
+        hoop,
+        cameraMotionLevel,
+        statusNotice:
+          "Top kısa süreli kadraj dışında — son yörünge tahmini sürdürülüyor.",
+      };
+    }
+
+    // Süre aşımı: açık şut varsa dürüst şekilde sonuçlandır
+    if (gapMs > 650 || prev.status === "searching") {
+      let nextMade = prev.verifiedMadeCount;
+      let nextMissed = prev.verifiedMissedCount;
+      let nextUnverified = prev.unverifiedCount;
+      let nextLastShot = prev.lastShot;
+      let notice =
+        "Top aranıyor — basketbol topu kadraja girdiğinde takip başlar.";
+
+      if (prev.status === "in_flight" && prev.trajectory.length >= 2) {
+        const finalized = finalizeShot(prev, timestampMs, hoop);
+        nextLastShot = finalized.summary;
+        if (finalized.outcome === "verified_made") {
+          nextMade += 1;
+          notice = "Şut tamamlandı: potada isabet doğrulandı.";
+        } else if (finalized.outcome === "verified_missed") {
+          nextMissed += 1;
+          notice = "Şut tamamlandı: potada isabet sağlanamadı.";
+        } else {
+          nextUnverified += 1;
+          const angleTxt =
+            finalized.summary.launchAngleDeg !== null
+              ? ` (~${finalized.summary.launchAngleDeg}° çıkış)`
+              : "";
+          notice = hoop.visible
+            ? `Şut tamamlandı${angleTxt} — isabet doğrulanamadı.`
+            : `Şut tamamlandı${angleTxt} — pota görünmediği için sonuç doğrulanamadı.`;
+        }
+      }
+
       return {
         ...prev,
         status: "searching",
         label: "Aranıyor",
+        occlusionState: "none",
         confidence: 0,
+        confidenceLevel: "Düşük",
         position: null,
-        trajectory: prev.status === "in_flight" && timestampMs - prev.lastSeenMs < 1400 ? prev.trajectory : [],
+        velocity: { vx: 0, vy: 0 },
+        trajectory:
+          prev.status === "in_flight" && gapMs < 1400 ? prev.trajectory : [],
+        predictedArc: [],
+        missedFrames: prev.missedFrames + 1,
+        jumpStreak: 0,
+        shotPhase: nextLastShot && prev.status === "in_flight" ? "completed" : "idle",
+        prepStartPoint: null,
+        activeReleasePoint: null,
+        activePeakPoint: null,
+        activeLaunchAngleDeg: null,
+        shotCount: prev.shotCount,
+        verifiedMadeCount: nextMade,
+        verifiedMissedCount: nextMissed,
+        unverifiedCount: nextUnverified,
+        lastShot: nextLastShot,
+        hoop,
+        cameraMotionLevel,
+        statusNotice: notice,
       };
     }
-    return prev;
-  }
 
-  const distToWrist = wrist
-    ? Math.hypot(detection.x - wrist.x, detection.y - wrist.y)
-    : 1;
-  const nearHand = distToWrist <= 0.14;
-  const aboveReleaseBand = shoulder ? detection.y < shoulder.y + 0.08 : true;
-  const recentlyHeld = timestampMs - prev.lastInHandMs <= 2200;
-
-  if (nearHand) {
     return {
-      status: "in_hand",
-      label: "Elde",
-      confidence: detection.confidence,
-      position: { x: detection.x, y: detection.y },
-      radiusNorm: detection.radiusNorm,
-      trajectory: [{ x: detection.x, y: detection.y, tMs: timestampMs }],
-      lastInHandMs: timestampMs,
-      lastSeenMs: timestampMs,
+      ...prev,
+      missedFrames: prev.missedFrames + 1,
+      hoop,
+      cameraMotionLevel,
     };
   }
 
+  // 2. Ani koordinat sıçrama filtresi (outlier rejection)
+  const distToWrist = wrist
+    ? Math.hypot(detection.x - wrist.x, detection.y - wrist.y)
+    : 1;
+  const distToOtherWrist = otherWrist
+    ? Math.hypot(detection.x - otherWrist.x, detection.y - otherWrist.y)
+    : 1;
+  const nearestWristDist = Math.min(distToWrist, distToOtherWrist);
+  const nearHand = nearestWristDist <= 0.14;
+
+  if (prev.position && prev.lastSeenMs > 0) {
+    const predictedX = prev.position.x + prev.velocity.vx * dtSec;
+    const predictedY = prev.position.y + prev.velocity.vy * dtSec;
+    const innovation = Math.hypot(
+      detection.x - predictedX,
+      detection.y - predictedY
+    );
+    const maxPlausibleJump = (nearHand ? 0.14 : 0.11) + 2.2 * dtSec;
+
+    if (
+      innovation > maxPlausibleJump &&
+      prev.jumpStreak < 1 &&
+      detection.confidence < 0.88
+    ) {
+      return {
+        ...prev,
+        jumpStreak: prev.jumpStreak + 1,
+        hoop,
+        cameraMotionLevel,
+        statusNotice: prev.statusNotice,
+      };
+    }
+  }
+
+  // 3. Alfa-beta kinematik yumuşatma (koordinat sıçramalarını yumuşat)
+  const alpha = nearHand ? 0.72 : 0.78;
+  const smoothX =
+    prev.position !== null
+      ? alpha * detection.x + (1 - alpha) * prev.position.x
+      : detection.x;
+  const smoothY =
+    prev.position !== null
+      ? alpha * detection.y + (1 - alpha) * prev.position.y
+      : detection.y;
+
+  const rawVx =
+    prev.position !== null && prev.lastSeenMs > 0
+      ? (smoothX - prev.position.x) / dtSec
+      : 0;
+  const rawVy =
+    prev.position !== null && prev.lastSeenMs > 0
+      ? (smoothY - prev.position.y) / dtSec
+      : 0;
+  const vx = clamp(0.65 * rawVx + 0.35 * prev.velocity.vx, -2.5, 2.5);
+  const vy = clamp(0.65 * rawVy + 0.35 * prev.velocity.vy, -2.5, 2.5);
+
+  const aboveReleaseBand = shoulder ? smoothY < shoulder.y + 0.08 : true;
+  const recentlyHeld = timestampMs - prev.lastInHandMs <= 2200;
+
+  // Şut öncesi hazırlık kontrolü (elde + dirsek bükülü veya atış cebinde)
+  const elbowAngle =
+    shoulder && elbow && wrist ? angle3PointsDeg(shoulder, elbow, wrist) : null;
+  const inPrepPose =
+    nearHand &&
+    ((elbowAngle !== null && elbowAngle < 122) ||
+      (shoulder ? smoothY <= shoulder.y + 0.22 : false));
+
+  // Elde durumu
+  if (nearHand) {
+    // Önceden uçuşta idiyse (ör. top geri geldi), açık şutu sonlandır
+    let nextMade = prev.verifiedMadeCount;
+    let nextMissed = prev.verifiedMissedCount;
+    let nextUnverified = prev.unverifiedCount;
+    let nextLastShot = prev.lastShot;
+
+    if (prev.status === "in_flight" && prev.trajectory.length >= 2) {
+      const finalized = finalizeShot(prev, timestampMs, hoop);
+      nextLastShot = finalized.summary;
+      if (finalized.outcome === "verified_made") nextMade += 1;
+      else if (finalized.outcome === "verified_missed") nextMissed += 1;
+      else nextUnverified += 1;
+    }
+
+    const pt: BallTrajectoryPoint = { x: smoothX, y: smoothY, tMs: timestampMs };
+    const nextPhase: ShotPhase = inPrepPose ? "prep" : "idle";
+    const prepStart =
+      nextPhase === "prep" ? prev.prepStartPoint ?? pt : null;
+
+    return {
+      status: "in_hand",
+      label: "Elde",
+      occlusionState: "none",
+      confidence: detection.confidence,
+      confidenceLevel: toConfidenceLevel(detection.confidence),
+      position: { x: smoothX, y: smoothY },
+      velocity: { vx, vy },
+      radiusNorm: detection.radiusNorm,
+      trajectory: [pt],
+      predictedArc: [],
+      lastInHandMs: timestampMs,
+      lastSeenMs: timestampMs,
+      missedFrames: 0,
+      jumpStreak: 0,
+      shotPhase: nextPhase,
+      prepStartPoint: prepStart,
+      activeReleasePoint: null,
+      activePeakPoint: null,
+      activeLaunchAngleDeg: null,
+      shotCount: prev.shotCount,
+      verifiedMadeCount: nextMade,
+      verifiedMissedCount: nextMissed,
+      unverifiedCount: nextUnverified,
+      lastShot: nextLastShot,
+      hoop,
+      cameraMotionLevel,
+      statusNotice:
+        nextPhase === "prep"
+          ? "Şut hazırlığı algılandı — bırakış bekleniyor."
+          : "Top oyuncunun elinde takip ediliyor.",
+    };
+  }
+
+  // Uçuş durumu (elden ayrılma -> uçuş rotası)
   if ((recentlyHeld || prev.status === "in_flight") && aboveReleaseBand) {
+    const pt: BallTrajectoryPoint = { x: smoothX, y: smoothY, tMs: timestampMs };
+    const isNewRelease = prev.status !== "in_flight";
     const nextTraj = [
-      ...prev.trajectory.filter((pt) => timestampMs - pt.tMs <= 1600),
-      { x: detection.x, y: detection.y, tMs: timestampMs },
-    ].slice(-24);
+      ...prev.trajectory.filter((p) => timestampMs - p.tMs <= 1800),
+      pt,
+    ].slice(-36);
+
+    const releasePoint = isNewRelease
+      ? prev.trajectory[0] ?? pt
+      : prev.activeReleasePoint ?? nextTraj[0] ?? pt;
+
+    let peakPoint = prev.activePeakPoint ?? releasePoint;
+    if (pt.y < peakPoint.y) peakPoint = pt;
+
+    const launchAngleDeg =
+      computeLaunchAngleFromTrajectory(nextTraj) ?? prev.activeLaunchAngleDeg;
+    const predictedArc = buildPredictedArc(
+      { x: smoothX, y: smoothY },
+      { vx, vy },
+      "in_flight"
+    );
+
+    const shotCount = isNewRelease ? prev.shotCount + 1 : prev.shotCount;
+
+    // Pota görünürse ve top çembere/altına ulaştıysa canlı doğrulama kontrol et
+    let nextNotice = isNewRelease
+      ? "Top elden çıktı — uçuş yörüngesi kaydediliyor."
+      : hoop.visible
+      ? "Top uçuşta — pota bölgesinde yörünge izleniyor."
+      : "Top uçuşta — pota görünmediği için isabet henüz doğrulanamıyor.";
+
+    if (launchAngleDeg !== null && !isNewRelease) {
+      nextNotice = hoop.visible
+        ? `Top uçuşta (~${launchAngleDeg}° çıkış) — pota ile hizalama izleniyor.`
+        : `Top uçuşta (~${launchAngleDeg}° çıkış) — pota kadraj dışı (doğrulanamadı).`;
+    }
 
     return {
       status: "in_flight",
       label: "Uçuşta",
+      occlusionState: "none",
       confidence: detection.confidence,
-      position: { x: detection.x, y: detection.y },
+      confidenceLevel: toConfidenceLevel(detection.confidence),
+      position: { x: smoothX, y: smoothY },
+      velocity: { vx, vy },
       radiusNorm: detection.radiusNorm,
       trajectory: nextTraj,
+      predictedArc,
       lastInHandMs: prev.lastInHandMs,
       lastSeenMs: timestampMs,
+      missedFrames: 0,
+      jumpStreak: 0,
+      shotPhase: isNewRelease ? "release" : "flight",
+      prepStartPoint: prev.prepStartPoint ?? releasePoint,
+      activeReleasePoint: releasePoint,
+      activePeakPoint: peakPoint,
+      activeLaunchAngleDeg: launchAngleDeg,
+      shotCount,
+      verifiedMadeCount: prev.verifiedMadeCount,
+      verifiedMissedCount: prev.verifiedMissedCount,
+      unverifiedCount: prev.unverifiedCount,
+      lastShot: prev.lastShot,
+      hoop,
+      cameraMotionLevel,
+      statusNotice: nextNotice,
     };
   }
 
+  // Aday var ama ne elde ne de doğrulanmış şut uçuşunda
   return {
+    ...prev,
     status: "searching",
     label: "Aranıyor",
+    occlusionState: "none",
     confidence: Number((detection.confidence * 0.5).toFixed(2)),
-    position: { x: detection.x, y: detection.y },
+    confidenceLevel: toConfidenceLevel(detection.confidence * 0.5),
+    position: { x: smoothX, y: smoothY },
+    velocity: { vx, vy },
     radiusNorm: detection.radiusNorm,
     trajectory: [],
-    lastInHandMs: prev.lastInHandMs,
+    predictedArc: [],
     lastSeenMs: timestampMs,
+    missedFrames: 0,
+    jumpStreak: 0,
+    shotPhase: prev.lastShot ? "completed" : "idle",
+    hoop,
+    cameraMotionLevel,
+    statusNotice: "Aday nesne izleniyor — atış başlangıcı için el hizası bekleniyor.",
   };
 }
 
 /**
- * Basketbol top takip halkasını ve uçuş parabol izini 2B iskelet tuvaline çizer.
+ * Basketbol top takip halkasını, uçuş rotasını, tahmini yörüngeyi ve
+ * (yalnızca gerçekten görünürse) pota bölgesini 2B tuvale çizer.
  */
 export function drawBasketballTrackerOverlay(
   ctx: CanvasRenderingContext2D,
@@ -246,12 +734,39 @@ export function drawBasketballTrackerOverlay(
   const mapX = (nx: number) => (mirror ? 1 - nx : nx) * width;
   const mapY = (ny: number) => ny * height;
 
-  // Uçuş parabol izi
+  // Görünür pota çerçevesi (asla uydurma pota çizilmez)
+  if (tracker.hoop.visible && tracker.hoop.box) {
+    const bx = mirror
+      ? (1 - (tracker.hoop.box.x + tracker.hoop.box.w)) * width
+      : tracker.hoop.box.x * width;
+    const by = tracker.hoop.box.y * height;
+    const bw = tracker.hoop.box.w * width;
+    const bh = tracker.hoop.box.h * height;
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(16, 185, 129, 0.85)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, bw, bh);
+    if (tracker.hoop.rimCenter) {
+      ctx.fillStyle = "#10B981";
+      ctx.beginPath();
+      ctx.arc(
+        mapX(tracker.hoop.rimCenter.x),
+        mapY(tracker.hoop.rimCenter.y),
+        4,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Kaydedilen şut uçuş rotası
   if (tracker.trajectory.length >= 2 && tracker.status === "in_flight") {
     ctx.save();
-    ctx.strokeStyle = "rgba(249, 115, 22, 0.85)";
-    ctx.lineWidth = Math.max(2, width * 0.004);
-    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = "rgba(249, 115, 22, 0.9)";
+    ctx.lineWidth = Math.max(2.2, width * 0.0042);
     ctx.beginPath();
     tracker.trajectory.forEach((pt, idx) => {
       const px = mapX(pt.x);
@@ -260,28 +775,76 @@ export function drawBasketballTrackerOverlay(
       else ctx.lineTo(px, py);
     });
     ctx.stroke();
+
+    // Tahmini parabol uzantısı (kesikli çizgi)
+    if (tracker.predictedArc.length >= 2) {
+      const lastPt = tracker.trajectory[tracker.trajectory.length - 1];
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = "rgba(251, 146, 60, 0.6)";
+      ctx.lineWidth = Math.max(1.6, width * 0.003);
+      ctx.beginPath();
+      ctx.moveTo(mapX(lastPt.x), mapY(lastPt.y));
+      tracker.predictedArc.forEach((pt) => {
+        ctx.lineTo(mapX(pt.x), mapY(pt.y));
+      });
+      ctx.stroke();
+    }
+
+    // Başlangıç / Bırakış noktası işareti
+    if (tracker.activeReleasePoint) {
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#3B82F6";
+      ctx.beginPath();
+      ctx.arc(
+        mapX(tracker.activeReleasePoint.x),
+        mapY(tracker.activeReleasePoint.y),
+        4.5,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
     ctx.restore();
   }
 
-  // Aktif top halkası
+  // Aktif top takip halkası
   if (tracker.position && tracker.status !== "searching") {
     const cx = mapX(tracker.position.x);
     const cy = mapY(tracker.position.y);
     const radiusPx = Math.max(12, tracker.radiusNorm * Math.min(width, height));
+    const isOccluded = tracker.occlusionState !== "none";
 
     ctx.save();
     ctx.strokeStyle = tracker.status === "in_flight" ? "#F97316" : "#F59E0B";
-    ctx.fillStyle = "rgba(249, 115, 22, 0.16)";
+    ctx.fillStyle = isOccluded
+      ? "rgba(245, 158, 11, 0.08)"
+      : "rgba(249, 115, 22, 0.16)";
     ctx.lineWidth = 2.5;
+    if (isOccluded) ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.arc(cx, cy, radiusPx, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
+    // Merkez nişangah noktası
+    ctx.setLineDash([]);
     ctx.fillStyle = "#F97316";
     ctx.beginPath();
     ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
     ctx.fill();
+
+    // Güven oranı etiketi (top yanında küçük sade etiket)
+    const pct = Math.round(tracker.confidence * 100);
+    ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    const labelText = isOccluded ? `Tahmini %${pct}` : `Top %${pct}`;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    const textW = ctx.measureText(labelText).width;
+    const tagX = clamp(cx - textW / 2 - 4, 4, Math.max(4, width - textW - 12));
+    const tagY = Math.max(18, cy - radiusPx - 8);
+    ctx.fillRect(tagX, tagY - 12, textW + 8, 15);
+    ctx.fillStyle = "#F8FAFC";
+    ctx.fillText(labelText, tagX + 4, tagY - 1);
+
     ctx.restore();
   }
 }
