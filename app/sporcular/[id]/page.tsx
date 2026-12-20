@@ -67,6 +67,7 @@ function AthleteDetailContent() {
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
   const [replaySessionId, setReplaySessionId] = useState<string | null>(null);
+  const [selected3DSessionId, setSelected3DSessionId] = useState<string>("");
 
   const loadDetail = useCallback(async () => {
     if (!authenticated || !athleteId) {
@@ -295,6 +296,48 @@ function AthleteDetailContent() {
       setCalBusy(false);
     }
   };
+
+  const sessionsWith3D = useMemo(
+    () =>
+      [...sessions]
+        .filter((s) => (s.skeletonFrames?.length ?? 0) >= 2)
+        .sort(
+          (a, b) =>
+            new Date(b.dateIso).getTime() - new Date(a.dateIso).getTime()
+        ),
+    [sessions]
+  );
+
+  const active3DSession = useMemo(
+    () =>
+      sessionsWith3D.find((s) => s.id === selected3DSessionId) ??
+      sessionsWith3D[0] ??
+      null,
+    [selected3DSessionId, sessionsWith3D]
+  );
+
+  const active3DCalibration = useMemo(() => {
+    if (!active3DSession) return null;
+    return (
+      calibrations.find(
+        (c) => c.exerciseKey === active3DSession.exerciseId && c.isActive
+      ) ?? null
+    );
+  }, [active3DSession, calibrations]);
+
+  const active3DReferenceSession = useMemo(() => {
+    if (!active3DSession) return null;
+    return (
+      [...sessions]
+        .filter(
+          (other) =>
+            other.id !== active3DSession.id &&
+            other.exerciseId === active3DSession.exerciseId &&
+            (other.skeletonFrames?.length ?? 0) >= 2
+        )
+        .sort((a, b) => b.formScore - a.formScore)[0] ?? null
+    );
+  }, [active3DSession, sessions]);
 
   if (loading) {
     return (
@@ -668,11 +711,52 @@ function AthleteDetailContent() {
           </div>
         </div>
 
-        {/* Sağ: Oturumlar, Antrenör Notları & PDF */}
-        <div className="space-y-4 rounded-lg border border-slate-200/90 bg-white p-6 lg:col-span-7 dark:border-zinc-800 dark:bg-[#18181B]">
-          <h2 className="text-base font-bold text-slate-900 dark:text-zinc-50">
-            Sporcu Analiz Oturumları & Antrenör Değerlendirmeleri ({sessions.length})
-          </h2>
+        {/* Sağ: 3B Hareket Tekrarı, Oturumlar, Antrenör Notları & PDF */}
+        <div className="space-y-4 lg:col-span-7">
+          <div className="space-y-3 rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-zinc-50">
+                  3B Hareket Tekrarı & Karşılaştırma ({sessionsWith3D.length})
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  0.25x / 0.5x / 1x hız kontrolü ve referans iskelet bindirmesiyle oturum tekrarı.
+                </p>
+              </div>
+              {sessionsWith3D.length > 0 && active3DSession && (
+                <select
+                  aria-label="3B tekrar oturumu seçimi"
+                  value={active3DSession.id}
+                  onChange={(e) => setSelected3DSessionId(e.target.value)}
+                  className="rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                >
+                  {sessionsWith3D.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.exerciseLabel} •{" "}
+                      {new Date(s.dateIso).toLocaleDateString("tr-TR")} ({s.formScore} p)
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {active3DSession ? (
+              <Replay3DViewer
+                session={active3DSession}
+                calibrationProfile={active3DCalibration}
+                referenceSession={active3DReferenceSession}
+              />
+            ) : (
+              <p className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600 dark:border-zinc-800 dark:bg-[#121216] dark:text-zinc-400">
+                Bu sporcu için henüz 3B iskelet kaydı içeren bir oturum bulunmuyor. Canlı kamera veya yerel video analizi kaydedildiğinde 3B tekrar oynatıcı burada görüntülenir.
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-4 rounded-lg border border-slate-200/90 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
+            <h2 className="text-base font-bold text-slate-900 dark:text-zinc-50">
+              Sporcu Analiz Oturumları & Antrenör Değerlendirmeleri ({sessions.length})
+            </h2>
 
           {(pressureStats.normalCount > 0 || pressureStats.pressureCount > 0) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs dark:border-zinc-800 dark:bg-[#121216]">
@@ -861,6 +945,7 @@ function AthleteDetailContent() {
                 ))}
             </div>
           )}
+          </div>
         </div>
       </div>
     </div>

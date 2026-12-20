@@ -84,9 +84,14 @@ const securityControls = [
 
 const upstashReady =
   isSet("UPSTASH_REDIS_REST_URL") && isSet("UPSTASH_REDIS_REST_TOKEN");
-const resendReady = isSet("MAIL_FROM") && isSet("RESEND_API_KEY");
+const mailFromSet = isSet("MAIL_FROM");
+const smtpFromSet = isSet("SMTP_FROM");
+const hasMailSender = mailFromSet || smtpFromSet;
+const smtpPortSet = isSet("SMTP_PORT");
+const smtpSecureSet = isSet("SMTP_SECURE");
+const resendReady = hasMailSender && isSet("RESEND_API_KEY");
 const smtpReady =
-  isSet("MAIL_FROM") &&
+  hasMailSender &&
   isSet("SMTP_HOST") &&
   isSet("SMTP_USER") &&
   isSet("SMTP_PASS");
@@ -103,10 +108,15 @@ const optionalServices = [
     name: "E-posta Servisi (Resend veya SMTP)",
     ok: resendReady || smtpReady,
     note: resendReady
-      ? "Resend yapılandırması (MAIL_FROM + RESEND_API_KEY) hazır"
+      ? `Resend yapılandırması (${mailFromSet ? "MAIL_FROM" : "SMTP_FROM"} + RESEND_API_KEY) hazır`
       : smtpReady
-      ? "SMTP yapılandırması (MAIL_FROM + SMTP_*) hazır"
+      ? `SMTP yapılandırması (${mailFromSet ? "MAIL_FROM" : "SMTP_FROM"} + SMTP_*) hazır`
       : "Eksik — davet/şifre sıfırlama e-postaları yalnızca geliştirme yedeğinde kalır",
+  },
+  {
+    name: "SMTP Ek Parametreleri (SMTP_FROM, SMTP_PORT, SMTP_SECURE)",
+    ok: !isSet("SMTP_HOST") || hasMailSender,
+    note: `SMTP_FROM: ${smtpFromSet ? "tanımlı" : mailFromSet ? "tanımsız (MAIL_FROM kullanılıyor)" : "tanımsız"} | SMTP_PORT: ${smtpPortSet ? "tanımlı" : "varsayılan 587"} | SMTP_SECURE: ${smtpSecureSet ? "tanımlı" : "otomatik (465 => true)"}`,
   },
   {
     name: "NEXT_PUBLIC_SITE_URL",
