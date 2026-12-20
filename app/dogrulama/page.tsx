@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Database,
+  Download,
   Plus,
   RotateCcw,
   Trash2,
@@ -22,6 +23,76 @@ import type { ValidationRecordItem } from "@/lib/types";
 
 interface DisplayPair extends PairedMeasurement {
   id?: string;
+  organizationId?: string;
+  createdById?: string;
+  createdByName?: string;
+  exerciseKey?: ValidationRecordItem["exerciseKey"];
+  sourceMethod?: "manual" | "csv";
+  createdAtIso?: string;
+}
+
+const VALIDATION_EXPORT_FIELDS = [
+  "id",
+  "organizationId",
+  "createdById",
+  "createdByName",
+  "label",
+  "reference",
+  "camera",
+  "exerciseKey",
+  "sourceMethod",
+  "createdAtIso",
+] as const;
+
+function mapValidationRecordsToDisplayPairs(
+  records: ValidationRecordItem[]
+): DisplayPair[] {
+  return records.map((r) => ({
+    id: r.id,
+    organizationId: r.organizationId,
+    createdById: r.createdById,
+    createdByName: r.createdByName,
+    label: r.label,
+    reference: r.reference,
+    camera: r.camera,
+    exerciseKey: r.exerciseKey,
+    sourceMethod: r.sourceMethod,
+    createdAtIso: r.createdAtIso,
+  }));
+}
+
+function escapeValidationCsvCell(value: string | number | undefined): string {
+  const raw = value === undefined ? "" : String(value);
+  if (/[",\n\r;]/.test(raw)) {
+    return `"${raw.replace(/"/g, '""')}"`;
+  }
+  return raw;
+}
+
+function toValidationExportRows(pairs: DisplayPair[]) {
+  return pairs.map((r, idx) => ({
+    id: r.id ?? `local-${idx + 1}`,
+    organizationId: r.organizationId ?? "",
+    createdById: r.createdById ?? "",
+    createdByName: r.createdByName ?? "",
+    label: r.label?.trim() || `Ölçüm #${idx + 1}`,
+    reference: r.reference,
+    camera: r.camera,
+    exerciseKey: r.exerciseKey ?? "",
+    sourceMethod: r.sourceMethod ?? "",
+    createdAtIso: r.createdAtIso ?? "",
+  }));
+}
+
+function triggerValidationFileDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 const GUEST_VALIDATION_STORAGE_KEY = "mizan_guest_validation_pairs_v1";
@@ -104,12 +175,7 @@ export default function DogrulamaLabPage() {
           const json = (await res.json()) as {
             records?: ValidationRecordItem[];
           };
-          const mapped: DisplayPair[] = (json.records ?? []).map((r) => ({
-            id: r.id,
-            label: r.label,
-            reference: r.reference,
-            camera: r.camera,
-          }));
+          const mapped = mapValidationRecordsToDisplayPairs(json.records ?? []);
           setPairs(mapped);
           setIsSampleData(false);
         }
@@ -140,6 +206,8 @@ export default function DogrulamaLabPage() {
       label: labelInput.trim() || `Deneme #${basePairs.length + 1}`,
       reference: refVal,
       camera: camVal,
+      sourceMethod: "manual",
+      createdAtIso: new Date().toISOString(),
     };
 
     if (authenticated) {
@@ -158,14 +226,7 @@ export default function DogrulamaLabPage() {
           error?: string;
         };
         if (res.ok && json.records) {
-          setPairs(
-            json.records.map((r) => ({
-              id: r.id,
-              label: r.label,
-              reference: r.reference,
-              camera: r.camera,
-            }))
-          );
+          setPairs(mapValidationRecordsToDisplayPairs(json.records));
           setIsSampleData(false);
           setSyncMsg("Ölçüm veritabanına kaydedildi.");
         } else {
@@ -215,14 +276,7 @@ export default function DogrulamaLabPage() {
           error?: string;
         };
         if (res.ok && json.records) {
-          setPairs(
-            json.records.map((r) => ({
-              id: r.id,
-              label: r.label,
-              reference: r.reference,
-              camera: r.camera,
-            }))
-          );
+          setPairs(mapValidationRecordsToDisplayPairs(json.records));
           setIsSampleData(false);
           setCsvMsg(
             `${json.records.length} adet ölçüm çifti içe aktarıldı ve veritabanına kaydedildi.`
@@ -236,9 +290,15 @@ export default function DogrulamaLabPage() {
         setSavingDb(false);
       }
     } else {
+      const nowIso = new Date().toISOString();
+      const guestRows: DisplayPair[] = parsed.map((p) => ({
+        ...p,
+        sourceMethod: "csv",
+        createdAtIso: nowIso,
+      }));
       setIsSampleData(false);
-      setPairs(parsed);
-      saveGuestPairs(parsed);
+      setPairs(guestRows);
+      saveGuestPairs(guestRows);
       setCsvMsg(`${parsed.length} adet ölçüm çifti içe aktarıldı.`);
     }
   };
@@ -306,6 +366,44 @@ export default function DogrulamaLabPage() {
       handleImportCsv(content);
     };
     reader.readAsText(file, "utf-8");
+  };
+
+  const handleExportCsv = () => {
+    if (pairs.length === 0) {
+      setSyncMsg("Dışa aktarılacak doğrulama kaydı bulunmuyor.");
+      return;
+    }
+    const rows = toValidationExportRows(pairs);
+    const lines = [
+      VALIDATION_EXPORT_FIELDS.join(","),
+      ...rows.map((row) =>
+        VALIDATION_EXPORT_FIELDS.map((key) =>
+          escapeValidationCsvCell(row[key])
+        ).join(",")
+      ),
+    ];
+    const csvContent = `\uFEFF${lines.join("\r\n")}`;
+    const stamp = new Date().toISOString().slice(0, 10);
+    triggerValidationFileDownload(
+      new Blob([csvContent], { type: "text/csv;charset=utf-8;" }),
+      `MIZAN_dogrulama_kayitlari_${stamp}.csv`
+    );
+    setSyncMsg(`${rows.length} kayıt CSV olarak indirildi.`);
+  };
+
+  const handleExportJson = () => {
+    if (pairs.length === 0) {
+      setSyncMsg("Dışa aktarılacak doğrulama kaydı bulunmuyor.");
+      return;
+    }
+    const rows = toValidationExportRows(pairs);
+    const jsonContent = JSON.stringify(rows, null, 2);
+    const stamp = new Date().toISOString().slice(0, 10);
+    triggerValidationFileDownload(
+      new Blob([jsonContent], { type: "application/json;charset=utf-8;" }),
+      `MIZAN_dogrulama_kayitlari_${stamp}.json`
+    );
+    setSyncMsg(`${rows.length} kayıt JSON olarak indirildi.`);
   };
 
   // Bland-Altman SVG Ölçüleri
@@ -738,16 +836,46 @@ export default function DogrulamaLabPage() {
           <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
             Girilen Ölçüm Çiftleri ({pairs.length})
           </h2>
-          {pairs.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => void handleClearAll()}
-              className="inline-flex items-center gap-1 rounded border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              disabled={pairs.length === 0}
+              title={
+                pairs.length === 0
+                  ? "Dışa aktarmak için en az 1 kayıt ekleyin"
+                  : "Kayıtları UTF-8 BOM CSV olarak indir"
+              }
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
-              <Trash2 className="h-3 w-3" />
-              <span>Tümünü Temizle</span>
+              <Download className="h-3 w-3" />
+              <span>CSV Dışa Aktar</span>
             </button>
-          )}
+            <button
+              type="button"
+              disabled={pairs.length === 0}
+              title={
+                pairs.length === 0
+                  ? "Dışa aktarmak için en az 1 kayıt ekleyin"
+                  : "Kayıtları JSON olarak indir"
+              }
+              onClick={handleExportJson}
+              className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <Download className="h-3 w-3" />
+              <span>JSON Dışa Aktar</span>
+            </button>
+            {pairs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void handleClearAll()}
+                className="inline-flex items-center gap-1 rounded border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              >
+                <Trash2 className="h-3 w-3" />
+                <span>Tümünü Temizle</span>
+              </button>
+            )}
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
