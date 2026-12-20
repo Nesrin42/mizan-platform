@@ -51,6 +51,9 @@ export interface BasketballTrackerState {
   predictedArc: Array<{ x: number; y: number }>;
   lastInHandMs: number;
   lastSeenMs: number;
+  lastCountedShotMs: number;
+  flightFramesCount: number;
+  flightConfirmed: boolean;
   missedFrames: number;
   jumpStreak: number;
   shotPhase: ShotPhase;
@@ -102,6 +105,9 @@ export function createInitialBasketballTrackerState(): BasketballTrackerState {
     predictedArc: [],
     lastInHandMs: 0,
     lastSeenMs: 0,
+    lastCountedShotMs: 0,
+    flightFramesCount: 0,
+    flightConfirmed: false,
     missedFrames: 0,
     jumpStreak: 0,
     shotPhase: "idle",
@@ -471,7 +477,7 @@ export function updateBasketballTracker(
       let notice =
         "Top aranıyor — basketbol topu kadraja girdiğinde takip başlar.";
 
-      if (prev.status === "in_flight" && prev.trajectory.length >= 2) {
+      if (prev.status === "in_flight" && prev.flightConfirmed && prev.trajectory.length >= 2) {
         const finalized = finalizeShot(prev, timestampMs, hoop);
         nextLastShot = finalized.summary;
         if (finalized.outcome === "verified_made") {
@@ -505,9 +511,15 @@ export function updateBasketballTracker(
           prev.status === "in_flight" && gapMs < 1400 ? prev.trajectory : [],
         predictedArc: [],
         lastInHandMs: prev.status === "in_flight" ? 0 : prev.lastInHandMs,
+        lastCountedShotMs: prev.lastCountedShotMs,
+        flightFramesCount: 0,
+        flightConfirmed: false,
         missedFrames: prev.missedFrames + 1,
         jumpStreak: 0,
-        shotPhase: nextLastShot && prev.status === "in_flight" ? "completed" : "idle",
+        shotPhase:
+          nextLastShot && prev.status === "in_flight" && prev.flightConfirmed
+            ? "completed"
+            : "idle",
         prepStartPoint: null,
         activeReleasePoint: null,
         activePeakPoint: null,
@@ -542,10 +554,10 @@ export function updateBasketballTracker(
   const handThreshold =
     prev.status === "in_flight"
       ? 0.095
-      : Math.max(0.09, Math.min(0.14, detection.radiusNorm * 2.5));
+      : Math.max(0.11, Math.min(0.15, detection.radiusNorm * 2.8));
   const nearHand =
     nearestWristDist <= handThreshold &&
-    (prev.status !== "in_flight" || timestampMs - prev.lastInHandMs > 420);
+    (prev.status !== "in_flight" || timestampMs - prev.lastInHandMs > 600);
 
   if (prev.position && prev.lastSeenMs > 0) {
     const predictedX = prev.position.x + prev.velocity.vx * dtSec;
@@ -607,7 +619,8 @@ export function updateBasketballTracker(
   const recentlyHeld =
     prev.lastInHandMs > 0 && timestampMs - prev.lastInHandMs <= 2200;
   const shotCooldownActive =
-    prev.lastShot !== null && timestampMs - prev.lastShot.endedAtMs < 950;
+    (prev.lastShot !== null && timestampMs - prev.lastShot.endedAtMs < 1100) ||
+    (prev.lastCountedShotMs > 0 && timestampMs - prev.lastCountedShotMs < 1400);
 
   // Şut öncesi hazırlık kontrolü (elde + dirsek bükülü veya atış cebinde)
   const elbowAngle =
@@ -619,13 +632,13 @@ export function updateBasketballTracker(
 
   // Elde durumu
   if (nearHand) {
-    // Önceden uçuşta idiyse (ör. top geri geldi), açık şutu sonlandır
+    // Önceden doğrulanmış bir uçuş varsa açık şutu sonlandır; tek karelik titreşimi sayma
     let nextMade = prev.verifiedMadeCount;
     let nextMissed = prev.verifiedMissedCount;
     let nextUnverified = prev.unverifiedCount;
     let nextLastShot = prev.lastShot;
 
-    if (prev.status === "in_flight" && prev.trajectory.length >= 2) {
+    if (prev.status === "in_flight" && prev.flightConfirmed && prev.trajectory.length >= 2) {
       const finalized = finalizeShot(prev, timestampMs, hoop);
       nextLastShot = finalized.summary;
       if (finalized.outcome === "verified_made") nextMade += 1;
@@ -651,6 +664,9 @@ export function updateBasketballTracker(
       predictedArc: [],
       lastInHandMs: timestampMs,
       lastSeenMs: timestampMs,
+      lastCountedShotMs: prev.lastCountedShotMs,
+      flightFramesCount: 0,
+      flightConfirmed: false,
       missedFrames: 0,
       jumpStreak: 0,
       shotPhase: nextPhase,
@@ -672,13 +688,15 @@ export function updateBasketballTracker(
     };
   }
 
-  // Uçuş durumu (elden ayrılma -> uçuş rotası -> pota sonrası tamamlama)
+  // Uçuş durumu (elden ayrılma -> uçuş onayı -> uçuş rotası -> pota sonrası tamamlama)
   const stayInFlight =
-    prev.status === "in_flight" || (recentlyHeld && aboveReleaseBand && !shotCooldownActive);
+    prev.status === "in_flight" ||
+    (prev.status === "in_hand" && recentlyHeld && aboveReleaseBand && !shotCooldownActive);
 
   if (stayInFlight) {
     const pt: BallTrajectoryPoint = { x: smoothX, y: smoothY, tMs: timestampMs };
     const isNewRelease = prev.status !== "in_flight";
+    const nextFlightFrames = isNewRelease ? 1 : prev.flightFramesCount + 1;
     const nextTraj = [
       ...prev.trajectory.filter((p) => timestampMs - p.tMs <= 2800),
       pt,
@@ -699,10 +717,21 @@ export function updateBasketballTracker(
       "in_flight"
     );
 
-    const shotCount = isNewRelease ? prev.shotCount + 1 : prev.shotCount;
+    const separatedEnough = nearestWristDist >= 0.095 || nextFlightFrames >= 3;
+    const shouldConfirmShot =
+      !prev.flightConfirmed &&
+      nextFlightFrames >= 2 &&
+      separatedEnough &&
+      !shotCooldownActive;
+    const flightConfirmed = prev.flightConfirmed || shouldConfirmShot;
+    const shotCount = shouldConfirmShot ? prev.shotCount + 1 : prev.shotCount;
+    const lastCountedShotMs = shouldConfirmShot
+      ? timestampMs
+      : prev.lastCountedShotMs;
 
     // Pota görünürken top pota hizasından aşağı indiğinde şutu tamamla ve isabeti kaydet
     const droppedBelowHoop =
+      flightConfirmed &&
       hoop.visible &&
       hoop.rimCenter !== null &&
       nextTraj.length >= 4 &&
@@ -714,6 +743,7 @@ export function updateBasketballTracker(
         ...prev,
         trajectory: nextTraj,
         shotCount,
+        flightConfirmed: true,
         activeReleasePoint: releasePoint,
         activePeakPoint: peakPoint,
         activeLaunchAngleDeg: launchAngleDeg,
@@ -747,6 +777,9 @@ export function updateBasketballTracker(
         predictedArc: [],
         lastInHandMs: 0,
         lastSeenMs: timestampMs,
+        lastCountedShotMs,
+        flightFramesCount: 0,
+        flightConfirmed: false,
         missedFrames: 0,
         jumpStreak: 0,
         shotPhase: "completed",
@@ -791,6 +824,9 @@ export function updateBasketballTracker(
       predictedArc,
       lastInHandMs: prev.lastInHandMs,
       lastSeenMs: timestampMs,
+      lastCountedShotMs,
+      flightFramesCount: nextFlightFrames,
+      flightConfirmed,
       missedFrames: 0,
       jumpStreak: 0,
       shotPhase: isNewRelease ? "release" : "flight",
@@ -823,6 +859,9 @@ export function updateBasketballTracker(
     trajectory: [],
     predictedArc: [],
     lastSeenMs: timestampMs,
+    lastCountedShotMs: prev.lastCountedShotMs,
+    flightFramesCount: 0,
+    flightConfirmed: false,
     missedFrames: 0,
     jumpStreak: 0,
     shotPhase: prev.lastShot ? "completed" : "idle",
