@@ -59,6 +59,12 @@ const requiredProd = [
   },
 ];
 
+const forceLocalStoreActive =
+  (process.env.MIZAN_FORCE_LOCAL_STORE ?? "").trim() === "1";
+const isProductionRuntime =
+  (process.env.NODE_ENV ?? "").trim() === "production" ||
+  (process.env.VERCEL_ENV ?? "").trim() === "production";
+
 const securityControls = [
   {
     name: "CRON_SECRET",
@@ -79,6 +85,17 @@ const securityControls = [
     name: "ALLOW_DEMO_SEED",
     ok: (process.env.ALLOW_DEMO_SEED ?? "false").trim().toLowerCase() !== "true",
     note: `Canlıda 'false' veya tanımsız olmalı (mevcut durum: ${isSet("ALLOW_DEMO_SEED") ? "tanımlı" : "tanımsız"})`,
+  },
+  {
+    name: "MIZAN_FORCE_LOCAL_STORE",
+    ok: !forceLocalStoreActive,
+    note: `Canlıda '1' olmamalı; aksi halde DATABASE_URL yerine yerel JSON depo kullanılır (mevcut durum: ${
+      isSet("MIZAN_FORCE_LOCAL_STORE")
+        ? forceLocalStoreActive
+          ? "HATA: '1' aktif"
+          : "tanımlı ('1' değil)"
+        : "tanımsız"
+    })`,
   },
 ];
 
@@ -137,6 +154,13 @@ console.log("MİZAN Ortam Değişkeni Durum Özeti (gizli değerler yazdırılma
 printSection("Zorunlu Üretim Değişkenleri", requiredProd);
 printSection("Güvenlik ve Erişim Kontrolleri", securityControls);
 printSection("Opsiyonel Harici Servisler", optionalServices);
+
+if ((strictProd || isProductionRuntime) && forceLocalStoreActive) {
+  console.error(
+    "\nHATA: Canlı/production ortamında MIZAN_FORCE_LOCAL_STORE='1' olamaz; PostgreSQL veritabanı bağlantısı devre dışı kalır."
+  );
+  process.exit(1);
+}
 
 const missingCritical = requiredProd.filter((item) => !item.ok);
 if (strictProd && missingCritical.length > 0) {
