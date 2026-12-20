@@ -394,4 +394,77 @@ describe("E-02 Öğrenen Deterministik Biyomekanik ML / XAI Modülü", () => {
     expect(lines[2]).toContain("3D_world");
     expect(lines[2]).toContain("isabet");
   });
+
+  it("splits chronological train/test samples and reconstructs trained model from artifact", async () => {
+    const {
+      artifactToTrainedModel,
+      BASKETBALL_FT_ML_MODEL_KEY,
+      splitTrainTestSamples,
+    } = await import("./biomechanicsModel");
+    const { validateMlTrainRequest } = await import("../server/validators");
+
+    const dummySamples = Array.from({ length: 10 }, (_, idx) => ({
+      sessionId: `s-${idx}`,
+      exerciseId: "basketball_ft" as const,
+      features: [160 + idx, 110, 8, 95, 1, 14, 70, 0.25],
+      targetScore: 70 + idx * 2,
+      targetOutcomePositive: idx % 2,
+    }));
+
+    const split = splitTrainTestSamples(dummySamples, {
+      testRatio: 0.25,
+      minTestSamples: 2,
+    });
+    expect(split.trainSamples).toHaveLength(7);
+    expect(split.testSamples).toHaveLength(3);
+    expect(split.testSamples[0].sessionId).toBe("s-7");
+
+    const validArtifact: import("../types").MlModelArtifactRecord = {
+      id: "art-valid",
+      organizationId: "org-1",
+      modelKey: BASKETBALL_FT_ML_MODEL_KEY,
+      version: "v1.0",
+      featureNames: [
+        "elbowPeakDeg",
+        "kneeMinDeg",
+        "trunkMaxDeg",
+        "shoulderElevationDeg",
+        "releaseTimingNorm",
+        "tempoSmoothness",
+        "elbowRomDeg",
+        "symmetryGapNorm",
+      ],
+      weights: {
+        ridgeWeights: [1, 0.5, -0.5, 0.2, 0.1, 0.1, 0.4, -0.2],
+        means: [165, 115, 7, 100, 1, 15, 72, 0.2],
+        stds: [8, 10, 3, 12, 1, 5, 10, 0.1],
+        l2Lambda: 1,
+      },
+      intercept: 80,
+      metrics: { mae: 4, rmse: 5, r2: 0.65, classificationAccuracy: 0.8 },
+      sampleCount: 10,
+      createdAtIso: "2026-12-20T12:00:00.000Z",
+    };
+
+    const reconstructed = artifactToTrainedModel(validArtifact);
+    expect(reconstructed).not.toBeNull();
+    expect(reconstructed?.bias).toBe(80);
+    expect(reconstructed?.sampleCount).toBe(10);
+
+    const mismatched = artifactToTrainedModel({
+      ...validArtifact,
+      featureNames: ["only_one"],
+    });
+    expect(mismatched).toBeNull();
+
+    const defaultTrainReq = validateMlTrainRequest({});
+    expect(defaultTrainReq.ok).toBe(true);
+    if (defaultTrainReq.ok) {
+      expect(defaultTrainReq.data.modelKey).toBe(BASKETBALL_FT_ML_MODEL_KEY);
+      expect(defaultTrainReq.data.testRatio).toBe(0.25);
+    }
+
+    const badRatio = validateMlTrainRequest({ testRatio: 0.9 });
+    expect(badRatio.ok).toBe(false);
+  });
 });

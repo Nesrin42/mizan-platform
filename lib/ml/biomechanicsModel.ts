@@ -2,12 +2,14 @@ import { extractPrimaryAngleCurveFromFrames } from "../calibration";
 import { isPressureProtocol } from "../sessionContextLabels";
 import type {
   ExerciseId,
+  MlModelArtifactRecord,
   RecordedSkeletonFrame,
   ValidationRecordItem,
   WorkoutSession,
 } from "../types";
 
 export const BIOMECHANICS_ML_MODEL_VERSION = "mizan-ml-ridge-logistic-v1";
+export const BASKETBALL_FT_ML_MODEL_KEY = "basketball_ft_ridge_v1";
 
 export const KINEMATIC_FEATURE_NAMES = [
   "primaryAngleMeanDeg",
@@ -571,4 +573,79 @@ export function evaluateBiomechanicsModel(
   const classificationAccuracy = round4(clsCorrect / n);
 
   return { mae, rmse, r2, classificationAccuracy };
+}
+
+/**
+ * Eğitim örneklerini zamansal sızıntı olmadan eğitim (%75) ve held-out test (%25) kümelerine ayırır.
+ */
+export function splitTrainTestSamples<T>(
+  samples: T[],
+  options?: { testRatio?: number; minTestSamples?: number }
+): {
+  trainSamples: T[];
+  testSamples: T[];
+} {
+  if (samples.length <= 1) {
+    return { trainSamples: [...samples], testSamples: [] };
+  }
+  const ratio = Math.max(0.1, Math.min(0.45, options?.testRatio ?? 0.25));
+  const minTest = Math.max(1, options?.minTestSamples ?? 2);
+  const rawTestCount = Math.max(minTest, Math.round(samples.length * ratio));
+  const testCount = Math.min(rawTestCount, Math.max(1, samples.length - 4));
+  const splitIdx = samples.length - testCount;
+  return {
+    trainSamples: samples.slice(0, splitIdx),
+    testSamples: samples.slice(splitIdx),
+  };
+}
+
+/**
+ * Veritabanında saklanan MLModelArtifact kaydını çalışma zamanı tahmin modeline dönüştürür.
+ */
+export function artifactToTrainedModel(
+  artifact: MlModelArtifactRecord | null | undefined
+): TrainedBiomechanicsModel | null {
+  if (!artifact) return null;
+  const dim = artifact.featureNames.length;
+  const rw = artifact.weights?.ridgeWeights;
+  if (dim === 0 || !Array.isArray(rw) || rw.length !== dim) {
+    return null;
+  }
+
+  const means =
+    Array.isArray(artifact.weights.means) &&
+    artifact.weights.means.length === dim
+      ? artifact.weights.means
+      : new Array<number>(dim).fill(0);
+  const stds =
+    Array.isArray(artifact.weights.stds) && artifact.weights.stds.length === dim
+      ? artifact.weights.stds
+      : new Array<number>(dim).fill(1);
+  const logisticWeights =
+    Array.isArray(artifact.weights.logisticWeights) &&
+    artifact.weights.logisticWeights.length === dim
+      ? artifact.weights.logisticWeights
+      : new Array<number>(dim).fill(0);
+
+  return {
+    modelVersion: artifact.version,
+    trainedAtIso: artifact.createdAtIso,
+    sampleCount: artifact.sampleCount,
+    featureNames: [...artifact.featureNames],
+    means,
+    stds,
+    weights: [...rw],
+    bias: artifact.intercept,
+    l2Lambda: artifact.weights.l2Lambda ?? 1.0,
+    logisticWeights,
+    logisticBias: artifact.weights.logisticBias ?? 0,
+    datasetOrigin: artifact.weights.datasetOrigin ?? "real_sessions",
+    hasFieldGroundTruth: Boolean(artifact.weights.hasFieldGroundTruth),
+    trainMetrics: {
+      mae: artifact.metrics.mae,
+      rmse: artifact.metrics.rmse,
+      r2: artifact.metrics.r2,
+      classificationAccuracy: artifact.metrics.classificationAccuracy,
+    },
+  };
 }

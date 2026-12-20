@@ -432,26 +432,94 @@ export function formatShotOutcomeFeedback(input: {
   };
 }
 
+export const DEFAULT_ML_MIN_SAMPLES = 8;
+export const DEFAULT_ML_MAX_TEST_MAE = 18;
+export const DEFAULT_ML_MIN_TEST_R2 = 0.2;
+
 /**
- * Kural tabanlı XAI skoru ile eğitilmiş ML model tahminini biriken örnek sayısına göre harmanlar.
+ * Kural tabanlı XAI skoru ile eğitilmiş ML model tahminini güvenlik eşikleriyle harmanlar.
+ * Güvenlik kapıları aktifken (`enforceGuardrails: true` veya held-out test metrikleri verildiğinde)
+ * yetersiz örnek (< 8) ya da düşük model kalitesinde (MAE > 18 veya R² < 0.20) saf kural skoruna geri döner.
  */
 export function blendRuleAndLearnedScore(input: {
   ruleScore: number;
-  learnedScore: number;
+  learnedScore: number | null;
   sampleCount: number;
+  testMae?: number;
+  testR2?: number;
+  enforceGuardrails?: boolean;
+  minSampleCount?: number;
+  maxTestMae?: number;
+  minTestR2?: number;
 }): {
   blendedScore: number;
   syntheticPriorWeight: number;
   empiricalWeight: number;
+  mlApplied: boolean;
+  fallbackReason?: string;
 } {
+  const clampedRule = Math.max(0, Math.min(100, Math.round(input.ruleScore)));
+  const useGuardrails =
+    input.enforceGuardrails === true ||
+    input.testMae !== undefined ||
+    input.testR2 !== undefined ||
+    input.minSampleCount !== undefined;
+
+  if (input.learnedScore === null || !Number.isFinite(input.learnedScore)) {
+    return {
+      blendedScore: clampedRule,
+      syntheticPriorWeight: 1,
+      empiricalWeight: 0,
+      mlApplied: false,
+      fallbackReason: "Geçerli ML tahmini yok; saf kural tabanlı XAI skoru kullanıldı.",
+    };
+  }
+
+  if (useGuardrails) {
+    const minSamples = input.minSampleCount ?? DEFAULT_ML_MIN_SAMPLES;
+    const maxMae = input.maxTestMae ?? DEFAULT_ML_MAX_TEST_MAE;
+    const minR2 = input.minTestR2 ?? DEFAULT_ML_MIN_TEST_R2;
+
+    if (input.sampleCount < minSamples) {
+      return {
+        blendedScore: clampedRule,
+        syntheticPriorWeight: 1,
+        empiricalWeight: 0,
+        mlApplied: false,
+        fallbackReason: `ML örnek sayısı yetersiz (${input.sampleCount}/${minSamples}); kural tabanlı skora fallback yapıldı.`,
+      };
+    }
+
+    if (typeof input.testMae === "number" && input.testMae > maxMae) {
+      return {
+        blendedScore: clampedRule,
+        syntheticPriorWeight: 1,
+        empiricalWeight: 0,
+        mlApplied: false,
+        fallbackReason: `ML test MAE (${input.testMae}) güvenlik eşiği >${maxMae} üzerinde; kural tabanlı skora fallback yapıldı.`,
+      };
+    }
+
+    if (typeof input.testR2 === "number" && input.testR2 < minR2) {
+      return {
+        blendedScore: clampedRule,
+        syntheticPriorWeight: 1,
+        empiricalWeight: 0,
+        mlApplied: false,
+        fallbackReason: `ML test R² (${input.testR2}) güvenlik eşiği <${minR2} altında; kural tabanlı skora fallback yapıldı.`,
+      };
+    }
+  }
+
   const weights = computeAdaptivePriorWeights(input.sampleCount);
   const blended = Math.round(
-    weights.syntheticPriorWeight * input.ruleScore +
+    weights.syntheticPriorWeight * clampedRule +
       weights.empiricalWeight * input.learnedScore
   );
   return {
     blendedScore: Math.max(0, Math.min(100, blended)),
     syntheticPriorWeight: weights.syntheticPriorWeight,
     empiricalWeight: weights.empiricalWeight,
+    mlApplied: true,
   };
 }

@@ -255,4 +255,67 @@ describe("evaluateWithXai", () => {
     expect(madeOut.cue?.message).toContain("İsabetli şut; bir sonraki atışta");
     expect(missedOut.cue?.severity).toBe("warning");
   });
+
+  it("enforces ML safety guardrails in blendRuleAndLearnedScore", () => {
+    const missingModel = blendRuleAndLearnedScore({
+      ruleScore: 76,
+      learnedScore: null,
+      sampleCount: 14,
+      testMae: 6,
+      testR2: 0.72,
+      enforceGuardrails: true,
+    });
+    expect(missingModel.mlApplied).toBe(false);
+    expect(missingModel.blendedScore).toBe(76);
+    expect(missingModel.empiricalWeight).toBe(0);
+
+    const lowSample = blendRuleAndLearnedScore({
+      ruleScore: 76,
+      learnedScore: 92,
+      sampleCount: 6,
+      testMae: 5,
+      testR2: 0.85,
+      enforceGuardrails: true,
+    });
+    expect(lowSample.mlApplied).toBe(false);
+    expect(lowSample.blendedScore).toBe(76);
+    expect(lowSample.fallbackReason).toContain("8");
+
+    const highMae = blendRuleAndLearnedScore({
+      ruleScore: 76,
+      learnedScore: 92,
+      sampleCount: 15,
+      testMae: 21.5,
+      testR2: 0.65,
+      enforceGuardrails: true,
+    });
+    expect(highMae.mlApplied).toBe(false);
+    expect(highMae.blendedScore).toBe(76);
+    expect(highMae.fallbackReason).toContain("MAE");
+
+    const lowR2 = blendRuleAndLearnedScore({
+      ruleScore: 76,
+      learnedScore: 92,
+      sampleCount: 15,
+      testMae: 8.5,
+      testR2: 0.12,
+      enforceGuardrails: true,
+    });
+    expect(lowR2.mlApplied).toBe(false);
+    expect(lowR2.blendedScore).toBe(76);
+    expect(lowR2.fallbackReason).toContain("R²");
+
+    const validBlend = blendRuleAndLearnedScore({
+      ruleScore: 70,
+      learnedScore: 90,
+      sampleCount: 12,
+      testMae: 8.2,
+      testR2: 0.58,
+      enforceGuardrails: true,
+    });
+    expect(validBlend.mlApplied).toBe(true);
+    expect(validBlend.empiricalWeight).toBeGreaterThan(0);
+    expect(validBlend.blendedScore).toBeGreaterThan(70);
+    expect(validBlend.blendedScore).toBeLessThan(90);
+  });
 });

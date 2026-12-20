@@ -974,6 +974,12 @@ export interface ValidatedMlModelArtifactInput {
     rmse: number;
     r2: number;
     classificationAccuracy: number;
+    testMae?: number;
+    testRmse?: number;
+    testR2?: number;
+    testClassificationAccuracy?: number;
+    trainSampleCount?: number;
+    testSampleCount?: number;
   };
   sampleCount: number;
 }
@@ -1080,6 +1086,9 @@ export function validateMlModelArtifactCreateInput(
     return { ok: false, error: "metrics değerleri geçerli sayılar olmalıdır." };
   }
 
+  const optFinite = (v: unknown): number | undefined =>
+    typeof v === "number" && Number.isFinite(v) ? v : undefined;
+
   const rawOrigin = trimmedStr(weightsObj.datasetOrigin);
   const datasetOrigin =
     rawOrigin === "validation_pairs" || rawOrigin === "mixed"
@@ -1118,8 +1127,84 @@ export function validateMlModelArtifactCreateInput(
         rmse,
         r2,
         classificationAccuracy,
+        ...(optFinite(metricsObj.testMae) !== undefined
+          ? { testMae: optFinite(metricsObj.testMae) }
+          : {}),
+        ...(optFinite(metricsObj.testRmse) !== undefined
+          ? { testRmse: optFinite(metricsObj.testRmse) }
+          : {}),
+        ...(optFinite(metricsObj.testR2) !== undefined
+          ? { testR2: optFinite(metricsObj.testR2) }
+          : {}),
+        ...(optFinite(metricsObj.testClassificationAccuracy) !== undefined
+          ? {
+              testClassificationAccuracy: optFinite(
+                metricsObj.testClassificationAccuracy
+              ),
+            }
+          : {}),
+        ...(optFinite(metricsObj.trainSampleCount) !== undefined
+          ? { trainSampleCount: Math.round(optFinite(metricsObj.trainSampleCount)!) }
+          : {}),
+        ...(optFinite(metricsObj.testSampleCount) !== undefined
+          ? { testSampleCount: Math.round(optFinite(metricsObj.testSampleCount)!) }
+          : {}),
       },
       sampleCount: Math.round(sampleCount),
+    },
+  };
+}
+
+export function validateMlTrainRequest(body: unknown): ValidationResult<{
+  modelKey: string;
+  exerciseId: ExerciseId;
+  testRatio: number;
+  l2Lambda: number;
+}> {
+  const obj = body === undefined || body === null ? {} : asObject(body);
+  if (!obj) {
+    return { ok: false, error: "Geçersiz ML eğitim isteği gövdesi." };
+  }
+
+  const modelKey =
+    trimmedStr(obj.modelKey).slice(0, 64) || "basketball_ft_ridge_v1";
+  if (!/^[a-zA-Z0-9_.:-]+$/.test(modelKey)) {
+    return { ok: false, error: "Geçersiz model anahtarı (modelKey)." };
+  }
+
+  const rawEx = trimmedStr(obj.exerciseId) || "basketball_ft";
+  if (!VALID_EXERCISES.has(rawEx as ExerciseId)) {
+    return { ok: false, error: "Geçersiz branş/egzersiz anahtarı." };
+  }
+
+  const rawTestRatio =
+    obj.testRatio !== undefined ? Number(obj.testRatio) : 0.25;
+  if (
+    !Number.isFinite(rawTestRatio) ||
+    rawTestRatio < 0.1 ||
+    rawTestRatio > 0.45
+  ) {
+    return {
+      ok: false,
+      error: "testRatio 0.10 ile 0.45 arasında olmalıdır.",
+    };
+  }
+
+  const rawLambda = obj.l2Lambda !== undefined ? Number(obj.l2Lambda) : 1.0;
+  if (!Number.isFinite(rawLambda) || rawLambda < 0.01 || rawLambda > 50) {
+    return {
+      ok: false,
+      error: "l2Lambda 0.01 ile 50 arasında olmalıdır.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      modelKey,
+      exerciseId: rawEx as ExerciseId,
+      testRatio: rawTestRatio,
+      l2Lambda: rawLambda,
     },
   };
 }

@@ -316,6 +316,12 @@ export interface MlModelArtifactMetricsPayload {
   rmse: number;
   r2: number;
   classificationAccuracy: number;
+  testMae?: number;
+  testRmse?: number;
+  testR2?: number;
+  testClassificationAccuracy?: number;
+  trainSampleCount?: number;
+  testSampleCount?: number;
 }
 
 export interface MlModelArtifactRecord {

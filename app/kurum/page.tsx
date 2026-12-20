@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { useEffect as useKurumMlEffect } from "react";
 import {
   Activity,
   ArrowRight,
@@ -13,11 +14,13 @@ import {
   Users,
 } from "lucide-react";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
+import { BASKETBALL_FT_ML_MODEL_KEY } from "@/lib/ml/biomechanicsModel";
 import type {
   AuditLogEntry,
   DemoRequestRecord,
   MemberStatus,
   MemberUser,
+  MlModelArtifactRecord,
   Organization,
   PlanTier,
   Team,
@@ -55,6 +58,11 @@ export default function KurumPage() {
   const [canViewDemoRequests, setCanViewDemoRequests] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [mlArtifact, setMlArtifact] = useState<MlModelArtifactRecord | null>(null);
+  const [mlLoaded, setMlLoaded] = useState(false);
+  const [mlTraining, setMlTraining] = useState(false);
+  const [mlMessage, setMlMessage] = useState<string | null>(null);
+  const [mlError, setMlError] = useState<string | null>(null);
 
   // Kurum ayar formu state'i
   const [orgName, setOrgName] = useState("");
@@ -199,6 +207,74 @@ export default function KurumPage() {
     }
     setStatusMsg("Üye rolü/durumu güncellendi.");
     await loadOrgData();
+  };
+
+  const canManageMl =
+    user?.role === "ORG_ADMIN" || user?.role === "COACH";
+
+  useKurumMlEffect(() => {
+    if (!canManageMl) return;
+    let active = true;
+    fetch(
+      `/api/ml/artifacts?modelKey=${encodeURIComponent(BASKETBALL_FT_ML_MODEL_KEY)}`,
+      { cache: "no-store" }
+    )
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as { artifact?: MlModelArtifactRecord | null };
+      })
+      .then((data) => {
+        if (!active) return;
+        setMlArtifact(data?.artifact ?? null);
+      })
+      .catch(() => {
+        if (!active) return;
+      })
+      .finally(() => {
+        if (active) setMlLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canManageMl]);
+
+  const handleTrainBasketballMl = async () => {
+    setMlTraining(true);
+    setMlMessage(null);
+    setMlError(null);
+    try {
+      const res = await fetch("/api/ml/train", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          modelKey: BASKETBALL_FT_ML_MODEL_KEY,
+          exerciseId: "basketball_ft",
+          testRatio: 0.25,
+          l2Lambda: 1.0,
+        }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        artifact?: MlModelArtifactRecord;
+        split?: { train: number; test: number; total: number };
+      };
+      if (!res.ok || !data.artifact) {
+        setMlError(data.error ?? "Model eğitimi tamamlanamadı.");
+        return;
+      }
+      setMlArtifact(data.artifact);
+      const splitInfo = data.split
+        ? ` (Eğitim: ${data.split.train}, Test: ${data.split.test})`
+        : "";
+      setMlMessage(
+        `Basketbol serbest atış ML modeli güncellendi: ${data.artifact.version}${splitInfo}.`
+      );
+      await loadOrgData();
+    } catch {
+      setMlError("Model eğitimi sırasında bağlantı hatası oluştu.");
+    } finally {
+      setMlTraining(false);
+    }
   };
 
   if (authLoading) {
@@ -632,6 +708,143 @@ export default function KurumPage() {
                 ))}
               </div>
             </div>
+
+            {canManageMl && (
+              <div className="rounded border border-slate-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
+                      Basketbol Serbest Atış ML Modeli (E-02)
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+                      Kuruma ait basketbol serbest atış oturumlarından Ridge &amp; Lojistik Regresyon ile eğitilen model metrikleri ve güvenlik eşiği durumu.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleTrainBasketballMl}
+                    disabled={mlTraining}
+                    className="inline-flex items-center gap-2 rounded bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <Activity className="h-3.5 w-3.5" />
+                    {mlTraining ? "Eğitiliyor..." : "Modeli Eğit / Güncelle"}
+                  </button>
+                </div>
+
+                {mlMessage && (
+                  <p className="mt-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300">
+                    {mlMessage}
+                  </p>
+                )}
+                {mlError && (
+                  <p className="mt-3 rounded border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+                    {mlError}
+                  </p>
+                )}
+
+                {!mlLoaded && !mlArtifact ? (
+                  <p className="mt-4 text-xs text-slate-500 dark:text-zinc-400">
+                    Kayıtlı model bilgileri yükleniyor...
+                  </p>
+                ) : mlArtifact ? (
+                  (() => {
+                    const effectiveTestMae =
+                      mlArtifact.metrics.testMae ?? mlArtifact.metrics.mae;
+                    const effectiveTestR2 =
+                      mlArtifact.metrics.testR2 ?? mlArtifact.metrics.r2;
+                    const effectiveTestAcc =
+                      mlArtifact.metrics.testClassificationAccuracy ??
+                      mlArtifact.metrics.classificationAccuracy;
+                    const gatesPass =
+                      mlArtifact.sampleCount >= 8 &&
+                      effectiveTestMae <= 18 &&
+                      effectiveTestR2 >= 0.2;
+
+                    return (
+                      <div className="mt-4 space-y-3">
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                          <div className="rounded border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-zinc-900/60">
+                            <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                              Sürüm &amp; Örnek
+                            </div>
+                            <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                              {mlArtifact.version}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                              Toplam {mlArtifact.sampleCount}
+                              {mlArtifact.metrics.trainSampleCount != null &&
+                              mlArtifact.metrics.testSampleCount != null
+                                ? ` (${mlArtifact.metrics.trainSampleCount} eğitim / ${mlArtifact.metrics.testSampleCount} test)`
+                                : ""}
+                            </div>
+                          </div>
+                          <div className="rounded border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-zinc-900/60">
+                            <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                              Test MAE / RMSE
+                            </div>
+                            <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                              {effectiveTestMae.toFixed(2)} /{" "}
+                              {(
+                                mlArtifact.metrics.testRmse ??
+                                mlArtifact.metrics.rmse
+                              ).toFixed(2)}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                              Eşik: MAE ≤ 18.0
+                            </div>
+                          </div>
+                          <div className="rounded border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-zinc-900/60">
+                            <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                              Test R²
+                            </div>
+                            <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                              {effectiveTestR2.toFixed(3)}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                              Eşik: R² ≥ 0.20
+                            </div>
+                          </div>
+                          <div className="rounded border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-zinc-900/60">
+                            <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                              İsabet Sınıflandırma
+                            </div>
+                            <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                              %{Math.round(effectiveTestAcc * 100)}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                              {new Date(mlArtifact.createdAtIso).toLocaleDateString("tr-TR")}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 px-3 py-2 text-xs dark:border-zinc-800">
+                          <span
+                            className={
+                              gatesPass
+                                ? "font-medium text-emerald-700 dark:text-emerald-300"
+                                : "font-medium text-amber-700 dark:text-amber-300"
+                            }
+                          >
+                            {gatesPass
+                              ? "Güvenlik eşikleri sağlandı — /analiz oturum özetinde kural skoruyla harmanlanıyor."
+                              : "Güvenlik eşiği sağlanamadı (örnek < 8, MAE > 18 veya R² < 0.20) — /analiz ekranında yalnız kural motoru kullanılır."}
+                          </span>
+                          {!mlArtifact.weights.hasFieldGroundTruth && (
+                            <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                              Saha yer-gerçeği (gonyometre/IMU) etiketi henüz yok
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <p className="mt-4 text-xs text-slate-500 dark:text-zinc-400">
+                    Henüz bu kurum için eğitilmiş bir basketbol serbest atış ML modeli bulunmuyor. En az 8 anlamlı oturum kaydedildikten sonra &quot;Modeli Eğit / Güncelle&quot; düğmesiyle başlatabilirsiniz.
+                  </p>
+                )}
+              </div>
+            )}
 
             {isAdmin && canViewDemoRequests && (
               <div className="rounded border border-slate-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#18181B]">

@@ -33,11 +33,19 @@ import { useScreenWakeLock } from "@/hooks/useScreenWakeLock";
 import { useSpeechFeedback } from "@/hooks/useSpeechFeedback";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST, EXERCISES, isValidExerciseId } from "@/lib/exercises";
+import {
+  artifactToTrainedModel,
+  BASKETBALL_FT_ML_MODEL_KEY,
+  extractSessionKinematicFeatures,
+  predictWithBiomechanicsModel,
+} from "@/lib/ml/biomechanicsModel";
 import { isShootingExerciseId } from "@/lib/sessionContextLabels";
 import { isStrengthExerciseId } from "@/lib/strengthMovementEngine";
+import { blendRuleAndLearnedScore } from "@/lib/xaiScore";
 import type {
   CalibrationProfileRecord,
   ExerciseId,
+  MlModelArtifactRecord,
   RosterAthlete,
   ShotOutcome,
   StressProtocol,
@@ -81,6 +89,42 @@ export function AnalysisStudioClient() {
   );
   const [completedAssignmentNotice, setCompletedAssignmentNotice] =
     useState<CompletedAssignmentNotice | null>(null);
+  const [mlArtifact, setMlArtifact] = useState<MlModelArtifactRecord | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (!authenticated || selectedExercise !== "basketball_ft") {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/ml/artifacts?modelKey=${encodeURIComponent(
+            BASKETBALL_FT_ML_MODEL_KEY
+          )}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) {
+          if (!cancelled) setMlArtifact(null);
+          return;
+        }
+        const json = (await res.json()) as {
+          artifact?: MlModelArtifactRecord | null;
+        };
+        if (!cancelled) {
+          setMlArtifact(json.artifact ?? null);
+        }
+      } catch {
+        if (!cancelled) setMlArtifact(null);
+      }
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [authenticated, organization?.id, selectedExercise]);
 
   useEffect(() => {
     if (!authenticated || !selectedAthleteId) {
@@ -330,6 +374,36 @@ export function AnalysisStudioClient() {
 
   const isMadeShotCalmMode =
     isShootingExerciseId(selectedExercise) && shotOutcome === "isabet";
+
+  const activeMlArtifact =
+    authenticated &&
+    selectedExercise === "basketball_ft" &&
+    mlArtifact?.modelKey === BASKETBALL_FT_ML_MODEL_KEY
+      ? mlArtifact
+      : null;
+
+  const lastSummaryMlEvaluation = useMemo(() => {
+    if (!lastSummary || lastSummary.exerciseId !== "basketball_ft" || !activeMlArtifact) {
+      return null;
+    }
+    const trainedModel = artifactToTrainedModel(activeMlArtifact);
+    if (!trainedModel) return null;
+    const features = extractSessionKinematicFeatures(lastSummary);
+    const prediction = predictWithBiomechanicsModel(trainedModel, features);
+    const blended = blendRuleAndLearnedScore({
+      ruleScore: lastSummary.formScore,
+      learnedScore: prediction.predictedScore,
+      sampleCount: activeMlArtifact.sampleCount,
+      testMae: activeMlArtifact.metrics.testMae,
+      testR2: activeMlArtifact.metrics.testR2,
+      enforceGuardrails: true,
+    });
+    return {
+      artifact: activeMlArtifact,
+      prediction,
+      blended,
+    };
+  }, [activeMlArtifact, lastSummary]);
 
   const [fieldNoteText, setFieldNoteText] = useState("");
   const [fieldNoteSaving, setFieldNoteSaving] = useState(false);
@@ -1334,6 +1408,30 @@ export function AnalysisStudioClient() {
                     ? ` (toplam ${activeWindowInfo.totalDurationSec.toFixed(1)} sn videoda boş/bekleme kareleri hariç tutuldu)`
                     : " (tüm kareler aktif)"}
                 </p>
+              )}
+              {lastSummaryMlEvaluation && (
+                <div className="mt-2.5 rounded-md border border-slate-200 bg-white/80 p-3 text-xs dark:border-zinc-700 dark:bg-zinc-900/70">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900 dark:text-zinc-100">
+                      Öğrenen ML / XAI Değerlendirmesi ({lastSummaryMlEvaluation.artifact.version})
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                      Harmanlanmış: {lastSummaryMlEvaluation.blended.blendedScore} / 100 • ML:{" "}
+                      {lastSummaryMlEvaluation.prediction.predictedScore} • Risk: %
+                      {Math.round(lastSummaryMlEvaluation.prediction.faultRiskProb * 100)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-600 dark:text-zinc-300">
+                    {lastSummaryMlEvaluation.blended.mlApplied
+                      ? `Kural (%${Math.round(
+                          lastSummaryMlEvaluation.blended.syntheticPriorWeight * 100
+                        )}) + ML (%${Math.round(
+                          lastSummaryMlEvaluation.blended.empiricalWeight * 100
+                        )}) aktif.`
+                      : lastSummaryMlEvaluation.blended.fallbackReason}{" "}
+                    {lastSummaryMlEvaluation.prediction.explanationTr}
+                  </p>
+                </div>
               )}
             </div>
           )}
