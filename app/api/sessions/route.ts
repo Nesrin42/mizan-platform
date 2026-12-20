@@ -15,12 +15,20 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const athleteId = url.searchParams.get("athleteId") || undefined;
 
-  const sessions = await listSessionsForOrg(
-    guard.ctx.organization.id,
-    guard.ctx.user,
-    athleteId
-  );
-  return NextResponse.json({ sessions });
+  try {
+    const sessions = await listSessionsForOrg(
+      guard.ctx.organization.id,
+      guard.ctx.user,
+      athleteId
+    );
+    return NextResponse.json({ sessions });
+  } catch (err) {
+    console.error("[API Sessions GET] Listeleme hatası:", err);
+    return jsonError(
+      "Sunucu hatası oluştu. Lütfen daha sonra tekrar deneyin.",
+      500
+    );
+  }
 }
 
 export async function POST(req: Request) {
@@ -53,22 +61,30 @@ export async function POST(req: Request) {
     return jsonError(parsed.error, 400);
   }
 
-  const result = await createSessionForOrg(
-    guard.ctx.organization.id,
-    guard.ctx.user,
-    parsed.data
-  );
-  if (!result.ok) {
-    return jsonError(result.error, result.status ?? 400);
-  }
+  try {
+    const result = await createSessionForOrg(
+      guard.ctx.organization.id,
+      guard.ctx.user,
+      parsed.data
+    );
+    if (!result.ok) {
+      return jsonError(result.error, result.status ?? 400);
+    }
 
-  return NextResponse.json(
-    {
-      session: result.session,
-      ...(result.completedAssignment
-        ? { completedAssignment: result.completedAssignment }
-        : {}),
-    },
-    { status: 201 }
-  );
+    return NextResponse.json(
+      {
+        session: result.session,
+        ...(result.completedAssignment
+          ? { completedAssignment: result.completedAssignment }
+          : {}),
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    console.error("[API Sessions POST] Kayıt hatası:", err);
+    return jsonError(
+      "Sunucu hatası oluştu. Lütfen daha sonra tekrar deneyin.",
+      500
+    );
+  }
 }

@@ -22,8 +22,16 @@ export async function GET() {
     );
   }
 
-  const requests = await listDemoRequests();
-  return NextResponse.json({ count: requests.length, requests });
+  try {
+    const requests = await listDemoRequests();
+    return NextResponse.json({ count: requests.length, requests });
+  } catch (err) {
+    console.error("[API Demo GET] Veritabanı hatası:", err);
+    return jsonError(
+      "Sunucu hatası oluştu. Lütfen daha sonra tekrar deneyin.",
+      500
+    );
+  }
 }
 
 export async function POST(req: Request) {
@@ -63,6 +71,14 @@ export async function POST(req: Request) {
     return jsonError(parsed.error, 400);
   }
 
-  const record = await createDemoRequestRecord(parsed.data);
-  return NextResponse.json({ request: record }, { status: 201 });
+  try {
+    const record = await createDemoRequestRecord(parsed.data);
+    return NextResponse.json({ request: record }, { status: 201 });
+  } catch (err) {
+    console.error("[API Demo POST] Kayıt hatası:", err);
+    return jsonError(
+      "Sunucu hatası oluştu. Lütfen daha sonra tekrar deneyin.",
+      500
+    );
+  }
 }

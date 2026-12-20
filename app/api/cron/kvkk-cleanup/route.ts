@@ -29,18 +29,26 @@ function verifyCronSecret(req: Request): NextResponse | null {
   return null;
 }
 
-export async function GET(req: Request) {
+async function handleKvkkCleanup(req: Request) {
   const denied = verifyCronSecret(req);
   if (denied) return denied;
 
-  const summary = await cleanupExpiredRetentionRecords();
-  return NextResponse.json({ ok: true, ...summary });
+  try {
+    const summary = await cleanupExpiredRetentionRecords();
+    return NextResponse.json({ ok: true, ...summary });
+  } catch (err) {
+    console.error("[CRON] KVKK temizleme hatası:", err);
+    return jsonError(
+      "Sunucu hatası oluştu. Lütfen daha sonra tekrar deneyin.",
+      500
+    );
+  }
+}
+
+export async function GET(req: Request) {
+  return handleKvkkCleanup(req);
 }
 
 export async function POST(req: Request) {
-  const denied = verifyCronSecret(req);
-  if (denied) return denied;
-
-  const summary = await cleanupExpiredRetentionRecords();
-  return NextResponse.json({ ok: true, ...summary });
+  return handleKvkkCleanup(req);
 }
