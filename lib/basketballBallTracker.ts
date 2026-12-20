@@ -34,6 +34,7 @@ export interface ShotAnalysisSummary {
   outcome: ShotVerificationOutcome;
   outcomeLabel: "İsabet" | "İsabet Yok" | "Doğrulanamadı";
   pointCount: number;
+  trajectory?: BallTrajectoryPoint[];
   startedAtMs: number;
   endedAtMs: number;
 }
@@ -152,20 +153,12 @@ export function detectOrangeBasketballBlob(
   };
 }
 
-export function detectBasketballFrame(
-  input: {
-    rgba: Uint8ClampedArray;
-    width: number;
-    height: number;
-    prevLuma?: Uint8ClampedArray | null;
-    currentLumaOut?: Uint8ClampedArray;
-    dtMs?: number;
-    tracker: BasketballTrackerState;
-    landmarks?: PoseLandmark[];
-    activeSide?: "left" | "right";
-  },
-  detector: BasketballDetectorService = defaultBasketballDetectorService
-): BasketballDetectionFrameResult {
+export function buildDetectorHintsFromLandmarks(input: {
+  tracker: BasketballTrackerState;
+  landmarks?: PoseLandmark[];
+  activeSide?: "left" | "right";
+  dtMs?: number;
+}): BallDetectorHints {
   const { landmarks, activeSide = "right", tracker, dtMs = 33 } = input;
   const wristIdx = activeSide === "left" ? 15 : 16;
   const otherWristIdx = activeSide === "left" ? 16 : 15;
@@ -193,7 +186,7 @@ export function detectBasketballFrame(
         }
       : null;
 
-  const hints: BallDetectorHints = {
+  return {
     wrist: wrist ? { x: wrist.x, y: wrist.y } : undefined,
     otherWrist: otherWrist ? { x: otherWrist.x, y: otherWrist.y } : undefined,
     shoulder: shoulder ? { x: shoulder.x, y: shoulder.y } : undefined,
@@ -212,6 +205,28 @@ export function detectBasketballFrame(
     }),
     inFlight: tracker.status === "in_flight",
   };
+}
+
+export function detectBasketballFrame(
+  input: {
+    rgba: Uint8ClampedArray;
+    width: number;
+    height: number;
+    prevLuma?: Uint8ClampedArray | null;
+    currentLumaOut?: Uint8ClampedArray;
+    dtMs?: number;
+    tracker: BasketballTrackerState;
+    landmarks?: PoseLandmark[];
+    activeSide?: "left" | "right";
+  },
+  detector: BasketballDetectorService = defaultBasketballDetectorService
+): BasketballDetectionFrameResult {
+  const hints = buildDetectorHintsFromLandmarks({
+    tracker: input.tracker,
+    landmarks: input.landmarks,
+    activeSide: input.activeSide,
+    dtMs: input.dtMs,
+  });
 
   return detector.detect({
     rgba: input.rgba,
@@ -219,7 +234,7 @@ export function detectBasketballFrame(
     height: input.height,
     prevLuma: input.prevLuma,
     currentLumaOut: input.currentLumaOut,
-    dtMs,
+    dtMs: input.dtMs,
     hints,
   });
 }
@@ -371,6 +386,7 @@ function finalizeShot(
     outcome: verification.outcome,
     outcomeLabel: verification.outcomeLabel,
     pointCount: traj.length,
+    trajectory: [...traj],
     startedAtMs: startPoint.tMs,
     endedAtMs: endTimeMs,
   };

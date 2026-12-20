@@ -15,12 +15,23 @@ import {
   type PoseStateContext,
 } from "@/lib/biomechanics";
 import {
+  buildDetectorHintsFromLandmarks,
   createInitialBasketballTrackerState,
-  detectBasketballFrame,
   drawBasketballTrackerOverlay,
   updateBasketballTracker,
   type BasketballTrackerState,
 } from "@/lib/basketballBallTracker";
+import {
+  AdaptivePerformanceController,
+  type PerformanceTelemetry,
+} from "@/lib/adaptivePerformance";
+import { BallDetectorWorkerClient } from "@/lib/ballDetectorWorkerClient";
+import {
+  BasketballShotReportAccumulator,
+  type BasketballWorkoutSummaryReport,
+  type ShotBiomechanicsReport,
+} from "@/lib/dualModeBasketballPipeline";
+import { createFrameSource, type FrameSource } from "@/lib/frameSource";
 import type { LiveSkeleton3DPayload } from "@/components/Skeleton3DViewer";
 import {
   compareSessionFramesWithCalibration,
@@ -72,6 +83,20 @@ const SKELETON_SAMPLE_INTERVAL_MS = 100;
 
 function round3(n: number): number {
   return Math.round(n * 1000) / 1000;
+}
+
+function isVideoAtEnd(video: HTMLVideoElement): boolean {
+  return (
+    video.ended ||
+    (Number.isFinite(video.duration) &&
+      video.duration > 0 &&
+      video.currentTime >= video.duration - 0.05)
+  );
+}
+
+function isVideoMidPaused(video: HTMLVideoElement | null): boolean {
+  if (!video) return false;
+  return video.paused && !isVideoAtEnd(video) && video.currentTime > 0;
 }
 
 interface SessionTelemetryAccumulator {
@@ -161,11 +186,17 @@ export function usePoseAnalysis({
   const [videoObjectUrl, setVideoObjectUrl] = useState<string | null>(null);
   const [videoFileName, setVideoFileName] = useState<string | null>(null);
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+  const [isVideoPaused, setIsVideoPaused] = useState(false);
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
   const [playbackRate, setPlaybackRate] = useState<0.5 | 1>(1);
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const isAnalyzingRef = useRef(false);
+  const setAnalyzingState = useCallback((next: boolean) => {
+    isAnalyzingRef.current = next;
+    setIsAnalyzing(next);
+  }, []);
   const [isModelLoading, setIsModelLoading] = useState(false);
   const [poseDetected, setPoseDetected] = useState(false);
   const [outOfFrameWarning, setOutOfFrameWarning] = useState(false);
@@ -177,6 +208,12 @@ export function usePoseAnalysis({
   const [lastSummary, setLastSummary] = useState<WorkoutSession | null>(null);
   const [dtwComparison, setDtwComparison] =
     useState<DtwReferenceComparison | null>(null);
+  const [shotReports, setShotReports] = useState<ShotBiomechanicsReport[]>([]);
+  const [workoutReport, setWorkoutReport] =
+    useState<BasketballWorkoutSummaryReport | null>(null);
+  const [perfTelemetry, setPerfTelemetry] = useState<PerformanceTelemetry>(() =>
+    new AdaptivePerformanceController().getTelemetry()
+  );
   const [activeSide, setActiveSide] = useState<"left" | "right">("right");
   const [metrics, setMetrics] = useState<JointMetricReading[]>(() =>
     buildIdleMetrics(exerciseId, calibrationProfile)
@@ -232,9 +269,14 @@ export function usePoseAnalysis({
     createInitialBasketballTrackerState()
   );
   const ballSampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const ballPrevLumaRef = useRef<Uint8ClampedArray | null>(null);
-  const ballCurLumaRef = useRef<Uint8ClampedArray | null>(null);
-  const ballHasPrevLumaRef = useRef<boolean>(false);
+  const ballWorkerClientRef = useRef<BallDetectorWorkerClient | null>(null);
+  const frameSourceRef = useRef<FrameSource | null>(null);
+  const perfControllerRef = useRef<AdaptivePerformanceController>(
+    new AdaptivePerformanceController()
+  );
+  const shotAccumulatorRef = useRef<BasketballShotReportAccumulator>(
+    new BasketballShotReportAccumulator()
+  );
   const ballLastFrameMsRef = useRef<number>(0);
   const skeletonRecorderRef = useRef<{
     lastSampleMs: number;
@@ -353,9 +395,15 @@ export function usePoseAnalysis({
       cameraYawRef.current = undefined;
       setCameraAngleGuide(null);
       ballTrackerRef.current = createInitialBasketballTrackerState();
-      ballHasPrevLumaRef.current = false;
+      ballWorkerClientRef.current?.resetHistory();
+      shotAccumulatorRef.current.reset();
+      perfControllerRef.current.reset();
+      frameSourceRef.current?.resetClock();
       ballLastFrameMsRef.current = 0;
       setBallTracker(ballTrackerRef.current);
+      setShotReports([]);
+      setWorkoutReport(null);
+      setPerfTelemetry(perfControllerRef.current.getTelemetry());
       setDtwComparison(null);
       setLastSummary(null);
       emitLivePose(null);
@@ -378,6 +426,7 @@ export function usePoseAnalysis({
     setVideoCurrentTime(0);
     setVideoDuration(0);
     setIsVideoPlaying(false);
+    setIsVideoPaused(false);
   }, []);
 
   const stopMediaTracks = useCallback((clearVideoSrc = false) => {
@@ -621,9 +670,12 @@ export function usePoseAnalysis({
       activeVideoDurationMsRef.current = 0;
       videoFramesRef.current = [];
       prevVideoWristRef.current = null;
-      setIsAnalyzing(false);
+      setAnalyzingState(false);
       setIsModelLoading(false);
       setIsVideoPlaying(false);
+      setIsVideoPaused(
+        sourceModeRef.current === "video" && isVideoMidPaused(videoRef.current)
+      );
       setPoseDetected(false);
       setOutOfFrameWarning(false);
       branchSamplesRef.current = [];
@@ -648,9 +700,21 @@ export function usePoseAnalysis({
           predictedArc: [],
         };
       }
-      ballHasPrevLumaRef.current = false;
+      ballWorkerClientRef.current?.resetHistory();
       ballLastFrameMsRef.current = 0;
       setBallTracker(ballTrackerRef.current);
+      setShotReports([...shotAccumulatorRef.current.getShots()]);
+      setWorkoutReport(
+        shotAccumulatorRef.current.buildSummaryReport(
+          sourceModeRef.current,
+          ballTrackerRef.current,
+          perfControllerRef.current.getTelemetry()
+        )
+      );
+      ballWorkerClientRef.current?.dispose();
+      ballWorkerClientRef.current = null;
+      frameSourceRef.current?.release();
+      frameSourceRef.current = null;
       if (!hadValidPose) {
         emitLivePose(null);
       }
@@ -659,7 +723,7 @@ export function usePoseAnalysis({
         prev === "denied" || prev === "unsupported" ? prev : null
       );
     },
-    [emitLivePose, exerciseId, isAnalyzing, onSessionComplete, pushLog, stopMediaTracks]
+    [emitLivePose, exerciseId, isAnalyzing, onSessionComplete, pushLog, setAnalyzingState, stopMediaTracks]
   );
 
   useEffect(() => {
@@ -672,9 +736,10 @@ export function usePoseAnalysis({
         videoObjectUrlRef.current = null;
       }
       ballSampleCanvasRef.current = null;
-      ballPrevLumaRef.current = null;
-      ballCurLumaRef.current = null;
-      ballHasPrevLumaRef.current = false;
+      ballWorkerClientRef.current?.dispose();
+      ballWorkerClientRef.current = null;
+      frameSourceRef.current?.release();
+      frameSourceRef.current = null;
     };
   }, [stopMediaTracks]);
 
@@ -689,6 +754,20 @@ export function usePoseAnalysis({
     fpsWindowStartRef.current = performance.now();
     frameCountRef.current = 0;
 
+    if (videoRef.current) {
+      frameSourceRef.current?.release();
+      frameSourceRef.current = createFrameSource(
+        sourceModeRef.current,
+        videoRef.current
+      );
+    }
+    if (exerciseId === "basketball_ft" && !ballWorkerClientRef.current) {
+      ballWorkerClientRef.current = new BallDetectorWorkerClient(true);
+    }
+    perfControllerRef.current.setWorkerEnabled(
+      Boolean(ballWorkerClientRef.current?.isWorkerActive())
+    );
+
     const loop = (now: number) => {
       const video = videoRef.current;
       const canvas = canvasRef.current;
@@ -700,30 +779,25 @@ export function usePoseAnalysis({
       }
 
       const isVideoMode = sourceModeRef.current === "video";
+      if (!frameSourceRef.current || frameSourceRef.current.mode !== sourceModeRef.current) {
+        frameSourceRef.current?.release();
+        frameSourceRef.current = createFrameSource(sourceModeRef.current, video);
+      }
+
+      const frameSample = frameSourceRef.current.pollFrame(now);
       const canProcessFrame =
-        video.readyState >= 2 &&
-        video.videoWidth > 0 &&
-        video.videoHeight > 0 &&
-        (!isVideoMode || !video.seeking) &&
-        video.currentTime !== lastVideoTimeRef.current;
+        frameSample !== null &&
+        perfControllerRef.current.shouldProcessFrame(now);
 
-      if (canProcessFrame) {
-        const prevVideoTime = lastVideoTimeRef.current;
+      if (canProcessFrame && frameSample) {
+        const procStartMs = performance.now();
         lastVideoTimeRef.current = video.currentTime;
-
-        let evalTimestampMs = now;
+        const evalTimestampMs = frameSample.timestampMs;
         if (isVideoMode) {
-          const rawDeltaSec =
-            prevVideoTime >= 0 ? video.currentTime - prevVideoTime : 0;
-          const isNormalForwardStep = rawDeltaSec > 0 && rawDeltaSec <= 0.5;
-          const stepMs = isNormalForwardStep
-            ? Math.max(1, Math.round(rawDeltaSec * 1000))
-            : 16;
-          evalClockMsRef.current += stepMs;
-          if (isNormalForwardStep) {
-            activeVideoDurationMsRef.current += stepMs;
-          }
-          evalTimestampMs = evalClockMsRef.current;
+          activeVideoDurationMsRef.current =
+            frameSample.videoTimeSec > 0
+              ? Math.round(frameSample.videoTimeSec * 1000)
+              : activeVideoDurationMsRef.current;
         }
 
         // Canvas boyutunu gerçek video çözünürlüğüyle birebir eşitle
@@ -750,8 +824,9 @@ export function usePoseAnalysis({
             if (isVideoMode) {
               video.pause();
             }
-            setIsAnalyzing(false);
+            setAnalyzingState(false);
             setIsVideoPlaying(false);
+            setIsVideoPaused(false);
             setErrorMessage(
               "Video karesi çözümlenemedi. Lütfen uyumlu bir MP4, WebM veya MOV dosyası deneyin."
             );
@@ -819,8 +894,9 @@ export function usePoseAnalysis({
               hasValidPoseRef.current = false;
               branchSamplesRef.current = [];
               setLastSummary(null);
-              setIsAnalyzing(false);
+              setAnalyzingState(false);
               setIsVideoPlaying(false);
+              setIsVideoPaused(false);
               setPoseDetected(false);
               setErrorMessage(liveGate.message);
               pushLog(liveGate.message, "warning");
@@ -838,30 +914,37 @@ export function usePoseAnalysis({
               cameraYawRef.current = nextAngleGuide.estimatedYawDeg;
             }
 
-            // Basketbol serbest atışta çok özellikli top algılama, örtülme takibi ve şut analizi
+            // Basketbol serbest atışta çift modlu Web Worker + çok özellikli top algılama ve şut analizi
             if (exerciseId === "basketball_ft") {
-              const sampleW = 160;
-              const sampleH = 90;
+              const perfSnapshot = perfControllerRef.current.getTelemetry();
+              const sampleW = perfSnapshot.sampleWidth;
+              const sampleH = perfSnapshot.sampleHeight;
               let sampleCanvas = ballSampleCanvasRef.current;
               if (!sampleCanvas && typeof document !== "undefined") {
                 sampleCanvas = document.createElement("canvas");
-                sampleCanvas.width = sampleW;
-                sampleCanvas.height = sampleH;
                 ballSampleCanvasRef.current = sampleCanvas;
               }
-              if (
-                !ballPrevLumaRef.current ||
-                ballPrevLumaRef.current.length !== sampleW * sampleH
-              ) {
-                ballPrevLumaRef.current = new Uint8ClampedArray(sampleW * sampleH);
-                ballCurLumaRef.current = new Uint8ClampedArray(sampleW * sampleH);
-                ballHasPrevLumaRef.current = false;
+              if (sampleCanvas) {
+                if (sampleCanvas.width !== sampleW || sampleCanvas.height !== sampleH) {
+                  sampleCanvas.width = sampleW;
+                  sampleCanvas.height = sampleH;
+                }
+              }
+              if (!ballWorkerClientRef.current) {
+                ballWorkerClientRef.current = new BallDetectorWorkerClient(true);
+                perfControllerRef.current.setWorkerEnabled(
+                  ballWorkerClientRef.current.isWorkerActive()
+                );
               }
 
               let detectedBall = null;
               let frameMeta:
                 | {
-                    hoop: ReturnType<typeof detectBasketballFrame>["hoop"];
+                    hoop: NonNullable<
+                      ReturnType<
+                        BallDetectorWorkerClient["submitOrDetectSync"]
+                      >["result"]
+                    >["hoop"];
                     cameraMotionLevel: number;
                   }
                 | undefined;
@@ -877,28 +960,26 @@ export function usePoseAnalysis({
                     ballLastFrameMsRef.current > 0
                       ? Math.max(8, evalTimestampMs - ballLastFrameMsRef.current)
                       : 33;
-                  const detResult = detectBasketballFrame({
-                    rgba: imgData.data,
-                    width: sampleW,
-                    height: sampleH,
-                    prevLuma: ballHasPrevLumaRef.current
-                      ? ballPrevLumaRef.current
-                      : null,
-                    currentLumaOut: ballCurLumaRef.current ?? undefined,
-                    dtMs,
+                  const hints = buildDetectorHintsFromLandmarks({
                     tracker: ballTrackerRef.current,
                     landmarks,
                     activeSide: evalResult.activeSide,
+                    dtMs,
                   });
-                  detectedBall = detResult.ball;
-                  frameMeta = {
-                    hoop: detResult.hoop,
-                    cameraMotionLevel: detResult.cameraMotionLevel,
-                  };
-                  const prevBuf = ballPrevLumaRef.current;
-                  ballPrevLumaRef.current = ballCurLumaRef.current;
-                  ballCurLumaRef.current = prevBuf;
-                  ballHasPrevLumaRef.current = true;
+                  const workerRes = ballWorkerClientRef.current.submitOrDetectSync({
+                    rgba: imgData.data,
+                    width: sampleW,
+                    height: sampleH,
+                    dtMs,
+                    hints,
+                  });
+                  if (workerRes.result) {
+                    detectedBall = workerRes.result.ball;
+                    frameMeta = {
+                      hoop: workerRes.result.hoop,
+                      cameraMotionLevel: workerRes.result.cameraMotionLevel,
+                    };
+                  }
                   ballLastFrameMsRef.current = evalTimestampMs;
                 }
               }
@@ -910,6 +991,26 @@ export function usePoseAnalysis({
                 evalResult.activeSide,
                 evalTimestampMs,
                 frameMeta
+              );
+
+              const hasWorld3D = Boolean(
+                result.worldLandmarks?.[0]?.length === 33
+              );
+              const wristLiftDelta =
+                activeShoulderLm && activeWristLm
+                  ? activeShoulderLm.y - activeWristLm.y
+                  : null;
+              shotAccumulatorRef.current.recordFrame({
+                mode: sourceModeRef.current,
+                tracker: ballTrackerRef.current,
+                metrics: evalResult.metrics,
+                torsoTiltDeg,
+                wristAboveShoulderDelta: wristLiftDelta,
+                hasWorldLandmarks: hasWorld3D,
+                cameraAngleGuide: nextAngleGuide,
+              });
+              perfControllerRef.current.setTrackingLossEvents(
+                shotAccumulatorRef.current.getTrackingLossEvents()
               );
             }
 
@@ -1045,15 +1146,18 @@ export function usePoseAnalysis({
                 }
               }
 
-              if (videoFramesRef.current.length < 5400) {
-                videoFramesRef.current.push({
-                  timeSec,
-                  primaryAngle: evalResult.metrics[0]?.angle ?? 0,
-                  wristSpeedNorm,
-                  score: evalResult.instantScore,
-                  metricAngles,
-                });
+              if (videoFramesRef.current.length >= 3600) {
+                videoFramesRef.current = videoFramesRef.current.filter(
+                  (_, idx) => idx % 2 === 0
+                );
               }
+              videoFramesRef.current.push({
+                timeSec,
+                primaryAngle: evalResult.metrics[0]?.angle ?? 0,
+                wristSpeedNorm,
+                score: evalResult.instantScore,
+                metricAngles,
+              });
             }
 
             drawSkeletonOverlay(
@@ -1119,7 +1223,9 @@ export function usePoseAnalysis({
               }
               if (exerciseId === "basketball_ft") {
                 setBallTracker(ballTrackerRef.current);
+                setShotReports([...shotAccumulatorRef.current.getShots()]);
               }
+              setPerfTelemetry(perfControllerRef.current.getTelemetry());
               setValidHoldSeconds(
                 Math.floor(evalResult.nextContext.holdValidSeconds)
               );
@@ -1189,9 +1295,16 @@ export function usePoseAnalysis({
           }
         }
 
+        perfControllerRef.current.recordFrameProcessed(
+          now,
+          performance.now() - procStartMs
+        );
         frameCountRef.current += 1;
         if (now - fpsWindowStartRef.current >= 1000) {
-          setFps(frameCountRef.current);
+          const measuredFps = frameCountRef.current;
+          setFps(measuredFps);
+          perfControllerRef.current.setMeasuredFps(measuredFps);
+          setPerfTelemetry(perfControllerRef.current.getTelemetry());
           frameCountRef.current = 0;
           fpsWindowStartRef.current = now;
         }
@@ -1201,7 +1314,7 @@ export function usePoseAnalysis({
     };
 
     rafRef.current = requestAnimationFrame(loop);
-  }, [emitLivePose, exerciseId, pushLog, stopMediaTracks]);
+  }, [emitLivePose, exerciseId, pushLog, setAnalyzingState, stopMediaTracks]);
 
   const resetSessionMetrics = useCallback(() => {
     poseContextRef.current = createInitialPoseContext();
@@ -1233,9 +1346,15 @@ export function usePoseAnalysis({
     cameraYawRef.current = undefined;
     setCameraAngleGuide(null);
     ballTrackerRef.current = createInitialBasketballTrackerState();
-    ballHasPrevLumaRef.current = false;
+    ballWorkerClientRef.current?.resetHistory();
+    shotAccumulatorRef.current.reset();
+    perfControllerRef.current.reset();
+    frameSourceRef.current?.resetClock();
     ballLastFrameMsRef.current = 0;
     setBallTracker(ballTrackerRef.current);
+    setShotReports([]);
+    setWorkoutReport(null);
+    setPerfTelemetry(perfControllerRef.current.getTelemetry());
     setDtwComparison(null);
     setLastSummary(null);
     emitLivePose(null);
@@ -1297,15 +1416,18 @@ export function usePoseAnalysis({
       setErrorMessage(null);
       resetSessionMetrics();
 
+      const atEnd = isVideoAtEnd(video);
       if (video.src !== url) {
         video.srcObject = null;
         video.src = url;
         video.playbackRate = playbackRateRef.current;
         video.load();
-      } else if (restartFromBeginning) {
+        setIsVideoPaused(false);
+      } else if (restartFromBeginning || atEnd) {
         video.pause();
         video.currentTime = 0;
         setVideoCurrentTime(0);
+        setIsVideoPaused(false);
       }
 
       setIsModelLoading(true);
@@ -1326,8 +1448,9 @@ export function usePoseAnalysis({
           return;
         }
         setIsModelLoading(false);
-        setIsAnalyzing(false);
+        setAnalyzingState(false);
         setIsVideoPlaying(false);
+        setIsVideoPaused(false);
         if (err instanceof Error && err.message === "VIDEO_PLAYBACK_ERROR") {
           setErrorMessage(
             "Video dosyası tarayıcıda oynatılamadı. Desteklenen bir biçim/kodek (MP4 H.264, WebM veya uyumlu MOV) seçin."
@@ -1348,7 +1471,7 @@ export function usePoseAnalysis({
       }
 
       setIsModelLoading(false);
-      setIsAnalyzing(true);
+      setAnalyzingState(true);
       pushLog(
         `${EXERCISES[exerciseId].label} için video iskelet analizi başlatıldı.`,
         "success"
@@ -1362,20 +1485,66 @@ export function usePoseAnalysis({
       try {
         await video.play();
         setIsVideoPlaying(true);
+        setIsVideoPaused(false);
       } catch {
         setIsVideoPlaying(false);
+        setIsVideoPaused(isVideoMidPaused(video));
         pushLog(
           "Video oynatma bekleniyor. Oynat düğmesiyle analize devam edebilirsiniz.",
           "info"
         );
       }
     },
-    [exerciseId, pushLog, resetSessionMetrics, startPoseLoop, waitForVideoReady]
+    [exerciseId, pushLog, resetSessionMetrics, setAnalyzingState, startPoseLoop, waitForVideoReady]
   );
+
+  const toggleVideoPlayPause = useCallback(async () => {
+    const video = videoRef.current;
+    if (sourceModeRef.current !== "video" || !video || !videoObjectUrlRef.current) {
+      return;
+    }
+    if (!isAnalyzingRef.current) {
+      await startVideoAnalysis(isVideoAtEnd(video) || video.currentTime <= 0);
+      return;
+    }
+    if (video.paused || video.ended) {
+      if (isVideoAtEnd(video)) {
+        resetSessionMetrics();
+        video.currentTime = 0;
+        setVideoCurrentTime(0);
+      }
+      video.playbackRate = playbackRateRef.current;
+      try {
+        await video.play();
+        setIsVideoPlaying(true);
+        setIsVideoPaused(false);
+      } catch {
+        setErrorMessage(
+          "Video oynatılamadı. Desteklenen bir biçim/kodek (MP4, WebM, MOV) seçtiğinizden emin olun."
+        );
+      }
+    } else {
+      video.pause();
+      setIsVideoPlaying(false);
+      setIsVideoPaused(!isVideoAtEnd(video) && video.currentTime > 0);
+    }
+  }, [resetSessionMetrics, startVideoAnalysis]);
+
+  const restartVideoAnalysis = useCallback(async () => {
+    if (sourceModeRef.current !== "video") return;
+    await startVideoAnalysis(true);
+  }, [startVideoAnalysis]);
 
   const startAnalysis = useCallback(async () => {
     if (sourceModeRef.current === "video") {
-      await startVideoAnalysis(true);
+      const video = videoRef.current;
+      if (isAnalyzingRef.current && video && isVideoMidPaused(video)) {
+        await toggleVideoPlayPause();
+        return;
+      }
+      const shouldRestartFromZero =
+        !video || isVideoAtEnd(video) || video.currentTime <= 0;
+      await startVideoAnalysis(shouldRestartFromZero);
       return;
     }
 
@@ -1459,7 +1628,7 @@ export function usePoseAnalysis({
     }
 
     setIsModelLoading(false);
-    setIsAnalyzing(true);
+    setAnalyzingState(true);
     pushLog(
       `${EXERCISES[exerciseId].label} için canlı iskelet takibi başlatıldı.`,
       "success"
@@ -1473,10 +1642,12 @@ export function usePoseAnalysis({
     exerciseId,
     pushLog,
     resetSessionMetrics,
+    setAnalyzingState,
     startPoseLoop,
     startVideoAnalysis,
     stopAnalysis,
     stopMediaTracks,
+    toggleVideoPlayPause,
   ]);
 
   const switchSourceMode = useCallback(
@@ -1490,8 +1661,9 @@ export function usePoseAnalysis({
       stopMediaTracks(true);
       revokeVideoObjectUrl();
       resetSessionMetrics();
-      setIsAnalyzing(false);
+      setAnalyzingState(false);
       setIsModelLoading(false);
+      setIsVideoPaused(false);
       setFps(null);
       setErrorMessage(null);
       setRuntimeCameraStatus((prev) =>
@@ -1506,7 +1678,7 @@ export function usePoseAnalysis({
         "info"
       );
     },
-    [pushLog, resetSessionMetrics, revokeVideoObjectUrl, stopMediaTracks]
+    [pushLog, resetSessionMetrics, revokeVideoObjectUrl, setAnalyzingState, stopMediaTracks]
   );
 
   const selectVideoFile = useCallback(
@@ -1520,8 +1692,9 @@ export function usePoseAnalysis({
       stopMediaTracks(true);
       revokeVideoObjectUrl();
       resetSessionMetrics();
-      setIsAnalyzing(false);
+      setAnalyzingState(false);
       setIsModelLoading(false);
+      setIsVideoPaused(false);
       setFps(null);
       setErrorMessage(null);
 
@@ -1543,37 +1716,8 @@ export function usePoseAnalysis({
       pushLog(`Video seçildi: ${file.name}`, "info");
       void startVideoAnalysis(true);
     },
-    [pushLog, resetSessionMetrics, revokeVideoObjectUrl, startVideoAnalysis, stopMediaTracks]
+    [pushLog, resetSessionMetrics, revokeVideoObjectUrl, setAnalyzingState, startVideoAnalysis, stopMediaTracks]
   );
-
-  const toggleVideoPlayPause = useCallback(async () => {
-    const video = videoRef.current;
-    if (sourceModeRef.current !== "video" || !video || !videoObjectUrlRef.current) {
-      return;
-    }
-    if (!isAnalyzing) {
-      await startVideoAnalysis(false);
-      return;
-    }
-    if (video.paused || video.ended) {
-      if (video.ended || (Number.isFinite(video.duration) && video.currentTime >= video.duration)) {
-        video.currentTime = 0;
-        setVideoCurrentTime(0);
-      }
-      video.playbackRate = playbackRateRef.current;
-      try {
-        await video.play();
-        setIsVideoPlaying(true);
-      } catch {
-        setErrorMessage(
-          "Video oynatılamadı. Desteklenen bir biçim/kodek (MP4, WebM, MOV) seçtiğinizden emin olun."
-        );
-      }
-    } else {
-      video.pause();
-      setIsVideoPlaying(false);
-    }
-  }, [isAnalyzing, startVideoAnalysis]);
 
   const seekVideo = useCallback((nextTimeSeconds: number) => {
     const video = videoRef.current;
@@ -1584,6 +1728,11 @@ export function usePoseAnalysis({
     const clamped = Math.max(0, Math.min(nextTimeSeconds, maxDuration));
     video.currentTime = clamped;
     setVideoCurrentTime(clamped);
+    if (video.paused) {
+      setIsVideoPaused(
+        clamped > 0 && (maxDuration <= 0 || clamped < maxDuration - 0.05)
+      );
+    }
   }, []);
 
   const setVideoPlaybackRate = useCallback((rate: 0.5 | 1) => {
@@ -1615,22 +1764,35 @@ export function usePoseAnalysis({
   const handleVideoPlay = useCallback(() => {
     if (sourceModeRef.current !== "video") return;
     setIsVideoPlaying(true);
+    setIsVideoPaused(false);
   }, []);
 
   const handleVideoPause = useCallback(() => {
     if (sourceModeRef.current !== "video") return;
     setIsVideoPlaying(false);
+    setIsVideoPaused(isVideoMidPaused(videoRef.current));
   }, []);
 
   const handleVideoEnded = useCallback(() => {
     if (sourceModeRef.current !== "video") return;
     setIsVideoPlaying(false);
+    setIsVideoPaused(false);
     if (skeletonRecorderRef.current.frames.length >= 2) {
       setDtwComparison(
         compareFramesWithReferenceDtw(
           skeletonRecorderRef.current.frames,
           exerciseId,
           calibrationProfileRef.current
+        )
+      );
+    }
+    if (exerciseId === "basketball_ft") {
+      setShotReports([...shotAccumulatorRef.current.getShots()]);
+      setWorkoutReport(
+        shotAccumulatorRef.current.buildSummaryReport(
+          sourceModeRef.current,
+          ballTrackerRef.current,
+          perfControllerRef.current.getTelemetry()
         )
       );
     }
@@ -1655,11 +1817,12 @@ export function usePoseAnalysis({
         ? "Bu video biçimi veya kodeği tarayıcı tarafından desteklenmiyor (MP4 H.264, WebM veya uyumlu MOV deneyin)."
         : "Video dosyası oynatılamadı. Lütfen geçerli bir MP4, WebM veya MOV dosyası seçin.";
     setIsModelLoading(false);
-    setIsAnalyzing(false);
+    setAnalyzingState(false);
     setIsVideoPlaying(false);
+    setIsVideoPaused(false);
     setErrorMessage(message);
     pushLog(message, "warning");
-  }, [pushLog]);
+  }, [pushLog, setAnalyzingState]);
 
   const switchCamera = useCallback(async () => {
     const nextFacing: CameraFacingMode =
@@ -1762,6 +1925,7 @@ export function usePoseAnalysis({
     if (sourceModeRef.current === "video" && videoRef.current && videoObjectUrlRef.current) {
       videoRef.current.currentTime = 0;
       setVideoCurrentTime(0);
+      setIsVideoPaused(false);
     }
     pushLog("Sayaç ve oturum metrikleri sıfırlandı.", "info");
   }, [pushLog, resetSessionMetrics]);
@@ -1777,6 +1941,7 @@ export function usePoseAnalysis({
     videoObjectUrl,
     videoFileName,
     isVideoPlaying,
+    isVideoPaused,
     videoCurrentTime,
     videoDuration,
     playbackRate,
@@ -1787,6 +1952,9 @@ export function usePoseAnalysis({
     outOfFrameWarning,
     cameraAngleGuide,
     ballTracker,
+    shotReports,
+    workoutReport,
+    perfTelemetry,
     dtwComparison,
     lastSummary,
     activeSide,
@@ -1808,6 +1976,7 @@ export function usePoseAnalysis({
     setModelComplexity,
     selectVideoFile,
     toggleVideoPlayPause,
+    restartVideoAnalysis,
     seekVideo,
     setVideoPlaybackRate,
     handleVideoLoadedMetadata,

@@ -260,6 +260,7 @@ export function AnalysisStudioClient() {
     videoObjectUrl,
     videoFileName,
     isVideoPlaying,
+    isVideoPaused,
     videoCurrentTime,
     videoDuration,
     playbackRate,
@@ -270,6 +271,9 @@ export function AnalysisStudioClient() {
     outOfFrameWarning,
     cameraAngleGuide,
     ballTracker,
+    shotReports,
+    workoutReport,
+    perfTelemetry,
     dtwComparison,
     lastSummary,
     activeSide,
@@ -291,6 +295,7 @@ export function AnalysisStudioClient() {
     setModelComplexity,
     selectVideoFile,
     toggleVideoPlayPause,
+    restartVideoAnalysis,
     seekVideo,
     setVideoPlaybackRate,
     handleVideoLoadedMetadata,
@@ -433,6 +438,14 @@ export function AnalysisStudioClient() {
   const isBusy = isAnalyzing || isModelLoading;
   const hasPlayableVideo =
     sourceMode === "video" && Boolean(videoObjectUrl) && !errorMessage;
+  const isMidVideoPaused =
+    hasPlayableVideo &&
+    !isVideoPlaying &&
+    (isVideoPaused ||
+      (videoCurrentTime > 0 &&
+        (videoDuration <= 0 || videoCurrentTime < videoDuration - 0.05)));
+  const canRestartVideo =
+    hasPlayableVideo && !isVideoPlaying && videoCurrentTime > 0;
   const showStageMedia =
     (sourceMode === "camera" && isBusy) || hasPlayableVideo;
   const showStandbyOverlay =
@@ -461,11 +474,15 @@ export function AnalysisStudioClient() {
     ? errorMessage
       ? "Video Hatası"
       : isAnalyzing
-      ? poseDetected
+      ? isVideoPaused
+        ? "Video Duraklatıldı"
+        : poseDetected
         ? `İskelet Takibi Aktif (${activeSide === "left" ? "Sol" : "Sağ"} Taraf)`
         : isVideoPlaying
         ? "Video Oynatılıyor • Kişi Bekleniyor"
         : "Video Duraklatıldı"
+      : isVideoPaused
+      ? "Video Duraklatıldı"
       : videoObjectUrl
       ? "Video Hazır"
       : "Video Bekleniyor"
@@ -1125,6 +1142,11 @@ export function AnalysisStudioClient() {
                     <Pause className="h-3.5 w-3.5" />
                     <span>Duraklat</span>
                   </>
+                ) : isMidVideoPaused ? (
+                  <>
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    <span>Oynat / Devam Et</span>
+                  </>
                 ) : (
                   <>
                     <Play className="h-3.5 w-3.5 fill-current" />
@@ -1132,6 +1154,18 @@ export function AnalysisStudioClient() {
                   </>
                 )}
               </button>
+
+              {canRestartVideo && (
+                <button
+                  type="button"
+                  disabled={isModelLoading}
+                  onClick={() => void restartVideoAnalysis()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Yeniden Başlat</span>
+                </button>
+              )}
 
               <div className="flex min-w-[160px] flex-1 items-center gap-2.5">
                 <input
@@ -1197,23 +1231,41 @@ export function AnalysisStudioClient() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                disabled={isBusy}
+                disabled={isMidVideoPaused ? isModelLoading : isBusy}
                 onClick={() => {
                   if (sourceMode === "video" && !videoObjectUrl) {
                     fileInputRef.current?.click();
                     return;
                   }
+                  if (isMidVideoPaused) {
+                    void toggleVideoPlayPause();
+                    return;
+                  }
                   void startAnalysis();
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-xs font-semibold transition-colors ${
-                  isBusy
+                  (isMidVideoPaused ? isModelLoading : isBusy)
                     ? "bg-slate-200 text-slate-500 cursor-not-allowed dark:bg-zinc-800 dark:text-zinc-500"
                     : "bg-blue-700 text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500"
                 }`}
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
-                <span>Analizi Başlat</span>
+                <span>
+                  {isMidVideoPaused ? "Oynat / Devam Et" : "Analizi Başlat"}
+                </span>
               </button>
+
+              {canRestartVideo && (
+                <button
+                  type="button"
+                  disabled={isModelLoading}
+                  onClick={() => void restartVideoAnalysis()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Yeniden Başlat</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1379,6 +1431,64 @@ export function AnalysisStudioClient() {
                 <p className="mt-2 text-[11px] leading-snug text-slate-600 dark:text-zinc-300">
                   {ballTracker.statusNotice}
                 </p>
+
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-slate-200 pt-2 font-mono text-[10px] text-slate-500 dark:border-zinc-800 dark:text-zinc-400">
+                  <span>Hedef {perfTelemetry.targetFps} FPS</span>
+                  <span>•</span>
+                  <span>{perfTelemetry.avgProcessMs} ms/kare</span>
+                  <span>•</span>
+                  <span>
+                    {perfTelemetry.workerEnabled ? "Web Worker" : "Ana İş Parçacığı"}
+                  </span>
+                  <span>•</span>
+                  <span>Kayıp: {perfTelemetry.trackingLossEvents}</span>
+                </div>
+
+                {shotReports.length > 0 && (
+                  <div className="mt-2.5 space-y-1.5 border-t border-slate-200 pt-2.5 dark:border-zinc-800">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                      Şut Bazlı Biyomekanik Rapor ({shotReports.length})
+                    </p>
+                    <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                      {shotReports.map((s) => (
+                        <div
+                          key={s.shotId}
+                          className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] dark:border-zinc-800 dark:bg-[#121216]"
+                        >
+                          <div className="flex items-center justify-between gap-2 font-semibold text-slate-900 dark:text-zinc-100">
+                            <span>
+                              Şut #{s.shotId} ({s.mode === "camera" ? "Canlı" : "Video"})
+                            </span>
+                            <span>
+                              {s.outcomeLabel}
+                              {s.isPredictedOnly ? " (Doğrulanmadı)" : ""}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 font-mono text-[10px] text-slate-600 dark:text-zinc-300">
+                            Dirsek: {s.elbowAngleAtReleaseDeg ?? "--"}° • Diz:{" "}
+                            {s.kneeAngleAtReleaseDeg ?? "--"}° • Gövde:{" "}
+                            {s.torsoTiltDeg ?? "--"}° • Rota: {s.trajectory.length}{" "}
+                            nokta • Güven: %{Math.round(s.avgConfidence * 100)}
+                          </p>
+                          <p className="mt-0.5 text-[10px] text-slate-600 dark:text-zinc-400">
+                            {s.coordinationNote}
+                          </p>
+                          {s.angleReliabilityWarning && (
+                            <p className="mt-0.5 text-[10px] text-amber-700 dark:text-amber-300">
+                              {s.angleReliabilityWarning}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {workoutReport && (
+                  <p className="mt-2 border-t border-slate-200 pt-2 text-[10px] text-slate-500 dark:border-zinc-800 dark:text-zinc-400">
+                    {workoutReport.angleReliabilityNote}
+                  </p>
+                )}
               </div>
             )}
 
