@@ -953,3 +953,173 @@ export function validateValidationCreateInput(body: unknown): ValidationResult<{
 
   return { ok: true, data: { items, replace } };
 }
+
+export interface ValidatedMlModelArtifactInput {
+  modelKey: string;
+  version: string;
+  featureNames: string[];
+  weights: {
+    ridgeWeights: number[];
+    means?: number[];
+    stds?: number[];
+    l2Lambda?: number;
+    logisticWeights?: number[];
+    logisticBias?: number;
+    datasetOrigin?: "real_sessions" | "validation_pairs" | "mixed";
+    hasFieldGroundTruth?: boolean;
+  };
+  intercept: number;
+  metrics: {
+    mae: number;
+    rmse: number;
+    r2: number;
+    classificationAccuracy: number;
+  };
+  sampleCount: number;
+}
+
+function isFiniteNumberArray(val: unknown, expectedLen?: number): val is number[] {
+  if (!Array.isArray(val) || val.length === 0) return false;
+  if (expectedLen !== undefined && val.length !== expectedLen) return false;
+  return val.every((v) => typeof v === "number" && Number.isFinite(v));
+}
+
+export function validateMlModelArtifactCreateInput(
+  body: unknown
+): ValidationResult<ValidatedMlModelArtifactInput> {
+  const obj = asObject(body);
+  if (!obj) return { ok: false, error: "Geçersiz model artefakt verisi." };
+
+  const modelKey = trimmedStr(obj.modelKey).slice(0, 64);
+  const version = trimmedStr(obj.version).slice(0, 64);
+  if (!modelKey || !/^[a-zA-Z0-9_.:-]+$/.test(modelKey)) {
+    return {
+      ok: false,
+      error: "Geçerli bir model anahtarı (modelKey) belirtin.",
+    };
+  }
+  if (!version) {
+    return { ok: false, error: "Model sürümü (version) zorunludur." };
+  }
+
+  if (
+    !Array.isArray(obj.featureNames) ||
+    obj.featureNames.length === 0 ||
+    obj.featureNames.length > 64
+  ) {
+    return {
+      ok: false,
+      error: "featureNames en az 1, en fazla 64 öznitelik içermelidir.",
+    };
+  }
+  const featureNames = obj.featureNames.map((f) =>
+    typeof f === "string" ? f.trim() : ""
+  );
+  if (featureNames.some((f) => f.length === 0 || f.length > 80)) {
+    return { ok: false, error: "Geçersiz öznitelik adı bulundu." };
+  }
+
+  const weightsObj = asObject(obj.weights);
+  if (!weightsObj || !isFiniteNumberArray(weightsObj.ridgeWeights, featureNames.length)) {
+    return {
+      ok: false,
+      error: "weights.ridgeWeights dizisi featureNames uzunluğuyla eşleşen sayısal değerler içermelidir.",
+    };
+  }
+
+  const means =
+    weightsObj.means !== undefined
+      ? isFiniteNumberArray(weightsObj.means, featureNames.length)
+        ? weightsObj.means
+        : null
+      : undefined;
+  const stds =
+    weightsObj.stds !== undefined
+      ? isFiniteNumberArray(weightsObj.stds, featureNames.length)
+        ? weightsObj.stds
+        : null
+      : undefined;
+  const logisticWeights =
+    weightsObj.logisticWeights !== undefined
+      ? isFiniteNumberArray(weightsObj.logisticWeights, featureNames.length)
+        ? weightsObj.logisticWeights
+        : null
+      : undefined;
+
+  if (means === null || stds === null || logisticWeights === null) {
+    return {
+      ok: false,
+      error: "Model ağırlık yardımcı dizileri featureNames boyutuyla uyumlu olmalıdır.",
+    };
+  }
+
+  const intercept = Number(obj.intercept);
+  if (!Number.isFinite(intercept)) {
+    return { ok: false, error: "Geçersiz model kesişim (intercept) değeri." };
+  }
+
+  const sampleCount = Number(obj.sampleCount);
+  if (!Number.isFinite(sampleCount) || sampleCount < 1 || sampleCount > 1_000_000) {
+    return { ok: false, error: "sampleCount en az 1 olmalıdır." };
+  }
+
+  const metricsObj = asObject(obj.metrics);
+  if (!metricsObj) {
+    return { ok: false, error: "metrics nesnesi zorunludur." };
+  }
+  const mae = Number(metricsObj.mae);
+  const rmse = Number(metricsObj.rmse);
+  const r2 = Number(metricsObj.r2);
+  const classificationAccuracy = Number(metricsObj.classificationAccuracy);
+  if (
+    !Number.isFinite(mae) ||
+    !Number.isFinite(rmse) ||
+    !Number.isFinite(r2) ||
+    !Number.isFinite(classificationAccuracy)
+  ) {
+    return { ok: false, error: "metrics değerleri geçerli sayılar olmalıdır." };
+  }
+
+  const rawOrigin = trimmedStr(weightsObj.datasetOrigin);
+  const datasetOrigin =
+    rawOrigin === "validation_pairs" || rawOrigin === "mixed"
+      ? rawOrigin
+      : rawOrigin === "real_sessions"
+      ? "real_sessions"
+      : undefined;
+
+  return {
+    ok: true,
+    data: {
+      modelKey,
+      version,
+      featureNames,
+      weights: {
+        ridgeWeights: weightsObj.ridgeWeights,
+        ...(means ? { means } : {}),
+        ...(stds ? { stds } : {}),
+        ...(typeof weightsObj.l2Lambda === "number" &&
+        Number.isFinite(weightsObj.l2Lambda)
+          ? { l2Lambda: weightsObj.l2Lambda }
+          : {}),
+        ...(logisticWeights ? { logisticWeights } : {}),
+        ...(typeof weightsObj.logisticBias === "number" &&
+        Number.isFinite(weightsObj.logisticBias)
+          ? { logisticBias: weightsObj.logisticBias }
+          : {}),
+        ...(datasetOrigin ? { datasetOrigin } : {}),
+        ...(typeof weightsObj.hasFieldGroundTruth === "boolean"
+          ? { hasFieldGroundTruth: weightsObj.hasFieldGroundTruth }
+          : {}),
+      },
+      intercept,
+      metrics: {
+        mae,
+        rmse,
+        r2,
+        classificationAccuracy,
+      },
+      sampleCount: Math.round(sampleCount),
+    },
+  };
+}

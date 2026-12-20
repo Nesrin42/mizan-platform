@@ -26,6 +26,7 @@ model Organization {
   assignments         ProgramAssignment[]
   calibrationProfiles CalibrationProfile[]
   validationRecords   ValidationRecord[]
+  mlModelArtifacts    MLModelArtifact[]
   auditLogs           AuditLog[]
 }
 
@@ -258,4 +259,23 @@ model ValidationRecord {
 
   @@index([organizationId])
   @@index([organizationId, createdAt])
+}
+
+model MLModelArtifact {
+  id               String   @id
+  organizationId   String
+  modelKey         String
+  version          String
+  featureNamesJson Json
+  weightsJson      Json
+  intercept        Float
+  metricsJson      Json
+  sampleCount      Int      @default(0)
+  createdById      String?
+  createdAt        DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([organizationId, modelKey, createdAt])
 }

@@ -290,4 +290,44 @@ export interface ValidationRecordItem {
   exerciseKey?: ExerciseId;
   sourceMethod: "manual" | "csv";
   createdAtIso: string;
+  // Geriye uyumlu ML eğitim hazırlık alanları (varsa dışa aktarılır)
+  workoutSessionId?: string;
+  measurementDimension?: "3D_world" | "2D_tahmini";
+  estimatedYawDeg?: number;
+  jointName?: string;
+  repPhase?: string;
+  outcomeClass?: string;
+  jointSeriesSummary?: Record<string, unknown>;
+}
+
+export interface MlModelArtifactWeightsPayload {
+  ridgeWeights: number[];
+  means?: number[];
+  stds?: number[];
+  l2Lambda?: number;
+  logisticWeights?: number[];
+  logisticBias?: number;
+  datasetOrigin?: "real_sessions" | "validation_pairs" | "mixed";
+  hasFieldGroundTruth?: boolean;
+}
+
+export interface MlModelArtifactMetricsPayload {
+  mae: number;
+  rmse: number;
+  r2: number;
+  classificationAccuracy: number;
+}
+
+export interface MlModelArtifactRecord {
+  id: string;
+  organizationId: string;
+  modelKey: string;
+  version: string;
+  featureNames: string[];
+  weights: MlModelArtifactWeightsPayload;
+  intercept: number;
+  metrics: MlModelArtifactMetricsPayload;
+  sampleCount: number;
+  createdById?: string;
+  createdAtIso: string;
 }

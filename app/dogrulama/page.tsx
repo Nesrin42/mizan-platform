@@ -15,34 +15,18 @@ import {
 } from "lucide-react";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import {
+  buildValidationCsv,
+  buildValidationExportRows,
+  type ValidationExportInputRow,
+} from "@/lib/validationExport";
+import {
   computeValidationStatistics,
   parseValidationCsv,
   type PairedMeasurement,
 } from "@/lib/validationStats";
 import type { ValidationRecordItem } from "@/lib/types";
 
-interface DisplayPair extends PairedMeasurement {
-  id?: string;
-  organizationId?: string;
-  createdById?: string;
-  createdByName?: string;
-  exerciseKey?: ValidationRecordItem["exerciseKey"];
-  sourceMethod?: "manual" | "csv";
-  createdAtIso?: string;
-}
-
-const VALIDATION_EXPORT_FIELDS = [
-  "id",
-  "organizationId",
-  "createdById",
-  "createdByName",
-  "label",
-  "reference",
-  "camera",
-  "exerciseKey",
-  "sourceMethod",
-  "createdAtIso",
-] as const;
+type DisplayPair = ValidationExportInputRow & PairedMeasurement;
 
 function mapValidationRecordsToDisplayPairs(
   records: ValidationRecordItem[]
@@ -58,29 +42,13 @@ function mapValidationRecordsToDisplayPairs(
     exerciseKey: r.exerciseKey,
     sourceMethod: r.sourceMethod,
     createdAtIso: r.createdAtIso,
-  }));
-}
-
-function escapeValidationCsvCell(value: string | number | undefined): string {
-  const raw = value === undefined ? "" : String(value);
-  if (/[",\n\r;]/.test(raw)) {
-    return `"${raw.replace(/"/g, '""')}"`;
-  }
-  return raw;
-}
-
-function toValidationExportRows(pairs: DisplayPair[]) {
-  return pairs.map((r, idx) => ({
-    id: r.id ?? `local-${idx + 1}`,
-    organizationId: r.organizationId ?? "",
-    createdById: r.createdById ?? "",
-    createdByName: r.createdByName ?? "",
-    label: r.label?.trim() || `Ölçüm #${idx + 1}`,
-    reference: r.reference,
-    camera: r.camera,
-    exerciseKey: r.exerciseKey ?? "",
-    sourceMethod: r.sourceMethod ?? "",
-    createdAtIso: r.createdAtIso ?? "",
+    workoutSessionId: r.workoutSessionId,
+    measurementDimension: r.measurementDimension,
+    estimatedYawDeg: r.estimatedYawDeg,
+    jointName: r.jointName,
+    repPhase: r.repPhase,
+    outcomeClass: r.outcomeClass,
+    jointSeriesSummary: r.jointSeriesSummary,
   }));
 }
 
@@ -373,22 +341,13 @@ export default function DogrulamaLabPage() {
       setSyncMsg("Dışa aktarılacak doğrulama kaydı bulunmuyor.");
       return;
     }
-    const rows = toValidationExportRows(pairs);
-    const lines = [
-      VALIDATION_EXPORT_FIELDS.join(","),
-      ...rows.map((row) =>
-        VALIDATION_EXPORT_FIELDS.map((key) =>
-          escapeValidationCsvCell(row[key])
-        ).join(",")
-      ),
-    ];
-    const csvContent = `\uFEFF${lines.join("\r\n")}`;
+    const csvContent = buildValidationCsv(pairs);
     const stamp = new Date().toISOString().slice(0, 10);
     triggerValidationFileDownload(
       new Blob([csvContent], { type: "text/csv;charset=utf-8;" }),
       `MIZAN_dogrulama_kayitlari_${stamp}.csv`
     );
-    setSyncMsg(`${rows.length} kayıt CSV olarak indirildi.`);
+    setSyncMsg(`${pairs.length} kayıt CSV olarak indirildi.`);
   };
 
   const handleExportJson = () => {
@@ -396,7 +355,7 @@ export default function DogrulamaLabPage() {
       setSyncMsg("Dışa aktarılacak doğrulama kaydı bulunmuyor.");
       return;
     }
-    const rows = toValidationExportRows(pairs);
+    const rows = buildValidationExportRows(pairs);
     const jsonContent = JSON.stringify(rows, null, 2);
     const stamp = new Date().toISOString().slice(0, 10);
     triggerValidationFileDownload(

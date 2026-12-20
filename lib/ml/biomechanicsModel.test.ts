@@ -1,5 +1,15 @@
-import { describe, expect, it } from "vitest";
-import type { ValidationRecordItem, WorkoutSession } from "../types";
+import { mkdtempSync, rmSync } from "fs";
+import os from "os";
+import path from "path";
+import { describe, expect, it, vi } from "vitest";
+import type { MemberUser, ValidationRecordItem, WorkoutSession } from "../types";
+import { validateMlModelArtifactCreateInput } from "../server/validators";
+import {
+  buildValidationCsv,
+  buildValidationExportRows,
+  VALIDATION_BASE_EXPORT_FIELDS,
+  VALIDATION_EXPORT_FIELDS,
+} from "../validationExport";
 import {
   BIOMECHANICS_ML_MODEL_VERSION,
   buildTrainingSamplesFromSessions,
@@ -230,5 +240,158 @@ describe("E-02 Öğrenen Deterministik Biyomekanik ML / XAI Modülü", () => {
     if (!res.ok) {
       expect(res.error).toContain("en az 4 örnek");
     }
+  });
+
+  it("5. MLModelArtifact verisi kurum izolasyonuyla kaydedilir, okunur ve doğrulanır", async () => {
+    const tempDir = mkdtempSync(path.join(os.tmpdir(), "mizan-ml-artifact-"));
+    const prevDir = process.env.MIZAN_DATA_DIR;
+    const prevForce = process.env.MIZAN_FORCE_LOCAL_STORE;
+    process.env.MIZAN_DATA_DIR = tempDir;
+    process.env.MIZAN_FORCE_LOCAL_STORE = "1";
+    vi.resetModules();
+
+    try {
+      const store = await import("../server/store");
+      const samples = buildTrainingSamplesFromSessions(sessionFixtures);
+      const trained = trainBiomechanicsModel(samples, { l2Lambda: 0.5 });
+      expect(trained.ok).toBe(true);
+      if (!trained.ok) return;
+
+      const payload = {
+        modelKey: "basketball_ft_ridge",
+        version: trained.model.modelVersion,
+        featureNames: trained.model.featureNames,
+        weights: {
+          ridgeWeights: trained.model.weights,
+          means: trained.model.means,
+          stds: trained.model.stds,
+          l2Lambda: trained.model.l2Lambda,
+          logisticWeights: trained.model.logisticWeights,
+          logisticBias: trained.model.logisticBias,
+          datasetOrigin: trained.model.datasetOrigin,
+          hasFieldGroundTruth: trained.model.hasFieldGroundTruth,
+        },
+        intercept: trained.model.bias,
+        metrics: trained.model.trainMetrics,
+        sampleCount: trained.model.sampleCount,
+      };
+
+      const validated = validateMlModelArtifactCreateInput(payload);
+      expect(validated.ok).toBe(true);
+      if (!validated.ok) return;
+
+      const invalid = validateMlModelArtifactCreateInput({
+        ...payload,
+        weights: { ridgeWeights: [1, 2] }, // featureNames uzunluğuyla uyumsuz
+      });
+      expect(invalid.ok).toBe(false);
+
+      const coachOrg1: MemberUser = {
+        id: "coach-1",
+        organizationId: "org-ml-1",
+        name: "Koç Bir",
+        email: "koc1@example.com",
+        role: "COACH",
+        status: "active",
+        createdAtIso: "2026-12-20T10:00:00.000Z",
+      };
+
+      const saved = await store.saveMlModelArtifactForOrg(
+        "org-ml-1",
+        coachOrg1,
+        validated.data
+      );
+      expect(saved.organizationId).toBe("org-ml-1");
+      expect(saved.modelKey).toBe("basketball_ft_ridge");
+      expect(saved.sampleCount).toBe(8);
+
+      const loadedOrg1 = await store.getLatestMlModelArtifactForOrg(
+        "org-ml-1",
+        "basketball_ft_ridge"
+      );
+      const loadedOrg2 = await store.getLatestMlModelArtifactForOrg(
+        "org-ml-2",
+        "basketball_ft_ridge"
+      );
+
+      expect(loadedOrg1?.id).toBe(saved.id);
+      expect(loadedOrg1?.weights.ridgeWeights).toEqual(trained.model.weights);
+      expect(loadedOrg2).toBeNull();
+    } finally {
+      if (prevDir === undefined) delete process.env.MIZAN_DATA_DIR;
+      else process.env.MIZAN_DATA_DIR = prevDir;
+      if (prevForce === undefined) delete process.env.MIZAN_FORCE_LOCAL_STORE;
+      else process.env.MIZAN_FORCE_LOCAL_STORE = prevForce;
+      vi.resetModules();
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  }, 20000);
+
+  it("6. /dogrulama dışa aktarım şeması ilk 10 sütunu koruyup ML eğitim alanlarını geriye uyumlu ekler", () => {
+    expect(VALIDATION_EXPORT_FIELDS.slice(0, 10)).toEqual(
+      VALIDATION_BASE_EXPORT_FIELDS
+    );
+    expect(VALIDATION_EXPORT_FIELDS).toContain("workoutSessionId");
+    expect(VALIDATION_EXPORT_FIELDS).toContain("measurementDimension");
+    expect(VALIDATION_EXPORT_FIELDS).toContain("estimatedYawDeg");
+    expect(VALIDATION_EXPORT_FIELDS).toContain("jointName");
+    expect(VALIDATION_EXPORT_FIELDS).toContain("repPhase");
+    expect(VALIDATION_EXPORT_FIELDS).toContain("outcomeClass");
+    expect(VALIDATION_EXPORT_FIELDS).toContain("jointSeriesSummary");
+
+    const rows = [
+      {
+        id: "val-legacy-1",
+        organizationId: "org-1",
+        createdById: "u-1",
+        createdByName: "Koç",
+        label: "Eski Kayıt",
+        reference: 88,
+        camera: 90,
+        exerciseKey: "pushup" as const,
+        sourceMethod: "manual" as const,
+        createdAtIso: "2026-12-20T11:00:00.000Z",
+      },
+      {
+        id: "val-ml-2",
+        organizationId: "org-1",
+        createdById: "u-1",
+        createdByName: "Koç",
+        label: "Bırakış Doğrulama",
+        reference: 160,
+        camera: 158,
+        exerciseKey: "basketball_ft" as const,
+        sourceMethod: "csv" as const,
+        createdAtIso: "2026-12-20T11:05:00.000Z",
+        workoutSessionId: "sess-99",
+        measurementDimension: "3D_world" as const,
+        estimatedYawDeg: 18,
+        jointName: "elbow",
+        repPhase: "release",
+        outcomeClass: "isabet",
+        jointSeriesSummary: { peakElbowDeg: 163, romDeg: 74 },
+      },
+    ];
+
+    const jsonRows = buildValidationExportRows(rows);
+    expect(jsonRows[0].workoutSessionId).toBeUndefined();
+    expect(jsonRows[1].workoutSessionId).toBe("sess-99");
+    expect(jsonRows[1].measurementDimension).toBe("3D_world");
+    expect(jsonRows[1].estimatedYawDeg).toBe(18);
+    expect(jsonRows[1].jointName).toBe("elbow");
+    expect(jsonRows[1].repPhase).toBe("release");
+    expect(jsonRows[1].outcomeClass).toBe("isabet");
+    expect(jsonRows[1].jointSeriesSummary).toEqual({
+      peakElbowDeg: 163,
+      romDeg: 74,
+    });
+
+    const csv = buildValidationCsv(rows);
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    const lines = csv.slice(1).split("\r\n");
+    expect(lines[0]).toBe(VALIDATION_EXPORT_FIELDS.join(","));
+    expect(lines[2]).toContain("sess-99");
+    expect(lines[2]).toContain("3D_world");
+    expect(lines[2]).toContain("isabet");
   });
 });

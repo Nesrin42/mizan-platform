@@ -16,6 +16,7 @@ import { isPostgresConfigured } from "./prisma";
 import * as prismaRepo from "./prismaRepository";
 import type {
   ValidatedCalibrationUpsert,
+  ValidatedMlModelArtifactInput,
   ValidatedValidationPairInput,
 } from "./validators";
 
@@ -466,4 +467,23 @@ export async function deleteValidationRecordForOrg(
   return shouldUsePostgresRepo()
     ? prismaRepo.deleteValidationRecordForOrgDb(organizationId, actor, options)
     : localRepo.deleteValidationRecordForOrg(organizationId, actor, options);
+}
+
+export async function getLatestMlModelArtifactForOrg(
+  organizationId: string,
+  modelKey?: string
+) {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.getLatestMlModelArtifactForOrgDb(organizationId, modelKey)
+    : localRepo.getLatestMlModelArtifactForOrg(organizationId, modelKey);
+}
+
+export async function saveMlModelArtifactForOrg(
+  organizationId: string,
+  actor: MemberUser,
+  input: ValidatedMlModelArtifactInput
+) {
+  return shouldUsePostgresRepo()
+    ? prismaRepo.saveMlModelArtifactForOrgDb(organizationId, actor, input)
+    : localRepo.saveMlModelArtifactForOrg(organizationId, actor, input);
 }

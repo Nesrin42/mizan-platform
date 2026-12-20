@@ -10,6 +10,7 @@ import type {
   ExerciseId,
   MemberStatus,
   MemberUser,
+  MlModelArtifactRecord,
   Organization,
   PlanTier,
   ProgramAssignment,
@@ -38,6 +39,7 @@ import {
 import { PLAN_QUOTAS } from "./quotas";
 import type {
   ValidatedCalibrationUpsert,
+  ValidatedMlModelArtifactInput,
   ValidatedValidationPairInput,
 } from "./validators";
 
@@ -64,6 +66,7 @@ interface MizanServerStoreData {
   assignments?: ProgramAssignment[];
   calibrationProfiles?: CalibrationProfileRecord[];
   validationRecords?: ValidationRecordItem[];
+  mlModelArtifacts?: MlModelArtifactRecord[];
   passwordResetTokens?: StoredPasswordResetToken[];
   demoRequests: DemoRequestRecord[];
   auditLogs: AuditLogEntry[];
@@ -2042,5 +2045,62 @@ export async function deleteValidationRecordForOrg(
 
     data.validationRecords = list.filter((r) => r.id !== target.id);
     return { ok: true, deletedCount: 1 };
+  });
+}
+
+export async function getLatestMlModelArtifactForOrg(
+  organizationId: string,
+  modelKey?: string
+): Promise<MlModelArtifactRecord | null> {
+  const data = await readStore();
+  const list = (data.mlModelArtifacts ?? [])
+    .filter(
+      (a) =>
+        a.organizationId === organizationId &&
+        (!modelKey || a.modelKey === modelKey)
+    )
+    .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
+
+  return list[0] ?? null;
+}
+
+export async function saveMlModelArtifactForOrg(
+  organizationId: string,
+  actor: MemberUser,
+  input: ValidatedMlModelArtifactInput
+): Promise<MlModelArtifactRecord> {
+  return mutateStore((data) => {
+    const nowIso = new Date().toISOString();
+    const record: MlModelArtifactRecord = {
+      id: `ml_${Date.now()}_${randomBytes(3).toString("hex")}`,
+      organizationId,
+      modelKey: input.modelKey,
+      version: input.version,
+      featureNames: [...input.featureNames],
+      weights: input.weights,
+      intercept: input.intercept,
+      metrics: input.metrics,
+      sampleCount: input.sampleCount,
+      createdById: actor.id,
+      createdAtIso: nowIso,
+    };
+
+    data.mlModelArtifacts = [record, ...(data.mlModelArtifacts ?? [])].slice(
+      0,
+      100
+    );
+
+    appendAudit(data, {
+      organizationId,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "ML_MODEL_ARTIFACT_SAVED",
+      targetType: "ml_model",
+      targetId: record.id,
+      summary: `${input.modelKey} (${input.version}) modeli ${input.sampleCount} örnekle kaydedildi.`,
+    });
+
+    return record;
   });
 }

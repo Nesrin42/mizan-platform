@@ -8,6 +8,9 @@ import type {
   ExerciseId,
   MemberStatus,
   MemberUser,
+  MlModelArtifactMetricsPayload,
+  MlModelArtifactRecord,
+  MlModelArtifactWeightsPayload,
   Organization,
   PlanTier,
   ProgramAssignment,
@@ -38,6 +41,7 @@ import { getPrismaClient } from "./prisma";
 import { PLAN_QUOTAS } from "./quotas";
 import type {
   ValidatedCalibrationUpsert,
+  ValidatedMlModelArtifactInput,
   ValidatedValidationPairInput,
 } from "./validators";
 
@@ -2087,4 +2091,109 @@ export async function deleteValidationRecordForOrgDb(
 
   await prisma.validationRecord.delete({ where: { id: target.id } });
   return { ok: true, deletedCount: 1 };
+}
+
+function toMlModelArtifact(row: {
+  id: string;
+  organizationId: string;
+  modelKey: string;
+  version: string;
+  featureNamesJson: Prisma.JsonValue;
+  weightsJson: Prisma.JsonValue;
+  intercept: number;
+  metricsJson: Prisma.JsonValue;
+  sampleCount: number;
+  createdById: string | null;
+  createdAt: Date;
+}): MlModelArtifactRecord {
+  const featureNames = Array.isArray(row.featureNamesJson)
+    ? row.featureNamesJson.filter((v): v is string => typeof v === "string")
+    : [];
+  const weights =
+    row.weightsJson &&
+    typeof row.weightsJson === "object" &&
+    !Array.isArray(row.weightsJson)
+      ? (row.weightsJson as unknown as MlModelArtifactWeightsPayload)
+      : { ridgeWeights: [] };
+  const metrics =
+    row.metricsJson &&
+    typeof row.metricsJson === "object" &&
+    !Array.isArray(row.metricsJson)
+      ? (row.metricsJson as unknown as MlModelArtifactMetricsPayload)
+      : { mae: 0, rmse: 0, r2: 0, classificationAccuracy: 0 };
+
+  return {
+    id: row.id,
+    organizationId: row.organizationId,
+    modelKey: row.modelKey,
+    version: row.version,
+    featureNames,
+    weights,
+    intercept: row.intercept,
+    metrics,
+    sampleCount: row.sampleCount,
+    createdById: row.createdById ?? undefined,
+    createdAtIso: row.createdAt.toISOString(),
+  };
+}
+
+export async function getLatestMlModelArtifactForOrgDb(
+  organizationId: string,
+  modelKey?: string
+): Promise<MlModelArtifactRecord | null> {
+  const prisma = getPrismaClient();
+  const row = await prisma.mLModelArtifact.findFirst({
+    where: {
+      organizationId,
+      ...(modelKey ? { modelKey } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return row ? toMlModelArtifact(row) : null;
+}
+
+export async function saveMlModelArtifactForOrgDb(
+  organizationId: string,
+  actor: MemberUser,
+  input: ValidatedMlModelArtifactInput
+): Promise<MlModelArtifactRecord> {
+  const prisma = getPrismaClient();
+  const nowMs = Date.now();
+  const id = `ml_${nowMs}_${randomBytes(3).toString("hex")}`;
+
+  const created = await prisma.$transaction(async (tx) => {
+    const row = await tx.mLModelArtifact.create({
+      data: {
+        id,
+        organizationId,
+        modelKey: input.modelKey,
+        version: input.version,
+        featureNamesJson: input.featureNames as unknown as Prisma.InputJsonValue,
+        weightsJson: input.weights as unknown as Prisma.InputJsonValue,
+        intercept: input.intercept,
+        metricsJson: input.metrics as unknown as Prisma.InputJsonValue,
+        sampleCount: input.sampleCount,
+        createdById: actor.id,
+        createdAt: new Date(nowMs),
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        id: `audit_${nowMs}_${randomBytes(2).toString("hex")}`,
+        organizationId,
+        actorId: actor.id,
+        actorName: actor.name,
+        actorRole: actor.role,
+        action: "ML_MODEL_ARTIFACT_SAVED",
+        targetType: "ml_model",
+        targetId: id,
+        summary: `${input.modelKey} (${input.version}) modeli ${input.sampleCount} örnekle kaydedildi.`,
+      },
+    });
+
+    return row;
+  });
+
+  return toMlModelArtifact(created);
 }
