@@ -270,6 +270,7 @@ export function AnalysisStudioClient() {
     outOfFrameWarning,
     cameraAngleGuide,
     ballTracker,
+    dtwComparison,
     lastSummary,
     activeSide,
     metrics,
@@ -324,6 +325,84 @@ export function AnalysisStudioClient() {
 
   const isMadeShotCalmMode =
     isShootingExerciseId(selectedExercise) && shotOutcome === "isabet";
+
+  const [fieldNoteText, setFieldNoteText] = useState("");
+  const [fieldNoteSaving, setFieldNoteSaving] = useState(false);
+  const [fieldNoteFeedback, setFieldNoteFeedback] = useState<string | null>(null);
+
+  const handleFieldValidationQuickSave = useCallback(
+    async (tag: "Doğru Saydı" | "Yanlış Saydı" | "Top Kaçtı") => {
+      const measuredCount =
+        selectedExercise === "basketball_ft"
+          ? ballTracker.shotCount
+          : repCount;
+      const clampedMeasured = Math.max(-360, Math.min(360, measuredCount));
+      const inferredRef =
+        tag === "Doğru Saydı"
+          ? clampedMeasured
+          : tag === "Yanlış Saydı"
+          ? Math.max(0, clampedMeasured - 1)
+          : Math.min(360, clampedMeasured + 1);
+      const trimmedNote = fieldNoteText.trim();
+      const label = `[Saha Testi] ${tag}${
+        trimmedNote ? `: ${trimmedNote}` : ""
+      } (${EXERCISES[selectedExercise].label})`.slice(0, 120);
+
+      setFieldNoteSaving(true);
+      setFieldNoteFeedback(null);
+
+      try {
+        const res = await fetch("/api/validation", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            replace: false,
+            items: [
+              {
+                label,
+                reference: inferredRef,
+                camera: clampedMeasured,
+                exerciseKey: selectedExercise,
+                sourceMethod: "manual",
+              },
+            ],
+          }),
+        });
+        if (res.ok) {
+          setFieldNoteText("");
+          setFieldNoteFeedback(`"${tag}" /api/validation kaydına eklendi.`);
+        } else {
+          if (typeof window !== "undefined") {
+            const key = "mizan_field_validation_notes_v1";
+            const prev = JSON.parse(window.localStorage.getItem(key) || "[]");
+            const next = [
+              {
+                label,
+                tag,
+                exerciseKey: selectedExercise,
+                camera: clampedMeasured,
+                reference: inferredRef,
+                createdAt: new Date().toISOString(),
+              },
+              ...(Array.isArray(prev) ? prev : []),
+            ].slice(0, 50);
+            window.localStorage.setItem(key, JSON.stringify(next));
+          }
+          setFieldNoteText("");
+          setFieldNoteFeedback(
+            `"${tag}" yerel olarak kaydedildi (sunucu için oturum gerekir).`
+          );
+        }
+      } catch {
+        setFieldNoteFeedback(
+          `"${tag}" işlendi; bağlantı kurulamadığı için sunucuya yazılmadı.`
+        );
+      } finally {
+        setFieldNoteSaving(false);
+      }
+    },
+    [ballTracker.shotCount, fieldNoteText, repCount, selectedExercise]
+  );
 
   const { isActive: wakeLockActive } = useScreenWakeLock(isAnalyzing);
 
@@ -1302,6 +1381,96 @@ export function AnalysisStudioClient() {
                 </p>
               </div>
             )}
+
+          {/* DTW Referans Hareket Karşılaştırması (Basketbol ve Tüm Egzersizler) */}
+          {(isAnalyzing || lastSummary !== null) && dtwComparison && (
+            <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2 dark:border-zinc-800">
+                <span className="text-xs font-bold text-slate-900 dark:text-zinc-100">
+                  Referans Karşılaştırma (DTW)
+                </span>
+                <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-400">
+                  %{dtwComparison.similarityScore}
+                </span>
+              </div>
+
+              <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
+                <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-zinc-800 dark:bg-[#121216]">
+                  <span className="block text-[10px] text-slate-500 dark:text-zinc-400">
+                    Ort. Açı Farkı
+                  </span>
+                  <span className="font-mono text-xs font-bold text-slate-900 dark:text-zinc-100">
+                    {dtwComparison.meanAbsErrorDeg}°
+                  </span>
+                </div>
+                <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-zinc-800 dark:bg-[#121216]">
+                  <span className="block text-[10px] text-slate-500 dark:text-zinc-400">
+                    Zamanlama Kayması
+                  </span>
+                  <span className="font-mono text-xs font-bold text-slate-900 dark:text-zinc-100">
+                    {dtwComparison.timingOffsetFrames === 0
+                      ? "Senkron (0)"
+                      : dtwComparison.timingOffsetFrames > 0
+                      ? `+${dtwComparison.timingOffsetFrames} kare geç`
+                      : `${dtwComparison.timingOffsetFrames} kare erken`}
+                  </span>
+                </div>
+              </div>
+
+              <p className="mt-2 text-[11px] leading-snug text-slate-600 dark:text-zinc-300">
+                {dtwComparison.summaryTr}
+              </p>
+            </div>
+          )}
+
+          {/* Saha Testi Hızlı Doğrulama Notu (Oturum / Video Sonrası) */}
+          {(lastSummary !== null ||
+            ballTracker.shotCount > 0 ||
+            repCount > 0 ||
+            validHoldSeconds > 0 ||
+            (!isVideoPlaying && videoCurrentTime > 0)) && (
+            <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2 dark:border-zinc-800">
+                <span className="text-xs font-bold text-slate-900 dark:text-zinc-100">
+                  Saha Testi Hızlı Doğrulama Notu
+                </span>
+                <span className="text-[10px] text-slate-500 dark:text-zinc-400">
+                  /api/validation
+                </span>
+              </div>
+
+              <input
+                type="text"
+                maxLength={60}
+                value={fieldNoteText}
+                onChange={(e) => setFieldNoteText(e.target.value)}
+                placeholder="İsteğe bağlı kısa saha notu..."
+                className="mt-2.5 w-full rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              />
+
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(["Doğru Saydı", "Yanlış Saydı", "Top Kaçtı"] as const).map(
+                  (tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      disabled={fieldNoteSaving}
+                      onClick={() => void handleFieldValidationQuickSave(tag)}
+                      className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-blue-700 dark:hover:bg-blue-950/40 dark:hover:text-blue-300"
+                    >
+                      {tag}
+                    </button>
+                  )
+                )}
+              </div>
+
+              {fieldNoteFeedback && (
+                <p className="mt-2 text-[11px] font-medium text-blue-700 dark:text-blue-300">
+                  {fieldNoteFeedback}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Anlık Eklem Açıları */}
           <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#18181B]">

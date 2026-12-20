@@ -26,6 +26,10 @@ import {
   compareSessionFramesWithCalibration,
   resolveCalibratedMetricConfigs,
 } from "@/lib/calibration";
+import {
+  compareFramesWithReferenceDtw,
+  type DtwReferenceComparison,
+} from "@/lib/dtwComparison";
 import { EXERCISES } from "@/lib/exercises";
 import {
   segmentActiveVideoFrames,
@@ -171,6 +175,8 @@ export function usePoseAnalysis({
     createInitialBasketballTrackerState
   );
   const [lastSummary, setLastSummary] = useState<WorkoutSession | null>(null);
+  const [dtwComparison, setDtwComparison] =
+    useState<DtwReferenceComparison | null>(null);
   const [activeSide, setActiveSide] = useState<"left" | "right">("right");
   const [metrics, setMetrics] = useState<JointMetricReading[]>(() =>
     buildIdleMetrics(exerciseId, calibrationProfile)
@@ -198,6 +204,7 @@ export function usePoseAnalysis({
   const startTimeRef = useRef<number>(0);
   const lastVideoTimeRef = useRef<number>(-1);
   const lastUiSyncRef = useRef<number>(0);
+  const lastDtwSyncRef = useRef<number>(0);
   const lastLogTimeRef = useRef<number>(0);
   const frameCountRef = useRef<number>(0);
   const fpsWindowStartRef = useRef<number>(0);
@@ -349,6 +356,7 @@ export function usePoseAnalysis({
       ballHasPrevLumaRef.current = false;
       ballLastFrameMsRef.current = 0;
       setBallTracker(ballTrackerRef.current);
+      setDtwComparison(null);
       setLastSummary(null);
       emitLivePose(null);
       setMetrics(buildIdleMetrics(nextExerciseId, calibrationProfileRef.current));
@@ -528,6 +536,13 @@ export function usePoseAnalysis({
         const correctReps = isPlankHold ? recordedReps : repCountRef.current;
 
         const recordedSkeleton = skeletonRecorderRef.current.frames;
+        setDtwComparison(
+          compareFramesWithReferenceDtw(
+            recordedSkeleton,
+            exerciseId,
+            calibrationProfileRef.current
+          )
+        );
         const dtwMatch = compareSessionFramesWithCalibration(
           recordedSkeleton,
           exerciseId,
@@ -1116,14 +1131,27 @@ export function usePoseAnalysis({
               if (isVideoMode && Number.isFinite(video.currentTime)) {
                 setVideoCurrentTime(video.currentTime);
               }
-              if (scoreAccumulatorRef.current.length > 0) {
-                const avg = Math.round(
-                  scoreAccumulatorRef.current.reduce((a, b) => a + b, 0) /
-                    scoreAccumulatorRef.current.length
-                );
-                setFormScore(avg);
+                if (scoreAccumulatorRef.current.length > 0) {
+                  const avg = Math.round(
+                    scoreAccumulatorRef.current.reduce((a, b) => a + b, 0) /
+                      scoreAccumulatorRef.current.length
+                  );
+                  setFormScore(avg);
+                }
+                if (
+                  now - lastDtwSyncRef.current > 900 &&
+                  skeletonRecorderRef.current.frames.length >= 6
+                ) {
+                  lastDtwSyncRef.current = now;
+                  setDtwComparison(
+                    compareFramesWithReferenceDtw(
+                      skeletonRecorderRef.current.frames,
+                      exerciseId,
+                      calibrationProfileRef.current
+                    )
+                  );
+                }
               }
-            }
           } else {
             // Son geçerli MediaPipe pozunu koru: kişi sabit durduğunda veya kısa süre algılanamadığında 3D iskeleti silme
             sessionTelemetryRef.current.lastPoseFrameMs = null;
@@ -1208,6 +1236,7 @@ export function usePoseAnalysis({
     ballHasPrevLumaRef.current = false;
     ballLastFrameMsRef.current = 0;
     setBallTracker(ballTrackerRef.current);
+    setDtwComparison(null);
     setLastSummary(null);
     emitLivePose(null);
     setMetrics(buildIdleMetrics(exerciseId));
@@ -1596,11 +1625,20 @@ export function usePoseAnalysis({
   const handleVideoEnded = useCallback(() => {
     if (sourceModeRef.current !== "video") return;
     setIsVideoPlaying(false);
+    if (skeletonRecorderRef.current.frames.length >= 2) {
+      setDtwComparison(
+        compareFramesWithReferenceDtw(
+          skeletonRecorderRef.current.frames,
+          exerciseId,
+          calibrationProfileRef.current
+        )
+      );
+    }
     pushLog(
       "Video tamamlandı. Tekrar oynatabilir veya 'Durdur ve Kaydet' ile raporu kaydedebilirsiniz.",
       "info"
     );
-  }, [pushLog]);
+  }, [exerciseId, pushLog]);
 
   const handleVideoError = useCallback(() => {
     if (sourceModeRef.current !== "video" || !videoObjectUrlRef.current) return;
@@ -1749,6 +1787,7 @@ export function usePoseAnalysis({
     outOfFrameWarning,
     cameraAngleGuide,
     ballTracker,
+    dtwComparison,
     lastSummary,
     activeSide,
     metrics,
