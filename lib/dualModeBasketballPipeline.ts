@@ -101,11 +101,12 @@ function evaluateShotCoordination(input: {
   elbowRelease: number | null;
   kneeRelease: number | null;
   torsoTilt: number | null;
+  isMadeShot?: boolean;
 }): {
   status: ShotBiomechanicsReport["coordinationStatus"];
   note: string;
 } {
-  const { elbowRelease, kneeRelease, torsoTilt } = input;
+  const { elbowRelease, kneeRelease, torsoTilt, isMadeShot } = input;
   if (elbowRelease === null && kneeRelease === null) {
     return {
       status: "belirsiz",
@@ -115,24 +116,32 @@ function evaluateShotCoordination(input: {
   if (kneeRelease !== null && kneeRelease < 135 && elbowRelease !== null && elbowRelease > 150) {
     return {
       status: "dusuk_bacak_katkisi",
-      note: "Bırakış anında diz açılımı sınırlı kaldı; alt-üst vücut zamanlamasını senkronize edin.",
+      note: isMadeShot
+        ? "İsabetli şut; bir sonraki atışta diz açılımını üst vücut zamanlamasıyla daha eşzamanlı tamamlayabilirsiniz."
+        : "Bırakış anında diz açılımı sınırlı kaldı; alt-üst vücut zamanlamasını senkronize edin.",
     };
   }
   if (elbowRelease !== null && elbowRelease < 142) {
     return {
       status: "erken_birakis",
-      note: "Dirsek tam uzanıma ulaşmadan erken bırakış tespit edildi.",
+      note: isMadeShot
+        ? "İsabetli şut; bir sonraki atışta dirseği yukarı tam uzatarak bırakış istikrarını artırabilirsiniz."
+        : "Dirsek tam uzanıma ulaşmadan erken bırakış tespit edildi.",
     };
   }
   if (torsoTilt !== null && torsoTilt > 24) {
     return {
       status: "erken_birakis",
-      note: `Gövde eğimi yüksek (${torsoTilt}°) — dikey dengeyi koruyun.`,
+      note: isMadeShot
+        ? `İsabetli şut; bir sonraki atışta dikey gövde dengesini (${torsoTilt}°) biraz daha sabit tutmanız tutarlılığı artırır.`
+        : `Gövde eğimi yüksek (${torsoTilt}°) — dikey dengeyi koruyun.`,
     };
   }
   return {
     status: "dengeli",
-    note: "Alt ve üst ekstremite bırakış koordinasyonu dengeli.",
+    note: isMadeShot
+      ? "İsabetli şut; alt ve üst ekstremite bırakış koordinasyonu dengeli."
+      : "Alt ve üst ekstremite bırakış koordinasyonu dengeli.",
   };
 }
 
@@ -248,6 +257,7 @@ export class BasketballShotReportAccumulator {
         elbowRelease: releaseElbow,
         kneeRelease: releaseKnee,
         torsoTilt: torsoVal,
+        isMadeShot: lastShot.outcome === "verified_made",
       });
 
       const poorAngle =

@@ -362,6 +362,42 @@ function filterShootingLandmarks(
   return out;
 }
 
+function buildBasketballReleaseCue(
+  isMadeShot: boolean,
+  issue:
+    | "support_hand"
+    | "shoulder_align"
+    | "prep_balance"
+    | "early_leg"
+    | "incomplete_elbow",
+  warningMessage: string
+): PoseEvaluationOutput["cue"] {
+  if (!isMadeShot) {
+    return {
+      message: warningMessage,
+      severity: "warning",
+    };
+  }
+
+  const constructiveByIssue: Record<typeof issue, string> = {
+    support_hand:
+      "İsabetli şut; bir sonraki atışta destek elini bırakış anında topun yanında sabit tutmaya çalış.",
+    shoulder_align:
+      "İsabetli şut; bir sonraki atışta omuz hizanı koruyup kolu yukarı biraz daha tam uzatabilirsin.",
+    prep_balance:
+      "İsabetli şut; bir sonraki atışta hazırlıkta omuz ve destek eli dengesini koruyarak istikrarı artır.",
+    early_leg:
+      "İsabetli şut; bir sonraki atışta bacak itişini kol uzanımıyla daha eşzamanlı tamamlayabilirsin.",
+    incomplete_elbow:
+      "İsabetli şut; bir sonraki atışta dirseği bırakış sonunda biraz daha tam uzatmak tutarlılığı artırır.",
+  };
+
+  return {
+    message: constructiveByIssue[issue],
+    severity: "info",
+  };
+}
+
 function computeJointAnglePreferring3D(
   landmarks2D: PoseLandmark[],
   worldLandmarks3D: PoseLandmark[] | undefined,
@@ -729,24 +765,31 @@ export function evaluatePoseFrame(
         repIncremented = true;
         lastRepCompletedMs = timestampMs;
 
+        const isMadeShot = shotOutcome === "isabet";
+
         if (supportFaultOnRelease) {
-          cue = {
-            message: "Atış sayıldı; destek elini bırakış anında topun üstüne çıkarma.",
-            severity: "warning",
-          };
+          cue = buildBasketballReleaseCue(
+            isMadeShot,
+            "support_hand",
+            "Atış sayıldı; destek elini bırakış anında topun üstüne çıkarma."
+          );
         } else if (hasShoulderTiltFault || lowShoulderAlign) {
-          cue = {
-            message: "Atış sayıldı; omuz hizanı koruyup kolu yukarı tam uzat.",
-            severity: "warning",
-          };
+          cue = buildBasketballReleaseCue(
+            isMadeShot,
+            "shoulder_align",
+            "Atış sayıldı; omuz hizanı koruyup kolu yukarı tam uzat."
+          );
         } else if (anyFault) {
-          cue = {
-            message: "Atış sayıldı; hazırlıkta omuz ve destek eli dengesini koru.",
-            severity: "warning",
-          };
+          cue = buildBasketballReleaseCue(
+            isMadeShot,
+            "prep_balance",
+            "Atış sayıldı; hazırlıkta omuz ve destek eli dengesini koru."
+          );
         } else {
           cue = {
-            message: "Serbest atış algılandı! Kol uzanımı, omuz hizası ve bırakış dengeli.",
+            message: isMadeShot
+              ? "İsabetli şut! Kol uzanımı, omuz hizası ve bırakış dengeli."
+              : "Serbest atış algılandı! Kol uzanımı, omuz hizası ve bırakış dengeli.",
             severity: "success",
           };
         }
@@ -760,10 +803,11 @@ export function evaluatePoseFrame(
         faultInRep = false;
         incompleteRepDetected = true;
         lastRepCompletedMs = timestampMs;
-        cue = {
-          message: `Erken bırakış algılandı: Bacak itişini (diz >${bt.releaseKneeMin}°) kol uzanımıyla eşzamanlı tamamla.`,
-          severity: "warning",
-        };
+        cue = buildBasketballReleaseCue(
+          shotOutcome === "isabet",
+          "early_leg",
+          `Erken bırakış algılandı: Bacak itişini (diz >${bt.releaseKneeMin}°) kol uzanımıyla eşzamanlı tamamla.`
+        );
       } else if (
         peakElbowAngle >= bt.incompleteReleaseElbowMin &&
         elbowAngle < bt.loadElbowMax &&
@@ -779,10 +823,11 @@ export function evaluatePoseFrame(
         faultInRep = false;
         incompleteRepDetected = true;
         lastRepCompletedMs = timestampMs;
-        cue = {
-          message: `Eksik veya erken bırakış (${peakElbowAngle}°): Dirseği >${bt.releaseElbowMin}° tam uzat.`,
-          severity: "warning",
-        };
+        cue = buildBasketballReleaseCue(
+          shotOutcome === "isabet",
+          "incomplete_elbow",
+          `Eksik veya erken bırakış (${peakElbowAngle}°): Dirseği >${bt.releaseElbowMin}° tam uzat.`
+        );
       }
     }
   } else if (exerciseId === "tennis_serve") {

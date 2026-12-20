@@ -276,4 +276,68 @@ describe("Aşama 2.5 Çift Modlu Basketbol Analiz Altyapısı", () => {
     }
     client.dispose();
   });
+
+  it("6. E-08: İsabetli şut raporunda yapıcı geliştirme notu, kaçan şut raporunda doğrudan teknik düzeltme üretir", () => {
+    const acc = new BasketballShotReportAccumulator();
+    const lowKneeMetrics: JointMetricReading[] = [
+      { id: "elbow", label: "Dirsek Açısı", angle: 162, unit: "°", targetMin: 70, targetMax: 105, status: "optimal", description: "" },
+      { id: "knee", label: "Diz Açısı", angle: 125, unit: "°", targetMin: 100, targetMax: 135, status: "optimal", description: "" },
+      { id: "shoulder", label: "Omuz Açısı", angle: 128, unit: "°", targetMin: 95, targetMax: 165, status: "optimal", description: "" },
+    ];
+
+    const baseTracker = createInitialBasketballTrackerState();
+    const madeTracker = {
+      ...baseTracker,
+      status: "in_flight" as const,
+      lastShot: {
+        id: 1,
+        startedAtMs: 1000,
+        endedAtMs: 1600,
+        startPoint: { x: 0.36, y: 0.2, tMs: 1000 },
+        releasePoint: { x: 0.44, y: 0.12, tMs: 1120 },
+        peakPoint: { x: 0.52, y: 0.04, tMs: 1240 },
+        endPoint: { x: 0.83, y: 0.56, tMs: 1600 },
+        pointCount: 6,
+        launchAngleDeg: 52,
+        hoopVisible: true,
+        outcome: "verified_made" as const,
+        outcomeLabel: "İsabet" as const,
+        trajectory: [],
+      },
+    };
+    const missedTracker = {
+      ...madeTracker,
+      lastShot: {
+        ...madeTracker.lastShot,
+        id: 2,
+        outcome: "verified_missed" as const,
+        outcomeLabel: "İsabet Yok" as const,
+      },
+    };
+
+    acc.recordFrame({
+      mode: "video",
+      tracker: madeTracker,
+      metrics: lowKneeMetrics,
+      torsoTiltDeg: 8,
+      wristAboveShoulderDelta: 0.14,
+      hasWorldLandmarks: true,
+      cameraAngleGuide: null,
+    });
+    const shots = acc.recordFrame({
+      mode: "video",
+      tracker: missedTracker,
+      metrics: lowKneeMetrics,
+      torsoTiltDeg: 8,
+      wristAboveShoulderDelta: 0.14,
+      hasWorldLandmarks: true,
+      cameraAngleGuide: null,
+    });
+
+    expect(shots).toHaveLength(2);
+    expect(shots[0].outcomeLabel).toBe("İsabet");
+    expect(shots[0].coordinationNote).toContain("İsabetli şut; bir sonraki atışta");
+    expect(shots[1].outcomeLabel).toBe("İsabet Yok");
+    expect(shots[1].coordinationNote).toContain("diz açılımı sınırlı kaldı");
+  });
 });

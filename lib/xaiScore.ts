@@ -281,7 +281,7 @@ export function evaluateWithXai(input: {
     let rawLoss = 0;
     if (!inBand) {
       const normalizedExcess = bandDistance / effectiveStd;
-      const madeShotDamping = shotOutcome === "isabet" ? 0.72 : 1;
+      const madeShotDamping = shotOutcome === "isabet" ? 0.62 : 1;
       rawLoss =
         madeShotDamping *
         adaptiveWeight *
@@ -303,7 +303,31 @@ export function evaluateWithXai(input: {
   }
 
   const totalRawLoss = rawLosses.reduce((sum, item) => sum + item.rawLoss, 0);
-  const score = Math.max(0, Math.min(100, Math.round(100 - totalRawLoss)));
+  const rawScore = Math.max(0, Math.min(100, Math.round(100 - totalRawLoss)));
+
+  // E-08: İsabetli şutlarda küçük/orta teknik sapmalarda gerçekçi taban kalibrasyonu
+  const hasMeasuredMetric = rawLosses.some((item) => item.angle !== null);
+  const maxNonSweepDeviation = rawLosses.reduce((maxDev, item) => {
+    if (
+      item.angle === null ||
+      DYNAMIC_SWEEP_METRICS.has(`${exerciseId}:${item.def.id}`)
+    ) {
+      return maxDev;
+    }
+    const minT = Math.max(0, item.def.targetMin - shotCalibratedGraceDeg);
+    const maxT = Math.min(180, item.def.targetMax + shotCalibratedGraceDeg);
+    const dev =
+      item.angle < minT ? minT - item.angle : item.angle > maxT ? item.angle - maxT : 0;
+    return Math.max(maxDev, dev);
+  }, 0);
+
+  const madeShotFloor =
+    shotOutcome === "isabet" && hasMeasuredMetric && maxNonSweepDeviation <= 25
+      ? isCalibrated
+        ? 74
+        : 68
+      : 0;
+  const score = Math.max(madeShotFloor, rawScore);
   const totalLoss = 100 - score;
 
   const metrics: JointMetricReading[] = rawLosses.map((item) => ({
@@ -371,5 +395,63 @@ export function evaluateWithXai(input: {
       empiricalWeight: priorMeta.empiricalWeight,
       ...(curveComparison ? { curveComparison } : {}),
     },
+  };
+}
+
+/**
+ * E-08: Atış sonucuna göre geri bildirim tonunu kalibre eder.
+ * İsabetli şutlarda sert hata dili yerine yapıcı geliştirme notu üretir.
+ */
+export function formatShotOutcomeFeedback(input: {
+  shotOutcome?: ShotOutcome;
+  primaryIssueTr?: string;
+}): {
+  tone: "constructive" | "corrective" | "neutral";
+  message: string;
+} {
+  const issue = input.primaryIssueTr?.trim();
+  if (input.shotOutcome === "isabet") {
+    return {
+      tone: "constructive",
+      message: issue
+        ? `İsabetli şut; bir sonraki atışta ${issue}`
+        : "İsabetli şut; mekanik akış ve bırakış dengeli.",
+    };
+  }
+  if (input.shotOutcome && input.shotOutcome !== "belirtilmedi") {
+    return {
+      tone: "corrective",
+      message: issue
+        ? `Şut isabet bulmadı; düzeltme odağı: ${issue}`
+        : "Şut isabet bulmadı; bırakış açısı ve bacak itişini hizalayın.",
+    };
+  }
+  return {
+    tone: "neutral",
+    message: issue || "Atış mekaniği değerlendirildi.",
+  };
+}
+
+/**
+ * Kural tabanlı XAI skoru ile eğitilmiş ML model tahminini biriken örnek sayısına göre harmanlar.
+ */
+export function blendRuleAndLearnedScore(input: {
+  ruleScore: number;
+  learnedScore: number;
+  sampleCount: number;
+}): {
+  blendedScore: number;
+  syntheticPriorWeight: number;
+  empiricalWeight: number;
+} {
+  const weights = computeAdaptivePriorWeights(input.sampleCount);
+  const blended = Math.round(
+    weights.syntheticPriorWeight * input.ruleScore +
+      weights.empiricalWeight * input.learnedScore
+  );
+  return {
+    blendedScore: Math.max(0, Math.min(100, blended)),
+    syntheticPriorWeight: weights.syntheticPriorWeight,
+    empiricalWeight: weights.empiricalWeight,
   };
 }

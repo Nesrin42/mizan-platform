@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { createInitialPoseContext, evaluatePoseFrame } from "./biomechanics";
 import { EXERCISES } from "./exercises";
+import type { PoseLandmark } from "./types";
 import {
+  blendRuleAndLearnedScore,
   computeAdaptivePriorWeights,
   evaluateWithXai,
+  formatShotOutcomeFeedback,
   XAI_MODEL_VERSION,
 } from "./xaiScore";
 
@@ -112,5 +116,143 @@ describe("evaluateWithXai", () => {
     expect(madeRes.shotCalibratedGraceDeg).toBe(5);
     expect(madeRes.score).toBe(100);
     expect(madeRes.score).toBeGreaterThan(missedRes.score);
+  });
+
+  it("E-08: küçük sapmalı isabetli şutta gerçekçi taban puanı uygular ve kaçan şuttan yüksek puan verir", () => {
+    const missedModerate = evaluateWithXai({
+      exerciseId: "basketball_ft",
+      metricDefs: EXERCISES.basketball_ft.metrics,
+      computedAngles: { elbow: 58, shoulder: 80, knee: 84 },
+      shotOutcome: "kisa",
+      hasPersonalCalibration: false,
+    });
+
+    const madeModerate = evaluateWithXai({
+      exerciseId: "basketball_ft",
+      metricDefs: EXERCISES.basketball_ft.metrics,
+      computedAngles: { elbow: 58, shoulder: 80, knee: 84 },
+      shotOutcome: "isabet",
+      hasPersonalCalibration: false,
+    });
+
+    expect(madeModerate.score).toBeGreaterThanOrEqual(68);
+    expect(madeModerate.score).toBeGreaterThan(missedModerate.score);
+
+    const madeFeedback = formatShotOutcomeFeedback({
+      shotOutcome: "isabet",
+      primaryIssueTr: "omuz hizanı koruyup kolu tam uzatabilirsin.",
+    });
+    const missedFeedback = formatShotOutcomeFeedback({
+      shotOutcome: "kisa",
+      primaryIssueTr: "omuz hizanı koruyup kolu tam uzat.",
+    });
+    expect(madeFeedback.tone).toBe("constructive");
+    expect(madeFeedback.message).toContain("İsabetli şut; bir sonraki atışta");
+    expect(missedFeedback.tone).toBe("corrective");
+    expect(missedFeedback.message).toContain("Şut isabet bulmadı");
+
+    const blended = blendRuleAndLearnedScore({
+      ruleScore: 80,
+      learnedScore: 90,
+      sampleCount: 6,
+    });
+    expect(blended.blendedScore).toBe(88);
+  });
+
+  it("E-08: basketbol serbest atış bırakışında isabetli şutta yapıcı (info), kaçan şutta uyarı (warning) tonu verir", () => {
+    const makeFrameLm = (opts: {
+      elbowExt: boolean;
+      shoulderLow?: boolean;
+    }): PoseLandmark[] => {
+      const lm: PoseLandmark[] = Array.from({ length: 33 }, () => ({
+        x: 0.5,
+        y: 0.5,
+        z: 0,
+        visibility: 0.95,
+      }));
+      lm[0] = { x: 0.5, y: 0.22, z: 0, visibility: 0.95 };
+      lm[11] = { x: 0.44, y: 0.30, z: 0, visibility: 0.95 };
+      lm[12] = { x: 0.56, y: 0.30, z: 0, visibility: 0.95 };
+      // Sağ kol atış tarafı (yüksek visibility)
+      lm[14] = opts.elbowExt
+        ? {
+            x: opts.shoulderLow ? 0.66 : 0.60,
+            y: opts.shoulderLow ? 0.27 : 0.21,
+            z: 0,
+            visibility: 0.98,
+          }
+        : { x: 0.66, y: 0.30, z: 0, visibility: 0.98 };
+      lm[16] = opts.elbowExt
+        ? {
+            x: opts.shoulderLow ? 0.76 : 0.63,
+            y: opts.shoulderLow ? 0.23 : 0.11,
+            z: 0,
+            visibility: 0.98,
+          }
+        : { x: 0.66, y: 0.20, z: 0, visibility: 0.98 };
+      // Sol destek eli aşağıda (overtake yok)
+      lm[13] = { x: 0.38, y: 0.38, z: 0, visibility: 0.5 };
+      lm[15] = { x: 0.36, y: 0.46, z: 0, visibility: 0.5 };
+      lm[23] = { x: 0.46, y: 0.56, z: 0, visibility: 0.95 };
+      lm[24] = { x: 0.54, y: 0.56, z: 0, visibility: 0.95 };
+      // Dizler: bükük yükleme (~123°) -> uzanım (~174°)
+      lm[26] = opts.elbowExt
+        ? { x: 0.55, y: 0.75, z: 0, visibility: 0.95 }
+        : { x: 0.64, y: 0.73, z: 0, visibility: 0.95 };
+      lm[28] = opts.elbowExt
+        ? { x: 0.54, y: 0.94, z: 0, visibility: 0.95 }
+        : { x: 0.54, y: 0.93, z: 0, visibility: 0.95 };
+      return lm;
+    };
+
+    const runRelease = (shotOutcome: "isabet" | "kisa") => {
+      let ctx = createInitialPoseContext();
+      const loadLm = makeFrameLm({ elbowExt: false });
+      for (let i = 0; i < 4; i++) {
+        ctx = evaluatePoseFrame(
+          "basketball_ft",
+          loadLm,
+          ctx,
+          1000 + i * 50,
+          undefined,
+          undefined,
+          undefined,
+          shotOutcome
+        ).nextContext;
+      }
+      const relLm = makeFrameLm({ elbowExt: true, shoulderLow: true });
+      let lastOut = evaluatePoseFrame(
+        "basketball_ft",
+        relLm,
+        ctx,
+        1300,
+        undefined,
+        undefined,
+        undefined,
+        shotOutcome
+      );
+      for (let i = 1; i <= 5 && !lastOut.repIncremented; i++) {
+        lastOut = evaluatePoseFrame(
+          "basketball_ft",
+          relLm,
+          lastOut.nextContext,
+          1300 + i * 50,
+          undefined,
+          undefined,
+          undefined,
+          shotOutcome
+        );
+      }
+      return lastOut;
+    };
+
+    const madeOut = runRelease("isabet");
+    const missedOut = runRelease("kisa");
+
+    expect(madeOut.repIncremented).toBe(true);
+    expect(missedOut.repIncremented).toBe(true);
+    expect(madeOut.cue?.severity).toBe("info");
+    expect(madeOut.cue?.message).toContain("İsabetli şut; bir sonraki atışta");
+    expect(missedOut.cue?.severity).toBe("warning");
   });
 });
