@@ -311,9 +311,9 @@ export default function KurumPage() {
             Kurumsal Çalışma Alanı Oturumu Gerekli
           </h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-zinc-400">
-            Kurum ayarları, ekip rolleri ve denetim kayıtlarını görüntülemek
-            için giriş yapın veya aşağıdaki örnek hesaplardan biriyle tek tıkla
-            oturum açın.
+            {demoAccounts.length > 0
+              ? "Kurum ayarları, ekip rolleri ve denetim kayıtlarını görüntülemek için giriş yapın veya aşağıdaki örnek hesaplardan biriyle tek tıkla oturum açın."
+              : "Kurum ayarları, ekip rolleri ve denetim kayıtlarını görüntülemek için mevcut kurumsal hesabınızla giriş yapın veya yeni kurum kaydı oluşturun."}
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">
