@@ -8,6 +8,8 @@ import {
   assessCameraAngleQuality,
   computeTorsoTiltFromVerticalDeg,
   evaluateBranchValidationGate,
+  hasValidTorsoLandmarksForRecording,
+  MIN_TORSO_LANDMARK_VISIBILITY,
 } from "./biomechanicsGuards";
 import { loadPreferredBranches, savePreferredBranches } from "./storage";
 import type { PoseLandmark } from "./types";
@@ -192,5 +194,51 @@ describe("E-04, E-06, E-03 ve E-07 biyomekanik korumaları", () => {
     // Boş liste verilse bile en az 1 branş korunur
     const fallback = savePreferredBranches([]);
     expect(fallback.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("skeletonFrames kaydı için omuz ve kalça visibility eşiğini (0.25) uygular", () => {
+    expect(MIN_TORSO_LANDMARK_VISIBILITY).toBe(0.25);
+
+    const validSideProfile = makePoseLandmarks({});
+    validSideProfile[11].visibility = 0.05; // sol taraf kapalı
+    validSideProfile[23].visibility = 0.05;
+    validSideProfile[12].visibility = 0.88; // sağ omuz ve kalça görünür
+    validSideProfile[24].visibility = 0.84;
+    expect(hasValidTorsoLandmarksForRecording(validSideProfile)).toEqual({
+      valid: true,
+    });
+
+    const lowHipVis = makePoseLandmarks({});
+    lowHipVis[23].visibility = 0.12;
+    lowHipVis[24].visibility = 0.18;
+    expect(hasValidTorsoLandmarksForRecording(lowHipVis)).toEqual({
+      valid: false,
+      reason: "low_torso_visibility",
+    });
+
+    const lowShoulderVis = makePoseLandmarks({});
+    lowShoulderVis[11].visibility = 0.2;
+    lowShoulderVis[12].visibility = 0.24;
+    expect(hasValidTorsoLandmarksForRecording(lowShoulderVis)).toEqual({
+      valid: false,
+      reason: "low_torso_visibility",
+    });
+
+    // 3B worldLandmarks üzerinde visibility tanımsız olsa bile 2D landmarks visibility esas alınır
+    const worldNoVis = makePoseLandmarks({}).map(({ x, y, z }) => ({ x, y, z }));
+    expect(hasValidTorsoLandmarksForRecording(lowHipVis, worldNoVis)).toEqual({
+      valid: false,
+      reason: "low_torso_visibility",
+    });
+
+    const collapsed = makePoseLandmarks({});
+    collapsed[11] = { x: 0.5, y: 0.5, z: 0, visibility: 0.9 };
+    collapsed[12] = { x: 0.5, y: 0.5, z: 0, visibility: 0.9 };
+    collapsed[23] = { x: 0.5, y: 0.5, z: 0, visibility: 0.9 };
+    collapsed[24] = { x: 0.5, y: 0.5, z: 0, visibility: 0.9 };
+    expect(hasValidTorsoLandmarksForRecording(collapsed)).toEqual({
+      valid: false,
+      reason: "collapsed_torso_geometry",
+    });
   });
 });

@@ -19,6 +19,7 @@ export async function GET() {
       user: null,
       organization: null,
       demoAccounts: [],
+      isPlatformAdmin: false,
     });
   }
 
@@ -33,12 +34,14 @@ export async function GET() {
         user: null,
         organization: null,
         demoAccounts: [],
+        isPlatformAdmin: false,
       });
     }
 
+    const isPlatformAdmin = isPlatformAdminEmail(ctx.user.email);
     const canSwitchDemo =
       process.env.ALLOW_DEMO_SWITCH === "true" &&
-      (!isStrictProductionRuntime() || isPlatformAdminEmail(ctx.user.email));
+      (!isStrictProductionRuntime() || isPlatformAdmin);
 
     const demoAccounts = canSwitchDemo ? await listDemoSwitchAccounts() : [];
 
@@ -47,6 +50,7 @@ export async function GET() {
       user: ctx.user,
       organization: ctx.organization,
       demoAccounts,
+      isPlatformAdmin,
     });
   } catch (err) {
     console.error("[Auth Session] Veritabanı oturum doğrulama hatası:", err);

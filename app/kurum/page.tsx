@@ -14,7 +14,10 @@ import {
   Users,
 } from "lucide-react";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
-import { BASKETBALL_FT_ML_MODEL_KEY } from "@/lib/ml/biomechanicsModel";
+import {
+  BASKETBALL_FT_ML_MODEL_KEY,
+  checkMlArtifactCompatibility,
+} from "@/lib/ml/biomechanicsModel";
 import type {
   AuditLogEntry,
   DemoRequestRecord,
@@ -49,6 +52,7 @@ export default function KurumPage() {
     user,
     organization,
     demoAccounts,
+    isPlatformAdmin,
     switchDemoAccount,
     refresh: refreshAuth,
   } = useWorkspaceAuth();
@@ -78,6 +82,10 @@ export default function KurumPage() {
   const [inviteRole, setInviteRole] = useState<UserRole>("COACH");
   const [inviteTitle, setInviteTitle] = useState("");
 
+  const userRole = user?.role;
+  const userId = user?.id;
+  const orgId = organization?.id;
+
   const loadOrgData = useCallback(async () => {
     if (!authenticated) return;
     try {
@@ -94,7 +102,7 @@ export default function KurumPage() {
         setRetentionDays(json.organization.dataRetentionDays);
       }
 
-      if (user?.role === "ORG_ADMIN") {
+      if (userRole === "ORG_ADMIN" && isPlatformAdmin) {
         const demoRes = await fetch("/api/demo", { cache: "no-store" });
         if (demoRes.ok) {
           const demoJson = (await demoRes.json()) as {
@@ -113,14 +121,21 @@ export default function KurumPage() {
     } catch {
       // Ağ hatasında sessizce kal
     }
-  }, [authenticated, user]);
+  }, [authenticated, isPlatformAdmin, userRole]);
 
   useEffect(() => {
+    if (!authenticated || !orgId || !userId) return;
+    let cancelled = false;
     const timer = window.setTimeout(() => {
-      void loadOrgData();
+      if (!cancelled) {
+        void loadOrgData();
+      }
     }, 0);
-    return () => window.clearTimeout(timer);
-  }, [loadOrgData, organization?.id, user?.id]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [authenticated, loadOrgData, orgId, userId]);
 
   const handleSaveOrg = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -748,6 +763,7 @@ export default function KurumPage() {
                   </p>
                 ) : mlArtifact ? (
                   (() => {
+                    const compat = checkMlArtifactCompatibility(mlArtifact);
                     const effectiveTestMae =
                       mlArtifact.metrics.testMae ?? mlArtifact.metrics.mae;
                     const effectiveTestR2 =
@@ -756,12 +772,18 @@ export default function KurumPage() {
                       mlArtifact.metrics.testClassificationAccuracy ??
                       mlArtifact.metrics.classificationAccuracy;
                     const gatesPass =
+                      compat.compatible &&
                       mlArtifact.sampleCount >= 8 &&
                       effectiveTestMae <= 18 &&
                       effectiveTestR2 >= 0.2;
 
                     return (
                       <div className="mt-4 space-y-3">
+                        {!compat.compatible && compat.reasonTr && (
+                          <div className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+                            {compat.reasonTr}
+                          </div>
+                        )}
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                           <div className="rounded border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-zinc-900/60">
                             <div className="text-[11px] text-slate-500 dark:text-zinc-400">
@@ -825,7 +847,9 @@ export default function KurumPage() {
                                 : "font-medium text-amber-700 dark:text-amber-300"
                             }
                           >
-                            {gatesPass
+                            {!compat.compatible
+                              ? "Model sürümü güncel özellik tanımıyla uyumsuz — yeniden eğitim beklenene kadar kural motoru kullanılır."
+                              : gatesPass
                               ? "Güvenlik eşikleri sağlandı — /analiz oturum özetinde kural skoruyla harmanlanıyor."
                               : "Güvenlik eşiği sağlanamadı (örnek < 8, MAE > 18 veya R² < 0.20) — /analiz ekranında yalnız kural motoru kullanılır."}
                           </span>

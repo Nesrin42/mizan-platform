@@ -33,12 +33,11 @@ import { useScreenWakeLock } from "@/hooks/useScreenWakeLock";
 import { useSpeechFeedback } from "@/hooks/useSpeechFeedback";
 import { useWorkspaceAuth } from "@/hooks/useWorkspaceAuth";
 import { EXERCISE_LIST, EXERCISES, isValidExerciseId } from "@/lib/exercises";
+import { BASKETBALL_FT_ML_MODEL_KEY } from "@/lib/ml/biomechanicsModel";
 import {
-  artifactToTrainedModel,
-  BASKETBALL_FT_ML_MODEL_KEY,
-  extractSessionKinematicFeatures,
-  predictWithBiomechanicsModel,
-} from "@/lib/ml/biomechanicsModel";
+  evaluateBasketballSessionDual,
+  type ProfessionalReferenceProfile,
+} from "@/lib/ml/basketballDualEvaluation";
 import { isShootingExerciseId } from "@/lib/sessionContextLabels";
 import { isStrengthExerciseId } from "@/lib/strengthMovementEngine";
 import { blendRuleAndLearnedScore } from "@/lib/xaiScore";
@@ -386,10 +385,24 @@ export function AnalysisStudioClient() {
     if (!lastSummary || lastSummary.exerciseId !== "basketball_ft" || !activeMlArtifact) {
       return null;
     }
-    const trainedModel = artifactToTrainedModel(activeMlArtifact);
-    if (!trainedModel) return null;
-    const features = extractSessionKinematicFeatures(lastSummary);
-    const prediction = predictWithBiomechanicsModel(trainedModel, features);
+    const approvedReferenceProfile: ProfessionalReferenceProfile | null = null;
+    const dualReport = evaluateBasketballSessionDual({
+      artifact: activeMlArtifact,
+      session: lastSummary,
+      referenceProfile: approvedReferenceProfile,
+    });
+    if (!dualReport) return null;
+
+    if (!dualReport.personal.available || !dualReport.personal.prediction) {
+      return {
+        artifact: activeMlArtifact,
+        prediction: null,
+        blended: null,
+        dualReport,
+      };
+    }
+
+    const prediction = dualReport.personal.prediction;
     const blended = blendRuleAndLearnedScore({
       ruleScore: lastSummary.formScore,
       learnedScore: prediction.predictedScore,
@@ -402,6 +415,7 @@ export function AnalysisStudioClient() {
       artifact: activeMlArtifact,
       prediction,
       blended,
+      dualReport,
     };
   }, [activeMlArtifact, lastSummary]);
 
@@ -1410,27 +1424,71 @@ export function AnalysisStudioClient() {
                 </p>
               )}
               {lastSummaryMlEvaluation && (
-                <div className="mt-2.5 rounded-md border border-slate-200 bg-white/80 p-3 text-xs dark:border-zinc-700 dark:bg-zinc-900/70">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-slate-900 dark:text-zinc-100">
-                      Öğrenen ML / XAI Değerlendirmesi ({lastSummaryMlEvaluation.artifact.version})
-                    </span>
-                    <span className="font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300">
-                      Harmanlanmış: {lastSummaryMlEvaluation.blended.blendedScore} / 100 • ML:{" "}
-                      {lastSummaryMlEvaluation.prediction.predictedScore} • Risk: %
-                      {Math.round(lastSummaryMlEvaluation.prediction.faultRiskProb * 100)}
-                    </span>
+                <div className="mt-2.5 space-y-2 rounded-md border border-slate-200 bg-white/80 p-3 text-xs dark:border-zinc-700 dark:bg-zinc-900/70">
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900 dark:text-zinc-100">
+                        Kişisel Gelişim Modeli ({lastSummaryMlEvaluation.artifact.version})
+                      </span>
+                      {lastSummaryMlEvaluation.prediction &&
+                      lastSummaryMlEvaluation.blended ? (
+                        <span className="font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                          Harmanlanmış: {lastSummaryMlEvaluation.blended.blendedScore} / 100 • ML:{" "}
+                          {lastSummaryMlEvaluation.prediction.predictedScore} • Risk: %
+                          {Math.round(
+                            lastSummaryMlEvaluation.prediction.faultRiskProb * 100
+                          )}
+                        </span>
+                      ) : (
+                        <span className="font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                          {lastSummaryMlEvaluation.dualReport.personal.requiresRetraining
+                            ? "Yeniden Eğitim Gerekli"
+                            : "Eksik Veri — Devre Dışı"}
+                        </span>
+                      )}
+                    </div>
+                    {lastSummaryMlEvaluation.prediction &&
+                    lastSummaryMlEvaluation.blended ? (
+                      <p className="mt-1 text-[11px] text-slate-600 dark:text-zinc-300">
+                        {lastSummaryMlEvaluation.blended.mlApplied
+                          ? `Kural (%${Math.round(
+                              lastSummaryMlEvaluation.blended.syntheticPriorWeight * 100
+                            )}) + ML (%${Math.round(
+                              lastSummaryMlEvaluation.blended.empiricalWeight * 100
+                            )}) aktif.`
+                          : lastSummaryMlEvaluation.blended.fallbackReason}{" "}
+                        {lastSummaryMlEvaluation.prediction.explanationTr}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
+                        {lastSummaryMlEvaluation.dualReport.personal.reasonTr}
+                      </p>
+                    )}
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-600 dark:text-zinc-300">
-                    {lastSummaryMlEvaluation.blended.mlApplied
-                      ? `Kural (%${Math.round(
-                          lastSummaryMlEvaluation.blended.syntheticPriorWeight * 100
-                        )}) + ML (%${Math.round(
-                          lastSummaryMlEvaluation.blended.empiricalWeight * 100
-                        )}) aktif.`
-                      : lastSummaryMlEvaluation.blended.fallbackReason}{" "}
-                    {lastSummaryMlEvaluation.prediction.explanationTr}
-                  </p>
+
+                  <div className="border-t border-slate-200/80 pt-2 dark:border-zinc-700/80">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-800 dark:text-zinc-200">
+                        Profesyonel Referans Karşılaştırması
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
+                        {lastSummaryMlEvaluation.dualReport.professionalReference.available &&
+                        lastSummaryMlEvaluation.dualReport.professionalReference.evaluation
+                          ? `Uyum: ${lastSummaryMlEvaluation.dualReport.professionalReference.evaluation.score} / 100`
+                          : "Pasif"}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
+                      {lastSummaryMlEvaluation.dualReport.professionalReference.reasonTr}
+                    </p>
+                    {lastSummaryMlEvaluation.dualReport.combined && (
+                      <p className="mt-1 text-[11px] font-medium text-slate-600 dark:text-zinc-300">
+                        Birleşik Özet ({lastSummaryMlEvaluation.dualReport.combined.method}):{" "}
+                        {lastSummaryMlEvaluation.dualReport.combined.score} / 100 —{" "}
+                        {lastSummaryMlEvaluation.dualReport.combined.note}
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

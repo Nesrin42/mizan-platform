@@ -1,4 +1,5 @@
 import { segmentActiveWindow } from "./filters";
+import type { RecordedSkeletonFrame } from "./types";
 
 export interface VideoFrameTelemetry {
   timeSec: number;
@@ -188,5 +189,80 @@ export function segmentActiveVideoFrames(
     avgPrimary:
       primaryCount > 0 ? Math.round(primarySum / primaryCount) : null,
     metricStats,
+  };
+}
+
+export interface AlignedSkeletonFramesResult {
+  alignedFrames: RecordedSkeletonFrame[];
+  droppedOutsideWindowCount: number;
+  droppedInvalidTimestampCount: number;
+}
+
+/**
+ * Kaydedilmiş skeletonFrames dizisini video aktif analiz penceresi
+ * [startSec, endSec] sınırlarına hizalar, geçersiz/geriye dönük zaman
+ * damgalarını eler ve kare sırasını korur.
+ */
+export function alignSkeletonFramesToActiveWindow(
+  frames: RecordedSkeletonFrame[],
+  windowSummary: ActiveVideoWindowSummary | null | undefined
+): AlignedSkeletonFramesResult {
+  if (!Array.isArray(frames) || frames.length === 0) {
+    return {
+      alignedFrames: [],
+      droppedOutsideWindowCount: 0,
+      droppedInvalidTimestampCount: 0,
+    };
+  }
+
+  let droppedInvalidTimestampCount = 0;
+  const monotonicFrames: RecordedSkeletonFrame[] = [];
+  let lastT = -1;
+
+  for (const frame of frames) {
+    if (!frame || typeof frame.tMs !== "number" || !Number.isFinite(frame.tMs) || frame.tMs < 0) {
+      droppedInvalidTimestampCount += 1;
+      continue;
+    }
+    const roundedT = Math.round(frame.tMs);
+    if (roundedT <= lastT) {
+      droppedInvalidTimestampCount += 1;
+      continue;
+    }
+    lastT = roundedT;
+    monotonicFrames.push(
+      roundedT === frame.tMs ? frame : { ...frame, tMs: roundedT }
+    );
+  }
+
+  if (
+    !windowSummary ||
+    !windowSummary.trimmed ||
+    windowSummary.activeFrameCount <= 0
+  ) {
+    return {
+      alignedFrames: monotonicFrames,
+      droppedOutsideWindowCount: 0,
+      droppedInvalidTimestampCount,
+    };
+  }
+
+  const startMs = Math.max(0, Math.round(windowSummary.startSec * 1000));
+  const endMs = Math.max(startMs, Math.round(windowSummary.endSec * 1000));
+  const alignedFrames: RecordedSkeletonFrame[] = [];
+  let droppedOutsideWindowCount = 0;
+
+  for (const frame of monotonicFrames) {
+    if (frame.tMs >= startMs && frame.tMs <= endMs) {
+      alignedFrames.push(frame);
+    } else {
+      droppedOutsideWindowCount += 1;
+    }
+  }
+
+  return {
+    alignedFrames,
+    droppedOutsideWindowCount,
+    droppedInvalidTimestampCount,
   };
 }

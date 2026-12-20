@@ -52,6 +52,92 @@ export function computeMedian(values: number[]): number {
 }
 
 /**
+ * Mevcut gövde dikey eğim analizinde kullanılan minimum omuz/kalça görünürlük eşiği.
+ * (Bkz. computeTorsoTiltFromVerticalDeg)
+ */
+export const MIN_TORSO_LANDMARK_VISIBILITY = 0.25;
+
+export interface TorsoRecordingCheckResult {
+  valid: boolean;
+  reason?: "missing_landmarks" | "low_torso_visibility" | "collapsed_torso_geometry";
+}
+
+/**
+ * Oturum içi skeletonFrames kaydına eklenecek karede omuz (11,12) ve kalça (23,24)
+ * noktalarının mevcut proje görünürlük eşiğini (0.25) ve geometrisini doğrulayıp
+ * düşük güvenilirlikli karelerin kaydını engeller.
+ */
+export function hasValidTorsoLandmarksForRecording(
+  landmarks2D: PoseLandmark[] | undefined,
+  joints33?: PoseLandmark[] | undefined
+): TorsoRecordingCheckResult {
+  if (!landmarks2D || landmarks2D.length < 25) {
+    return { valid: false, reason: "missing_landmarks" };
+  }
+  const lShoulder = landmarks2D[11];
+  const rShoulder = landmarks2D[12];
+  const lHip = landmarks2D[23];
+  const rHip = landmarks2D[24];
+  if (!lShoulder || !rShoulder || !lHip || !rHip) {
+    return { valid: false, reason: "missing_landmarks" };
+  }
+
+  const lsVisRaw = lShoulder.visibility ?? joints33?.[11]?.visibility;
+  const rsVisRaw = rShoulder.visibility ?? joints33?.[12]?.visibility;
+  const lhVisRaw = lHip.visibility ?? joints33?.[23]?.visibility;
+  const rhVisRaw = rHip.visibility ?? joints33?.[24]?.visibility;
+
+  const hasAnyVisibility =
+    typeof lsVisRaw === "number" ||
+    typeof rsVisRaw === "number" ||
+    typeof lhVisRaw === "number" ||
+    typeof rhVisRaw === "number";
+
+  if (hasAnyVisibility) {
+    const shoulderVis = Math.max(lsVisRaw ?? 0, rsVisRaw ?? 0);
+    const hipVis = Math.max(lhVisRaw ?? 0, rhVisRaw ?? 0);
+    if (
+      shoulderVis < MIN_TORSO_LANDMARK_VISIBILITY ||
+      hipVis < MIN_TORSO_LANDMARK_VISIBILITY
+    ) {
+      return { valid: false, reason: "low_torso_visibility" };
+    }
+  }
+
+  const target = joints33 && joints33.length >= 25 ? joints33 : landmarks2D;
+  const tLs = target[11];
+  const tRs = target[12];
+  const tLh = target[23];
+  const tRh = target[24];
+  if (
+    !tLs ||
+    !tRs ||
+    !tLh ||
+    !tRh ||
+    !Number.isFinite(tLs.x) ||
+    !Number.isFinite(tLs.y) ||
+    !Number.isFinite(tRs.x) ||
+    !Number.isFinite(tRs.y) ||
+    !Number.isFinite(tLh.x) ||
+    !Number.isFinite(tLh.y) ||
+    !Number.isFinite(tRh.x) ||
+    !Number.isFinite(tRh.y)
+  ) {
+    return { valid: false, reason: "missing_landmarks" };
+  }
+
+  const sx = (tLs.x + tRs.x) / 2;
+  const sy = (tLs.y + tRs.y) / 2;
+  const hx = (tLh.x + tRh.x) / 2;
+  const hy = (tLh.y + tRh.y) / 2;
+  if (Math.hypot(sx - hx, hy - sy) < 1e-4) {
+    return { valid: false, reason: "collapsed_torso_geometry" };
+  }
+
+  return { valid: true };
+}
+
+/**
  * Gövdenin dikey eksenle yaptığı eğim açısını derece cinsinden hesaplar.
  * 0° ≈ dik ayakta duruş, 90° ≈ yere tam yatay şınav/plank duruşu.
  */
@@ -70,7 +156,12 @@ export function computeTorsoTiltFromVerticalDeg(
     rShoulder.visibility ?? 0.5
   );
   const hipVis = Math.max(lHip.visibility ?? 0.5, rHip.visibility ?? 0.5);
-  if (shoulderVis < 0.25 || hipVis < 0.25) return null;
+  if (
+    shoulderVis < MIN_TORSO_LANDMARK_VISIBILITY ||
+    hipVis < MIN_TORSO_LANDMARK_VISIBILITY
+  ) {
+    return null;
+  }
 
   const shoulderMidX = (lShoulder.x + rShoulder.x) / 2;
   const shoulderMidY = (lShoulder.y + rShoulder.y) / 2;

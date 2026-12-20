@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { EXERCISES } from "@/lib/exercises";
 import {
-  buildTrainingSamplesFromSessions,
+  buildTrainingSamplesFromSessionsWithReport,
   evaluateBiomechanicsModel,
   splitTrainTestSamples,
   trainBiomechanicsModel,
@@ -64,23 +64,37 @@ export async function POST(req: Request) {
         (s) =>
           s.exerciseId === exerciseId &&
           Number.isFinite(s.formScore) &&
-          (s.reps > 0 ||
-            s.durationSeconds >= 5 ||
-            (s.metricsSummary?.length ?? 0) > 0)
+          typeof s.reps === "number" &&
+          Number.isFinite(s.reps) &&
+          s.reps >= 1 &&
+          (s.metricsSummary?.length ?? 0) > 0
       )
       .sort(
         (a, b) =>
           new Date(a.dateIso).getTime() - new Date(b.dateIso).getTime()
       );
 
-    if (eligible.length < MIN_TRAINING_SESSIONS) {
+    const uniqueEligible = Array.from(
+      new Map(eligible.map((s) => [s.id, s])).values()
+    );
+
+    const dataset = buildTrainingSamplesFromSessionsWithReport(uniqueEligible, {
+      minReps: 1,
+      deduplicateById: true,
+    });
+    const samples = dataset.samples;
+
+    if (samples.length < MIN_TRAINING_SESSIONS) {
+      const skippedHint =
+        dataset.skippedCount > 0
+          ? ` (eksik/geçersiz ölçüm veya reps < 1 nedeniyle atlanan: ${dataset.skippedCount})`
+          : "";
       return jsonError(
-        `${EXERCISES[exerciseId].label} ML eğitimi için en az ${MIN_TRAINING_SESSIONS} adet anlamlı oturum gerekir (mevcut: ${eligible.length}).`,
+        `${EXERCISES[exerciseId].label} ML eğitimi için tüm kinematik öznitelikleri geçerli (reps >= 1) en az ${MIN_TRAINING_SESSIONS} benzersiz oturum gerekir (uygun: ${samples.length}${skippedHint}).`,
         400
       );
     }
 
-    const samples = buildTrainingSamplesFromSessions(eligible);
     const { trainSamples, testSamples } = splitTrainTestSamples(samples, {
       testRatio,
       minTestSamples: 2,
@@ -140,6 +154,8 @@ export async function POST(req: Request) {
           total: samples.length,
           train: trainSamples.length,
           test: testSamples.length,
+          skippedIncomplete: dataset.skippedCount,
+          skippedReasons: dataset.skippedReasons,
         },
       },
       { status: 201 }

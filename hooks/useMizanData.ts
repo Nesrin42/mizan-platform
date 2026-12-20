@@ -220,8 +220,10 @@ export function useMizanData() {
       completedAssignment?: CompletedAssignmentNotice;
     } | null> => {
       if (orgKey) {
-        cachedServerSessions = [...cachedServerSessions, session];
-        window.dispatchEvent(new Event(DATA_EVENT));
+        if (!cachedServerSessions.some((s) => s.id === session.id)) {
+          cachedServerSessions = [...cachedServerSessions, session];
+          window.dispatchEvent(new Event(DATA_EVENT));
+        }
         try {
           const res = await fetch("/api/sessions", {
             method: "POST",
@@ -246,7 +248,9 @@ export function useMizanData() {
       }
 
       const current = loadWorkoutSessions();
-      const updated = [...current, session];
+      const updated = current.some((s) => s.id === session.id)
+        ? current
+        : [...current, session];
       saveWorkoutSessions(updated);
       cachedSessionsKey = null;
       window.dispatchEvent(new Event(DATA_EVENT));

@@ -39,13 +39,93 @@ const EMPTY_POSE_RESULT: PoseLandmarkerResult = {
   close: () => {},
 };
 
+const MEDIAPIPE_TELEMETRY_URL = "https://odml.pa.googleapis.com/v1/log";
+
+let telemetryFetchGuardInstalled = false;
+
+/**
+ * MediaPipe'ın dahili ODML telemetri uç noktasına (yalnızca kullanım günlüğü)
+ * gönderdiği arka plan isteklerini CSP politikasını gevşetmeden sessizce sonlandırır.
+ */
+function installMediaPipeTelemetryFetchGuard(): void {
+  if (
+    telemetryFetchGuardInstalled ||
+    typeof globalThis === "undefined" ||
+    typeof globalThis.fetch !== "function"
+  ) {
+    return;
+  }
+  telemetryFetchGuardInstalled = true;
+  const originalFetch = globalThis.fetch.bind(globalThis);
+
+  globalThis.fetch = (
+    input: RequestInfo | URL,
+    init?: RequestInit
+  ): Promise<Response> => {
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+        ? input.href
+        : typeof Request !== "undefined" && input instanceof Request
+        ? input.url
+        : "";
+    if (url === MEDIAPIPE_TELEMETRY_URL) {
+      return Promise.resolve(new Response("", { status: 204 }));
+    }
+    return originalFetch(input, init);
+  };
+}
+
+/**
+ * Oluşturulan PoseLandmarker örneğindeki dahili telemetri zamanlayıcısını (60 sn)
+ * ve kuyruğunu durdurarak gereksiz arka plan telemetri denemelerini engeller.
+ */
+export function disableMediaPipeTelemetry(landmarker: unknown): void {
+  if (!landmarker || typeof landmarker !== "object") return;
+  const visited = new Set<object>();
+
+  const scan = (obj: object, depth: number) => {
+    if (depth > 2 || visited.has(obj)) return;
+    visited.add(obj);
+
+    const rec = obj as Record<string, unknown>;
+    if (
+      Array.isArray(rec.i) &&
+      typeof rec.flush === "function" &&
+      ("h" in rec || "l" in rec)
+    ) {
+      rec.error = new Error("odml-telemetry-disabled");
+      rec.i = [];
+      if (typeof rec.h === "number" && typeof clearInterval === "function") {
+        clearInterval(rec.h);
+        rec.h = undefined;
+      }
+      rec.flush = (onSuccess?: () => void) => {
+        onSuccess?.();
+      };
+      rec.close = () => {};
+      return;
+    }
+
+    for (const val of Object.values(rec)) {
+      if (val && typeof val === "object" && !Array.isArray(val)) {
+        scan(val, depth + 1);
+      }
+    }
+  };
+
+  scan(landmarker, 0);
+}
+
 async function createPoseLandmarkerWithPaths(
   wasmBaseUrl: string,
   modelAssetPath: string
 ): Promise<PoseLandmarker> {
+  installMediaPipeTelemetryFetchGuard();
   const vision = await FilesetResolver.forVisionTasks(wasmBaseUrl);
   try {
-    return await PoseLandmarker.createFromOptions(vision, {
+    const instance = await PoseLandmarker.createFromOptions(vision, {
       baseOptions: {
         modelAssetPath,
         delegate: "GPU",
@@ -56,8 +136,10 @@ async function createPoseLandmarkerWithPaths(
       minPosePresenceConfidence: 0.5,
       minTrackingConfidence: 0.5,
     });
+    disableMediaPipeTelemetry(instance);
+    return instance;
   } catch {
-    return await PoseLandmarker.createFromOptions(vision, {
+    const fallbackInstance = await PoseLandmarker.createFromOptions(vision, {
       baseOptions: {
         modelAssetPath,
         delegate: "CPU",
@@ -68,6 +150,8 @@ async function createPoseLandmarkerWithPaths(
       minPosePresenceConfidence: 0.5,
       minTrackingConfidence: 0.5,
     });
+    disableMediaPipeTelemetry(fallbackInstance);
+    return fallbackInstance;
   }
 }
 

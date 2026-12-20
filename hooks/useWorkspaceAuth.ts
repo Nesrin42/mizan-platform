@@ -19,6 +19,7 @@ export interface WorkspaceAuthState {
   user: MemberUser | null;
   organization: Organization | null;
   demoAccounts: DemoAccountSummary[];
+  isPlatformAdmin: boolean;
 }
 
 const AUTH_EVENT = "mizan-auth-change";
@@ -29,6 +30,7 @@ const INITIAL_AUTH_STATE: WorkspaceAuthState = {
   user: null,
   organization: null,
   demoAccounts: [],
+  isPlatformAdmin: false,
 };
 
 let sharedAuthState: WorkspaceAuthState = { ...INITIAL_AUTH_STATE };
@@ -47,6 +49,7 @@ async function fetchAuthSession(): Promise<WorkspaceAuthState> {
           user: null,
           organization: null,
           demoAccounts: [],
+          isPlatformAdmin: false,
         };
       } else {
         const json = (await res.json()) as {
@@ -54,6 +57,7 @@ async function fetchAuthSession(): Promise<WorkspaceAuthState> {
           user?: MemberUser | null;
           organization?: Organization | null;
           demoAccounts?: DemoAccountSummary[];
+          isPlatformAdmin?: boolean;
         };
         sharedAuthState = {
           loading: false,
@@ -61,6 +65,7 @@ async function fetchAuthSession(): Promise<WorkspaceAuthState> {
           user: json.user ?? null,
           organization: json.organization ?? null,
           demoAccounts: Array.isArray(json.demoAccounts) ? json.demoAccounts : [],
+          isPlatformAdmin: Boolean(json.authenticated && json.isPlatformAdmin),
         };
       }
     } catch {

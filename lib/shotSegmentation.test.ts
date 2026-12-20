@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  alignSkeletonFramesToActiveWindow,
   segmentActiveVideoFrames,
   type VideoFrameTelemetry,
 } from "./shotSegmentation";
+import type { RecordedSkeletonFrame } from "./types";
 
 describe("segmentActiveVideoFrames aktif şut penceresi segmentasyonu", () => {
   it("baştaki ve sondaki boş bekleme karelerini dışarıda bırakıp yalnızca aktif atış penceresini puanlar", () => {
@@ -85,5 +87,40 @@ describe("segmentActiveVideoFrames aktif şut penceresi segmentasyonu", () => {
     expect(res.windowSummary.trimmed).toBe(false);
     expect(res.windowSummary.activeFrameCount).toBe(2);
     expect(res.avgScore).toBe(81);
+  });
+
+  it("skeletonFrames zaman damgalarını video aktif penceresine hizalar ve eski/sıradışı kareleri eler", () => {
+    const mkFrame = (tMs: number): RecordedSkeletonFrame => ({
+      tMs,
+      joints: Array.from({ length: 33 }, () => [0.5, 0.5, 0]),
+      activeSide: "right",
+      hasWarning: false,
+      formScore: 88,
+    });
+
+    const rawFrames: RecordedSkeletonFrame[] = [
+      mkFrame(-50),     // geçersiz negatif zaman damgası
+      mkFrame(200),     // aktif pencere öncesi (yürüme)
+      mkFrame(800),     // aktif pencere öncesi
+      mkFrame(1200),    // aktif pencere içi
+      mkFrame(1200),    // mükerrer zaman damgası
+      mkFrame(1100),    // geriye dönük zaman damgası
+      mkFrame(1500),    // aktif pencere içi
+      mkFrame(2100),    // aktif pencere içi
+      mkFrame(2900),    // aktif pencere sonrası (bekleme)
+    ];
+
+    const aligned = alignSkeletonFramesToActiveWindow(rawFrames, {
+      trimmed: true,
+      startSec: 1.0,
+      endSec: 2.2,
+      totalDurationSec: 3.0,
+      activeFrameCount: 25,
+      totalFrameCount: 60,
+    });
+
+    expect(aligned.droppedInvalidTimestampCount).toBe(3); // -50, dup 1200, backward 1100
+    expect(aligned.droppedOutsideWindowCount).toBe(3);    // 200, 800, 2900
+    expect(aligned.alignedFrames.map((f) => f.tMs)).toEqual([1200, 1500, 2100]);
   });
 });

@@ -8,7 +8,10 @@ import type {
   WorkoutSession,
 } from "../types";
 
-export const BIOMECHANICS_ML_MODEL_VERSION = "mizan-ml-ridge-logistic-v1";
+export const BIOMECHANICS_ML_MODEL_VERSION = "mizan-ml-ridge-logistic-v2";
+export const LEGACY_BIOMECHANICS_ML_MODEL_VERSIONS = [
+  "mizan-ml-ridge-logistic-v1",
+] as const;
 export const BASKETBALL_FT_ML_MODEL_KEY = "basketball_ft_ridge_v1";
 
 export const KINEMATIC_FEATURE_NAMES = [
@@ -78,6 +81,7 @@ export interface FeatureContribution {
   weight: number;
   contribution: number;
   direction: "positive" | "negative" | "neutral";
+  missing?: boolean;
 }
 
 export interface BiomechanicsModelPrediction {
@@ -89,6 +93,7 @@ export interface BiomechanicsModelPrediction {
   explanationTr: string;
   modelVersion: string;
   hasFieldGroundTruth: boolean;
+  missingFeatures?: string[];
 }
 
 export type TrainBiomechanicsModelResult =
@@ -133,16 +138,33 @@ function computeTorsoStabilityFromFrames(
   return tilts.reduce((a, b) => a + b, 0) / tilts.length;
 }
 
+export interface SessionKinematicExtractionResult {
+  ok: boolean;
+  features: number[];
+  missingFeatures: string[];
+  torsoSource: "metric_torso" | "skeleton_frames" | "missing";
+  featureNames: readonly string[];
+  reasonTr?: string;
+}
+
 /**
  * Bir WorkoutSession ve varsa 3B skeletonFrames dizisinden sabit sıralı
- * deterministik kinematik öznitelik vektörü çıkarır.
+ * deterministik kinematik öznitelik vektörü çıkarır ve eksik veri bilgisini raporlar.
+ * NOT: torsoStabilityDeg yalnızca gerçek id === "torso" metriğinden veya
+ * skeletonFrames gövde eğimi hesabından alınır; metricsSummary[2] ("shoulder"/"knee")
+ * veya sabit varsayılan değer asla kullanılmaz.
  */
-export function extractSessionKinematicFeatures(session: WorkoutSession): number[] {
+export function extractSessionKinematicFeaturesDetailed(
+  session: WorkoutSession
+): SessionKinematicExtractionResult {
   const primaryMetric = session.metricsSummary?.[0];
   const secondaryMetric = session.metricsSummary?.[1];
-  const torsoMetric =
-    session.metricsSummary?.find((m) => m.id === "torso") ??
-    session.metricsSummary?.[2];
+  const explicitTorsoMetric = session.metricsSummary?.find(
+    (m) =>
+      m.id === "torso" &&
+      typeof m.avgAngle === "number" &&
+      Number.isFinite(m.avgAngle)
+  );
 
   const frameCurve = extractPrimaryAngleCurveFromFrames(
     session.skeletonFrames,
@@ -160,21 +182,57 @@ export function extractSessionKinematicFeatures(session: WorkoutSession): number
       : null;
 
   const primaryMean =
-    session.avgPrimaryAngle ?? primaryMetric?.avgAngle ?? curveMean ?? 95;
+    typeof session.avgPrimaryAngle === "number" &&
+    Number.isFinite(session.avgPrimaryAngle)
+      ? session.avgPrimaryAngle
+      : typeof primaryMetric?.avgAngle === "number" &&
+          Number.isFinite(primaryMetric.avgAngle)
+        ? primaryMetric.avgAngle
+        : curveMean;
 
   const metricRom =
     primaryMetric &&
-    primaryMetric.maxAngle !== null &&
-    primaryMetric.minAngle !== null
+    typeof primaryMetric.maxAngle === "number" &&
+    Number.isFinite(primaryMetric.maxAngle) &&
+    typeof primaryMetric.minAngle === "number" &&
+    Number.isFinite(primaryMetric.minAngle)
       ? Math.max(0, primaryMetric.maxAngle - primaryMetric.minAngle)
       : null;
-  const primaryRom = metricRom ?? curveRom ?? 25;
+  const primaryRom = metricRom ?? curveRom;
 
-  const secondaryMean = secondaryMetric?.avgAngle ?? primaryMean;
-  const torsoStability =
-    torsoMetric?.avgAngle ??
-    computeTorsoStabilityFromFrames(session.skeletonFrames) ??
-    12;
+  const secondaryMean =
+    typeof secondaryMetric?.avgAngle === "number" &&
+    Number.isFinite(secondaryMetric.avgAngle)
+      ? secondaryMetric.avgAngle
+      : null;
+
+  const frameTorsoStability = computeTorsoStabilityFromFrames(
+    session.skeletonFrames
+  );
+
+  let torsoStability: number | null = null;
+  let torsoSource: SessionKinematicExtractionResult["torsoSource"] = "missing";
+  if (explicitTorsoMetric && explicitTorsoMetric.avgAngle !== null) {
+    torsoStability = explicitTorsoMetric.avgAngle;
+    torsoSource = "metric_torso";
+  } else if (frameTorsoStability !== null && Number.isFinite(frameTorsoStability)) {
+    torsoStability = frameTorsoStability;
+    torsoSource = "skeleton_frames";
+  }
+
+  const missingFeatures: string[] = [];
+  if (primaryMean === null || !Number.isFinite(primaryMean)) {
+    missingFeatures.push("primaryAngleMeanDeg");
+  }
+  if (primaryRom === null || !Number.isFinite(primaryRom)) {
+    missingFeatures.push("primaryAngleRomDeg");
+  }
+  if (secondaryMean === null || !Number.isFinite(secondaryMean)) {
+    missingFeatures.push("secondaryAngleMeanDeg");
+  }
+  if (torsoStability === null || !Number.isFinite(torsoStability)) {
+    missingFeatures.push("torsoStabilityDeg");
+  }
 
   const frameCount = session.skeletonFrames?.length ?? 0;
   const frameWarnings =
@@ -204,15 +262,176 @@ export function extractSessionKinematicFeatures(session: WorkoutSession): number
 
   const pressureFlag = isPressureProtocol(session.stressProtocol) ? 1 : 0;
 
-  return [
-    round2(primaryMean),
-    round2(primaryRom),
-    round2(secondaryMean),
-    round2(torsoStability),
+  const features = [
+    primaryMean !== null && Number.isFinite(primaryMean)
+      ? round2(primaryMean)
+      : Number.NaN,
+    primaryRom !== null && Number.isFinite(primaryRom)
+      ? round2(primaryRom)
+      : Number.NaN,
+    secondaryMean !== null && Number.isFinite(secondaryMean)
+      ? round2(secondaryMean)
+      : Number.NaN,
+    torsoStability !== null && Number.isFinite(torsoStability)
+      ? round2(torsoStability)
+      : Number.NaN,
     round4(Math.max(0, Math.min(1, warningRatio))),
     round4(Math.max(0, Math.min(1, correctRepRatio))),
     pressureFlag,
   ];
+
+  const ok = missingFeatures.length === 0;
+  const missingLabels = missingFeatures
+    .map((f) => FEATURE_LABELS_TR[f] ?? f)
+    .join(", ");
+
+  return {
+    ok,
+    features,
+    missingFeatures,
+    torsoSource,
+    featureNames: KINEMATIC_FEATURE_NAMES,
+    reasonTr: ok
+      ? undefined
+      : `Eksik ölçüm nedeniyle tam kinematik özellik vektörü oluşturulamadı (${missingLabels}).`,
+  };
+}
+
+/**
+ * Bir WorkoutSession ve varsa 3B skeletonFrames dizisinden sabit sıralı
+ * deterministik kinematik öznitelik vektörü çıkarır.
+ * Eksik ölçümler yapay sayıyla doldurulmaz; NaN bırakılır.
+ */
+export function extractSessionKinematicFeatures(session: WorkoutSession): number[] {
+  return extractSessionKinematicFeaturesDetailed(session).features;
+}
+
+export interface TrainingDatasetBuildResult {
+  samples: BiomechanicsTrainingSample[];
+  skippedCount: number;
+  skippedSessions: Array<{ sessionId: string; missingFeatures: string[] }>;
+  skippedReasons: Record<string, number>;
+}
+
+/**
+ * Kaydedilmiş oturumları ML eğitimi için örnek listesine dönüştürür;
+ * reps >= 1 olmayan, tekrarlı ID'li, metricsSummary/skeletonFrames eksik olan
+ * veya gerçek gövde/eklem ölçümü bulunmayan oturumları dışarıda bırakır.
+ * NOT: Bir oturumdaki tekrarlar ayrı oturum sayılmaz (1 benzersiz oturum = 1 örnek).
+ */
+export function buildTrainingSamplesFromSessionsWithReport(
+  sessions: WorkoutSession[],
+  options?: {
+    faultScoreThreshold?: number;
+    minReps?: number;
+    deduplicateById?: boolean;
+  }
+): TrainingDatasetBuildResult {
+  const faultThreshold = options?.faultScoreThreshold ?? 75;
+  const minReps = options?.minReps ?? 1;
+  const deduplicateById = options?.deduplicateById ?? true;
+
+  const samples: BiomechanicsTrainingSample[] = [];
+  const skippedSessions: Array<{ sessionId: string; missingFeatures: string[] }> =
+    [];
+  const skippedReasons: Record<string, number> = {};
+  const seenIds = new Set<string>();
+
+  const recordSkip = (
+    sessionId: string,
+    reasonKey: string,
+    missingFeatures: string[]
+  ) => {
+    skippedReasons[reasonKey] = (skippedReasons[reasonKey] ?? 0) + 1;
+    skippedSessions.push({ sessionId, missingFeatures });
+  };
+
+  for (const session of sessions) {
+    if (deduplicateById) {
+      if (!session.id || seenIds.has(session.id)) {
+        recordSkip(session.id || "(empty)", "duplicate_session_id", [
+          "duplicateSessionId",
+        ]);
+        continue;
+      }
+      seenIds.add(session.id);
+    }
+
+    if (
+      !Number.isFinite(session.formScore) ||
+      session.formScore < 0 ||
+      session.formScore > 100
+    ) {
+      recordSkip(session.id, "invalid_form_score", ["formScore"]);
+      continue;
+    }
+
+    if (
+      typeof session.reps !== "number" ||
+      !Number.isFinite(session.reps) ||
+      session.reps < minReps
+    ) {
+      recordSkip(session.id, "invalid_or_zero_reps", ["reps"]);
+      continue;
+    }
+
+    if (
+      (session.correctReps !== undefined &&
+        (!Number.isFinite(session.correctReps) || session.correctReps < 0)) ||
+      (session.incorrectReps !== undefined &&
+        (!Number.isFinite(session.incorrectReps) || session.incorrectReps < 0))
+    ) {
+      recordSkip(session.id, "invalid_class_label_counts", ["classLabels"]);
+      continue;
+    }
+
+    if (
+      !Array.isArray(session.metricsSummary) ||
+      session.metricsSummary.length === 0
+    ) {
+      recordSkip(session.id, "missing_metrics_summary", ["metricsSummary"]);
+      continue;
+    }
+
+    const extracted = extractSessionKinematicFeaturesDetailed(session);
+    if (!extracted.ok) {
+      recordSkip(
+        session.id,
+        "missing_biomechanical_features",
+        extracted.missingFeatures
+      );
+      continue;
+    }
+
+    if (
+      extracted.torsoSource === "skeleton_frames" &&
+      (!Array.isArray(session.skeletonFrames) ||
+        session.skeletonFrames.length < 2)
+    ) {
+      recordSkip(session.id, "insufficient_skeleton_frames", [
+        "skeletonFrames",
+      ]);
+      continue;
+    }
+
+    samples.push({
+      id: session.id,
+      exerciseId: session.exerciseId,
+      features: extracted.features,
+      targetValue: Math.max(0, Math.min(100, session.formScore)),
+      isFault:
+        session.formScore < faultThreshold ||
+        (session.detectedErrors?.length ?? 0) > 0 ||
+        (session.incorrectReps ?? 0) > 0,
+    });
+  }
+
+  return {
+    samples,
+    skippedCount: skippedSessions.length,
+    skippedSessions,
+    skippedReasons,
+  };
 }
 
 /**
@@ -220,21 +439,13 @@ export function extractSessionKinematicFeatures(session: WorkoutSession): number
  */
 export function buildTrainingSamplesFromSessions(
   sessions: WorkoutSession[],
-  options?: { faultScoreThreshold?: number }
+  options?: {
+    faultScoreThreshold?: number;
+    minReps?: number;
+    deduplicateById?: boolean;
+  }
 ): BiomechanicsTrainingSample[] {
-  const faultThreshold = options?.faultScoreThreshold ?? 75;
-  return sessions
-    .filter((s) => Number.isFinite(s.formScore))
-    .map((session) => ({
-      id: session.id,
-      exerciseId: session.exerciseId,
-      features: extractSessionKinematicFeatures(session),
-      targetValue: Math.max(0, Math.min(100, session.formScore)),
-      isFault:
-        session.formScore < faultThreshold ||
-        (session.detectedErrors?.length ?? 0) > 0 ||
-        (session.incorrectReps ?? 0) > 0,
-    }));
+  return buildTrainingSamplesFromSessionsWithReport(sessions, options).samples;
 }
 
 /**
@@ -333,10 +544,18 @@ export function trainBiomechanicsModel(
   }
 
   const dim = samples[0]?.features.length ?? 0;
-  if (dim === 0 || samples.some((s) => s.features.length !== dim)) {
+  if (
+    dim === 0 ||
+    samples.some(
+      (s) =>
+        s.features.length !== dim ||
+        s.features.some((v) => !Number.isFinite(v))
+    )
+  ) {
     return {
       ok: false,
-      error: "Tüm eğitim örnekleri aynı boyutta geçerli öznitelik vektörüne sahip olmalıdır.",
+      error:
+        "Tüm eğitim örnekleri aynı boyutta ve geçerli (eksik/NaN olmayan) sayısal öznitelik vektörüne sahip olmalıdır.",
     };
   }
 
@@ -466,17 +685,25 @@ export function predictWithBiomechanicsModel(
   model: TrainedBiomechanicsModel,
   features: number[]
 ): BiomechanicsModelPrediction {
+  const missingFeatures: string[] = [];
   const contributions: FeatureContribution[] = model.featureNames.map(
     (feature, idx) => {
-      const rawValue = Number.isFinite(features[idx])
-        ? features[idx]
-        : model.means[idx];
+      const hasFiniteInput =
+        idx < features.length && Number.isFinite(features[idx]);
+      const rawValue = hasFiniteInput ? features[idx] : model.means[idx];
+      if (!hasFiniteInput) {
+        missingFeatures.push(feature);
+      }
       const std = model.stds[idx] > 1e-6 ? model.stds[idx] : 1;
-      const normalizedZ = (rawValue - model.means[idx]) / std;
+      const normalizedZ = hasFiniteInput
+        ? (rawValue - model.means[idx]) / std
+        : 0;
       const weight = model.weights[idx] ?? 0;
-      const contribution = weight * normalizedZ;
+      const contribution = hasFiniteInput ? weight * normalizedZ : 0;
       const direction: FeatureContribution["direction"] =
-        contribution > 0.25
+        !hasFiniteInput
+          ? "neutral"
+          : contribution > 0.25
           ? "positive"
           : contribution < -0.25
           ? "negative"
@@ -485,11 +712,12 @@ export function predictWithBiomechanicsModel(
       return {
         feature,
         labelTr: FEATURE_LABELS_TR[feature] ?? feature,
-        rawValue: round2(rawValue),
+        rawValue: hasFiniteInput ? round2(rawValue) : Number.NaN,
         normalizedZ: round4(normalizedZ),
         weight,
         contribution: round4(contribution),
         direction,
+        missing: !hasFiniteInput,
       };
     }
   );
@@ -511,13 +739,20 @@ export function predictWithBiomechanicsModel(
   const sorted = [...contributions].sort(
     (a, b) => Math.abs(b.contribution) - Math.abs(a.contribution)
   );
-  const top = sorted.slice(0, 2);
+  const top = sorted.filter((c) => !c.missing).slice(0, 2);
   const topDesc = top
     .map((c) => {
       const sign = c.contribution >= 0 ? "+" : "";
       return `${c.labelTr}: ${sign}${c.contribution.toFixed(1)}p`;
     })
     .join(", ");
+
+  const missingNote =
+    missingFeatures.length > 0
+      ? ` Eksik öznitelikler nötr tutuldu: ${missingFeatures
+          .map((f) => FEATURE_LABELS_TR[f] ?? f)
+          .join(", ")}.`
+      : "";
 
   const groundTruthNote = model.hasFieldGroundTruth
     ? ""
@@ -531,9 +766,10 @@ export function predictWithBiomechanicsModel(
     contributions: sorted,
     explanationTr: `ML tahmini ${predictedScore}/100, hata riski %${Math.round(
       faultRiskProb * 100
-    )} — başlıca etkenler: ${topDesc || "yok"}.${groundTruthNote}`,
+    )} — başlıca etkenler: ${topDesc || "yok"}.${missingNote}${groundTruthNote}`,
     modelVersion: model.modelVersion,
     hasFieldGroundTruth: model.hasFieldGroundTruth,
+    missingFeatures: missingFeatures.length > 0 ? missingFeatures : undefined,
   };
 }
 
@@ -599,18 +835,112 @@ export function splitTrainTestSamples<T>(
   };
 }
 
+export interface MlArtifactCompatibilityResult {
+  compatible: boolean;
+  requiresRetraining: boolean;
+  artifactVersion?: string;
+  reasonTr?: string;
+}
+
+export function isKinematicFeatureOrderMatching(
+  featureNames: readonly string[] | undefined | null
+): boolean {
+  if (!Array.isArray(featureNames)) return false;
+  if (featureNames.length !== KINEMATIC_FEATURE_NAMES.length) return false;
+  return featureNames.every(
+    (name, idx) => name === KINEMATIC_FEATURE_NAMES[idx]
+  );
+}
+
+/**
+ * Kayıtlı MLModelArtifact'ın güncel v2 gövde/eklem özellik tanımı ve sırasıyla
+ * uyumlu olup olmadığını denetler. Eski v1 modelleri sessizce kullanılmaz.
+ */
+export function checkMlArtifactCompatibility(
+  artifact: MlModelArtifactRecord | null | undefined,
+  options?: { allowLegacyVersion?: boolean; allowCustomFeatures?: boolean }
+): MlArtifactCompatibilityResult {
+  if (!artifact) {
+    return {
+      compatible: false,
+      requiresRetraining: false,
+      reasonTr: "Kurum için henüz eğitilmiş ML modeli bulunmuyor.",
+    };
+  }
+
+  const dim = Array.isArray(artifact.featureNames)
+    ? artifact.featureNames.length
+    : 0;
+  const rw = artifact.weights?.ridgeWeights;
+  if (
+    dim === 0 ||
+    !Array.isArray(rw) ||
+    rw.length !== dim ||
+    rw.some((v) => !Number.isFinite(v)) ||
+    !Number.isFinite(artifact.intercept)
+  ) {
+    return {
+      compatible: false,
+      requiresRetraining: true,
+      artifactVersion: artifact.version,
+      reasonTr: "Model ağırlık vektörü bozuk veya özellik boyutuyla uyumsuz.",
+    };
+  }
+
+  const isSessionModel = artifact.weights?.datasetOrigin !== "validation_pairs";
+  if (isSessionModel && !options?.allowCustomFeatures) {
+    if (!isKinematicFeatureOrderMatching(artifact.featureNames)) {
+      return {
+        compatible: false,
+        requiresRetraining: true,
+        artifactVersion: artifact.version,
+        reasonTr:
+          "Modelin öznitelik sırası güncel 7 kinematik özellik sırasıyla eşleşmiyor; yeniden eğitim gerekir.",
+      };
+    }
+  }
+
+  if (
+    isSessionModel &&
+    !options?.allowLegacyVersion &&
+    artifact.version !== BIOMECHANICS_ML_MODEL_VERSION
+  ) {
+    const isKnownLegacy = (
+      LEGACY_BIOMECHANICS_ML_MODEL_VERSIONS as readonly string[]
+    ).includes(artifact.version);
+    return {
+      compatible: false,
+      requiresRetraining: true,
+      artifactVersion: artifact.version,
+      reasonTr: isKnownLegacy
+        ? `Eski model sürümü (${artifact.version}), torsoStabilityDeg özelliğinde omuz açısı hatasını düzelten ${BIOMECHANICS_ML_MODEL_VERSION} sürümüyle uyumsuz olduğu için devre dışı bırakıldı. Lütfen Kurum panelinden yeniden eğitin.`
+        : `Model sürümü (${artifact.version}) güncel ${BIOMECHANICS_ML_MODEL_VERSION} sürümüyle eşleşmiyor; yeniden eğitim gerekir.`,
+    };
+  }
+
+  return {
+    compatible: true,
+    requiresRetraining: false,
+    artifactVersion: artifact.version,
+  };
+}
+
 /**
  * Veritabanında saklanan MLModelArtifact kaydını çalışma zamanı tahmin modeline dönüştürür.
+ * Eski v1 sürümleri veya uyumsuz featureNames sırası sessizce yüklenmez (null döner).
  */
 export function artifactToTrainedModel(
-  artifact: MlModelArtifactRecord | null | undefined
+  artifact: MlModelArtifactRecord | null | undefined,
+  options?: { allowLegacyVersion?: boolean; allowCustomFeatures?: boolean }
 ): TrainedBiomechanicsModel | null {
   if (!artifact) return null;
-  const dim = artifact.featureNames.length;
-  const rw = artifact.weights?.ridgeWeights;
-  if (dim === 0 || !Array.isArray(rw) || rw.length !== dim) {
+  const compat = checkMlArtifactCompatibility(artifact, options);
+  if (!compat.compatible) {
     return null;
   }
+
+  const dim = artifact.featureNames.length;
+  const rw = artifact.weights.ridgeWeights;
 
   const means =
     Array.isArray(artifact.weights.means) &&

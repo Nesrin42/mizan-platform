@@ -395,10 +395,12 @@ describe("E-02 Öğrenen Deterministik Biyomekanik ML / XAI Modülü", () => {
     expect(lines[2]).toContain("isabet");
   });
 
-  it("splits chronological train/test samples and reconstructs trained model from artifact", async () => {
+  it("splits chronological train/test samples and enforces v2 artifact compatibility", async () => {
     const {
       artifactToTrainedModel,
       BASKETBALL_FT_ML_MODEL_KEY,
+      checkMlArtifactCompatibility,
+      KINEMATIC_FEATURE_NAMES,
       splitTrainTestSamples,
     } = await import("./biomechanicsModel");
     const { validateMlTrainRequest } = await import("../server/validators");
@@ -406,7 +408,7 @@ describe("E-02 Öğrenen Deterministik Biyomekanik ML / XAI Modülü", () => {
     const dummySamples = Array.from({ length: 10 }, (_, idx) => ({
       sessionId: `s-${idx}`,
       exerciseId: "basketball_ft" as const,
-      features: [160 + idx, 110, 8, 95, 1, 14, 70, 0.25],
+      features: [90 + idx, 65, 118, 7, 0.1, 0.9, 0],
       targetScore: 70 + idx * 2,
       targetOutcomePositive: idx % 2,
     }));
@@ -423,22 +425,14 @@ describe("E-02 Öğrenen Deterministik Biyomekanik ML / XAI Modülü", () => {
       id: "art-valid",
       organizationId: "org-1",
       modelKey: BASKETBALL_FT_ML_MODEL_KEY,
-      version: "v1.0",
-      featureNames: [
-        "elbowPeakDeg",
-        "kneeMinDeg",
-        "trunkMaxDeg",
-        "shoulderElevationDeg",
-        "releaseTimingNorm",
-        "tempoSmoothness",
-        "elbowRomDeg",
-        "symmetryGapNorm",
-      ],
+      version: BIOMECHANICS_ML_MODEL_VERSION,
+      featureNames: [...KINEMATIC_FEATURE_NAMES],
       weights: {
-        ridgeWeights: [1, 0.5, -0.5, 0.2, 0.1, 0.1, 0.4, -0.2],
-        means: [165, 115, 7, 100, 1, 15, 72, 0.2],
-        stds: [8, 10, 3, 12, 1, 5, 10, 0.1],
+        ridgeWeights: [1, 0.5, -0.5, -0.4, -0.8, 1.1, -0.2],
+        means: [88, 60, 120, 8, 0.15, 0.85, 0.2],
+        stds: [8, 10, 12, 4, 0.1, 0.15, 0.4],
         l2Lambda: 1,
+        datasetOrigin: "real_sessions",
       },
       intercept: 80,
       metrics: { mae: 4, rmse: 5, r2: 0.65, classificationAccuracy: 0.8 },
@@ -450,6 +444,25 @@ describe("E-02 Öğrenen Deterministik Biyomekanik ML / XAI Modülü", () => {
     expect(reconstructed).not.toBeNull();
     expect(reconstructed?.bias).toBe(80);
     expect(reconstructed?.sampleCount).toBe(10);
+
+    // Eski v1 modeli sessizce yuklenmemeli; yeniden egitim istemeli
+    const legacyV1Artifact: import("../types").MlModelArtifactRecord = {
+      ...validArtifact,
+      id: "art-legacy-v1",
+      version: "mizan-ml-ridge-logistic-v1",
+    };
+    const legacyCompat = checkMlArtifactCompatibility(legacyV1Artifact);
+    expect(legacyCompat.compatible).toBe(false);
+    expect(legacyCompat.requiresRetraining).toBe(true);
+    expect(legacyCompat.reasonTr).toContain("mizan-ml-ridge-logistic-v1");
+    expect(artifactToTrainedModel(legacyV1Artifact)).toBeNull();
+
+    // Sirasi bozulmus veya eksik featureNames reddedilmeli
+    const reorderedArtifact: import("../types").MlModelArtifactRecord = {
+      ...validArtifact,
+      featureNames: [...KINEMATIC_FEATURE_NAMES].reverse(),
+    };
+    expect(artifactToTrainedModel(reorderedArtifact)).toBeNull();
 
     const mismatched = artifactToTrainedModel({
       ...validArtifact,
@@ -467,4 +480,243 @@ describe("E-02 Öğrenen Deterministik Biyomekanik ML / XAI Modülü", () => {
     const badRatio = validateMlTrainRequest({ testRatio: 0.9 });
     expect(badRatio.ok).toBe(false);
   });
+
+  it("8. basketball_ft oturumunda shoulder acisini torsoStabilityDeg yerine kullanmaz ve eksik veriyi guvenle isler", async () => {
+    const {
+      buildTrainingSamplesFromSessionsWithReport,
+      extractSessionKinematicFeaturesDetailed,
+    } = await import("./biomechanicsModel");
+
+    const basketballNoFrames: WorkoutSession = {
+      id: "bft-no-frames",
+      dateIso: "2026-12-20T14:00:00.000Z",
+      exerciseId: "basketball_ft",
+      exerciseLabel: "Basketbol Serbest Atış",
+      reps: 10,
+      correctReps: 8,
+      incorrectReps: 2,
+      formScore: 84,
+      durationSeconds: 40,
+      avgPrimaryAngle: 88,
+      notes: "Omuz metrikli kare yok oturumu",
+      metricsSummary: [
+        { id: "elbow", label: "Dirsek Açısı", unit: "°", targetMin: 70, targetMax: 105, avgAngle: 88, minAngle: 68, maxAngle: 158 },
+        { id: "knee", label: "Diz Açısı", unit: "°", targetMin: 100, targetMax: 135, avgAngle: 118, minAngle: 108, maxAngle: 160 },
+        { id: "shoulder", label: "Omuz / Kol Açısı", unit: "°", targetMin: 90, targetMax: 145, avgAngle: 114, minAngle: 88, maxAngle: 138 },
+      ],
+    };
+
+    const noFramesResult = extractSessionKinematicFeaturesDetailed(basketballNoFrames);
+    expect(noFramesResult.ok).toBe(false);
+    expect(noFramesResult.torsoSource).toBe("missing");
+    expect(noFramesResult.missingFeatures).toEqual(["torsoStabilityDeg"]);
+    // Ne omuz acisi (114) ne de sahte varsayilan (12) uretilmeli
+    expect(Number.isNaN(noFramesResult.features[3])).toBe(true);
+
+    // Ayni oturuma gercek iskelet kareleri eklendiginde torsoStabilityDeg kareden hesaplanmali
+    const basketballWithFrames: WorkoutSession = {
+      ...basketballNoFrames,
+      id: "bft-with-frames",
+      skeletonFrames: sessionFixtures[0].skeletonFrames,
+    };
+    const withFramesResult = extractSessionKinematicFeaturesDetailed(basketballWithFrames);
+    expect(withFramesResult.ok).toBe(true);
+    expect(withFramesResult.torsoSource).toBe("skeleton_frames");
+    expect(withFramesResult.features[3]).toBeGreaterThanOrEqual(0);
+    expect(withFramesResult.features[3]).toBeLessThan(15);
+
+    const dataset = buildTrainingSamplesFromSessionsWithReport([
+      basketballNoFrames,
+      basketballWithFrames,
+    ]);
+    expect(dataset.samples).toHaveLength(1);
+    expect(dataset.samples[0].id).toBe("bft-with-frames");
+    expect(dataset.skippedCount).toBe(1);
+    expect(dataset.skippedSessions[0]).toEqual({
+      sessionId: "bft-no-frames",
+      missingFeatures: ["torsoStabilityDeg"],
+    });
+
+    // Eksik ozellikli tahmin cagrisi NaN hatasi vermez ve eksik ozelligi acikca raporlar
+    const trained = trainBiomechanicsModel(
+      buildTrainingSamplesFromSessions(sessionFixtures)
+    );
+    expect(trained.ok).toBe(true);
+    if (trained.ok) {
+      const predMissing = predictWithBiomechanicsModel(
+        trained.model,
+        noFramesResult.features
+      );
+      expect(predMissing.missingFeatures).toEqual(["torsoStabilityDeg"]);
+      expect(predMissing.explanationTr).toContain("Eksik öznitelikler nötr tutuldu");
+      const torsoContrib = predMissing.contributions.find(
+        (c) => c.feature === "torsoStabilityDeg"
+      );
+      expect(torsoContrib?.missing).toBe(true);
+      expect(torsoContrib?.contribution).toBe(0);
+    }
+  });
+
+  it("9. reps >= 1 kapısı, mükerrer ID önleme ve oturum-iskelet ilişkisini doğrular", async () => {
+    const { buildTrainingSamplesFromSessionsWithReport } = await import(
+      "./biomechanicsModel"
+    );
+
+    const baseValid = sessionFixtures[0]; // reps=10, metricsSummary + skeletonFrames var
+    const zeroRepsSession: WorkoutSession = {
+      ...baseValid,
+      id: "zero-reps",
+      reps: 0,
+      correctReps: 0,
+      incorrectReps: 0,
+    };
+    const nanRepsSession: WorkoutSession = {
+      ...baseValid,
+      id: "nan-reps",
+      reps: Number.NaN,
+      correctReps: undefined,
+      incorrectReps: undefined,
+    };
+    const noMetricsSession: WorkoutSession = {
+      ...baseValid,
+      id: "no-metrics",
+      metricsSummary: [],
+    };
+    const singleFrameSession: WorkoutSession = {
+      id: "single-frame-bft",
+      dateIso: "2026-12-20T15:00:00.000Z",
+      exerciseId: "basketball_ft",
+      exerciseLabel: "Basketbol Serbest Atış",
+      reps: 5,
+      correctReps: 5,
+      incorrectReps: 0,
+      formScore: 88,
+      durationSeconds: 30,
+      avgPrimaryAngle: 88,
+      notes: "Tek kareli eksik kayıt",
+      metricsSummary: [
+        { id: "elbow", label: "Dirsek", unit: "°", targetMin: 70, targetMax: 105, avgAngle: 88, minAngle: 68, maxAngle: 158 },
+        { id: "knee", label: "Diz", unit: "°", targetMin: 100, targetMax: 135, avgAngle: 118, minAngle: 108, maxAngle: 155 },
+        { id: "shoulder", label: "Omuz", unit: "°", targetMin: 90, targetMax: 145, avgAngle: 112, minAngle: 92, maxAngle: 136 },
+      ],
+      skeletonFrames: baseValid.skeletonFrames?.slice(0, 1),
+    };
+    const multiRepValid: WorkoutSession = {
+      ...baseValid,
+      id: "multi-rep-25",
+      reps: 25,
+      correctReps: 22,
+      incorrectReps: 3,
+    };
+
+    const report = buildTrainingSamplesFromSessionsWithReport([
+      zeroRepsSession,
+      nanRepsSession,
+      noMetricsSession,
+      singleFrameSession,
+      multiRepValid,
+      multiRepValid, // kasten yinelenen aynı oturum ID'si
+    ]);
+
+    // 25 tekrar tek benzersiz oturum örneği sayılmalı; tekrarlı ID ve eksik oturumlar elenmeli
+    expect(report.samples).toHaveLength(1);
+    expect(report.samples[0].id).toBe("multi-rep-25");
+    expect(report.skippedCount).toBe(5);
+    expect(report.skippedReasons.invalid_or_zero_reps).toBe(2);
+    expect(report.skippedReasons.missing_metrics_summary).toBe(1);
+    expect(report.skippedReasons.insufficient_skeleton_frames).toBe(1);
+    expect(report.skippedReasons.duplicate_session_id).toBe(1);
+
+    // Depo entegrasyonu: aynı ID ile tekrar kayıt mükerrer oturum üretmez, mevcutları korur
+    const tempDir = mkdtempSync(path.join(os.tmpdir(), "mizan-sess-uniq-"));
+    const prevDir = process.env.MIZAN_DATA_DIR;
+    const prevForce = process.env.MIZAN_FORCE_LOCAL_STORE;
+    process.env.MIZAN_DATA_DIR = tempDir;
+    process.env.MIZAN_FORCE_LOCAL_STORE = "1";
+    vi.resetModules();
+
+    try {
+      const store = await import("../server/store");
+      const coach: MemberUser = {
+        id: "coach-u1",
+        organizationId: "org-anadolu",
+        name: "Test Koçu",
+        email: "koctest@example.com",
+        role: "COACH",
+        status: "active",
+        createdAtIso: "2026-12-20T15:00:00.000Z",
+      };
+
+      const uniqueId1 = "sess-unique-test-001";
+      const uniqueId2 = "sess-unique-test-002";
+
+      const firstSave = await store.createSessionForOrg("org-anadolu", coach, {
+        id: uniqueId1,
+        dateIso: "2026-12-20T15:10:00.000Z",
+        exerciseId: "basketball_ft",
+        exerciseLabel: "Basketbol Serbest Atış",
+        reps: 5,
+        correctReps: 4,
+        incorrectReps: 1,
+        formScore: 86,
+        durationSeconds: 32,
+        avgPrimaryAngle: 89,
+        notes: "İlk kayıt",
+        metricsSummary: singleFrameSession.metricsSummary,
+        skeletonFrames: baseValid.skeletonFrames,
+      });
+      expect(firstSave.ok).toBe(true);
+
+      // Aynı oturum ID'siyle tekrar kayıt denemesi mükerrer oluşturmamalı
+      const repeatSave = await store.createSessionForOrg("org-anadolu", coach, {
+        id: uniqueId1,
+        dateIso: "2026-12-20T15:10:00.000Z",
+        exerciseId: "basketball_ft",
+        exerciseLabel: "Basketbol Serbest Atış",
+        reps: 5,
+        correctReps: 4,
+        incorrectReps: 1,
+        formScore: 86,
+        durationSeconds: 32,
+        avgPrimaryAngle: 89,
+        notes: "Tekrar kayıt denemesi",
+        metricsSummary: singleFrameSession.metricsSummary,
+        skeletonFrames: baseValid.skeletonFrames,
+      });
+      expect(repeatSave.ok).toBe(true);
+
+      const secondSave = await store.createSessionForOrg("org-anadolu", coach, {
+        id: uniqueId2,
+        dateIso: "2026-12-20T15:15:00.000Z",
+        exerciseId: "basketball_ft",
+        exerciseLabel: "Basketbol Serbest Atış",
+        reps: 3,
+        correctReps: 3,
+        incorrectReps: 0,
+        formScore: 91,
+        durationSeconds: 20,
+        avgPrimaryAngle: 91,
+        notes: "İkinci benzersiz oturum",
+        metricsSummary: singleFrameSession.metricsSummary,
+        skeletonFrames: baseValid.skeletonFrames,
+      });
+      expect(secondSave.ok).toBe(true);
+
+      const savedList = await store.listSessionsForOrg("org-anadolu", coach);
+      const matchingNew = savedList.filter(
+        (s) => s.id === uniqueId1 || s.id === uniqueId2
+      );
+      expect(matchingNew).toHaveLength(2);
+      const rec1 = matchingNew.find((s) => s.id === uniqueId1);
+      expect(rec1?.metricsSummary).toHaveLength(3);
+      expect(rec1?.skeletonFrames?.length).toBe(baseValid.skeletonFrames?.length);
+    } finally {
+      if (prevDir === undefined) delete process.env.MIZAN_DATA_DIR;
+      else process.env.MIZAN_DATA_DIR = prevDir;
+      if (prevForce === undefined) delete process.env.MIZAN_FORCE_LOCAL_STORE;
+      else process.env.MIZAN_FORCE_LOCAL_STORE = prevForce;
+      vi.resetModules();
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  }, 20000);
 });

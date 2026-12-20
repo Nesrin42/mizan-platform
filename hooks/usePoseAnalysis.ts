@@ -14,6 +14,7 @@ import {
   type CameraAngleGuide,
   type PoseStateContext,
 } from "@/lib/biomechanics";
+import { hasValidTorsoLandmarksForRecording } from "@/lib/biomechanicsGuards";
 import {
   buildDetectorHintsFromLandmarks,
   createInitialBasketballTrackerState,
@@ -43,6 +44,7 @@ import {
 } from "@/lib/dtwComparison";
 import { EXERCISES } from "@/lib/exercises";
 import {
+  alignSkeletonFramesToActiveWindow,
   segmentActiveVideoFrames,
   type ActiveVideoWindowSummary,
   type VideoFrameTelemetry,
@@ -118,6 +120,13 @@ function createEmptyTelemetry(): SessionTelemetryAccumulator {
     lastPoseFrameMs: null,
     incompleteReps: 0,
   };
+}
+
+export function createUniqueSessionId(prefix = "sess"): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function buildIdleMetrics(
@@ -282,11 +291,15 @@ export function usePoseAnalysis({
     lastSampleMs: number;
     sampleStepMs: number;
     frames: RecordedSkeletonFrame[];
+    filteredOutCount: number;
   }>({
     lastSampleMs: 0,
     sampleStepMs: SKELETON_SAMPLE_INTERVAL_MS,
     frames: [],
+    filteredOutCount: 0,
   });
+  const activeSessionIdRef = useRef<string>(createUniqueSessionId());
+  const hasSavedSessionRef = useRef<boolean>(false);
   const videoObjectUrlRef = useRef<string | null>(null);
   const playbackRateRef = useRef<0.5 | 1>(1);
   const activeVideoDurationMsRef = useRef<number>(0);
@@ -383,7 +396,10 @@ export function usePoseAnalysis({
         lastSampleMs: 0,
         sampleStepMs: SKELETON_SAMPLE_INTERVAL_MS,
         frames: [],
+        filteredOutCount: 0,
       };
+      activeSessionIdRef.current = createUniqueSessionId();
+      hasSavedSessionRef.current = false;
       setRepCount(0);
       setValidHoldSeconds(0);
       setFormScore(null);
@@ -584,7 +600,30 @@ export function usePoseAnalysis({
         );
         const correctReps = isPlankHold ? recordedReps : repCountRef.current;
 
-        const recordedSkeleton = skeletonRecorderRef.current.frames;
+        const rawRecorderFrames = skeletonRecorderRef.current.frames;
+        const filteredVisibilityCount = skeletonRecorderRef.current.filteredOutCount;
+        const alignedWindowResult =
+          isVideoSession && segmentedVideo
+            ? alignSkeletonFramesToActiveWindow(
+                rawRecorderFrames,
+                segmentedVideo.windowSummary
+              )
+            : alignSkeletonFramesToActiveWindow(rawRecorderFrames, null);
+        const recordedSkeleton = alignedWindowResult.alignedFrames;
+
+        if (filteredVisibilityCount > 0) {
+          pushLog(
+            `İskelet kaydında düşük görünürlüklü/geçersiz ${filteredVisibilityCount} kare elendi (${recordedSkeleton.length} geçerli kare korundu).`,
+            "info"
+          );
+        }
+        if (alignedWindowResult.droppedOutsideWindowCount > 0) {
+          pushLog(
+            `Video aktif pencere hizalamasında pencere dışı ${alignedWindowResult.droppedOutsideWindowCount} iskelet karesi dışlandı.`,
+            "info"
+          );
+        }
+
         setDtwComparison(
           compareFramesWithReferenceDtw(
             recordedSkeleton,
@@ -608,8 +647,11 @@ export function usePoseAnalysis({
             } ölçüldü; doğru formda kalma süresi ${validHoldSec} sn, ortalama form puanı ${avgScore}/100.`;
         const summaryText = `${baseSummaryText}${dtwNote}`;
 
+        const sessionId =
+          activeSessionIdRef.current || createUniqueSessionId();
+
         const builtSession: WorkoutSession = {
-          id: `sess-${Date.now()}`,
+          id: sessionId,
           dateIso: new Date().toISOString(),
           exerciseId,
           exerciseLabel: EXERCISES[exerciseId].label,
@@ -634,10 +676,12 @@ export function usePoseAnalysis({
 
         if (
           saveIfMeaningful &&
+          !hasSavedSessionRef.current &&
           hasMeaningfulSession &&
           scoreAccumulatorRef.current.length > 0 &&
           onSessionComplete
         ) {
+          hasSavedSessionRef.current = true;
           onSessionComplete(builtSession);
           pushLog(
             `Oturum geçmişe kaydedildi: ${
@@ -666,7 +710,10 @@ export function usePoseAnalysis({
         lastSampleMs: 0,
         sampleStepMs: SKELETON_SAMPLE_INTERVAL_MS,
         frames: [],
+        filteredOutCount: 0,
       };
+      activeSessionIdRef.current = createUniqueSessionId();
+      hasSavedSessionRef.current = false;
       activeVideoDurationMsRef.current = 0;
       videoFramesRef.current = [];
       prevVideoWristRef.current = null;
@@ -1026,7 +1073,8 @@ export function usePoseAnalysis({
               onVoiceCueRef.current?.(evalResult.spokenMilestone, true);
             }
 
-            // Oturum sonrası 3B tekrar için saniyede ~10 kare (en fazla 450 kare) örnekle
+            // Oturum sonrası 3B tekrar için saniyede ~10 kare (en fazla 450 kare) örnekle;
+            // gövde (11,12,23,24) görünürlük eşiği altında veya zaman damgası geçersiz kareleri ele.
             const recorder = skeletonRecorderRef.current;
             if (
               evalTimestampMs - recorder.lastSampleMs >=
@@ -1038,26 +1086,63 @@ export function usePoseAnalysis({
                   ? result.worldLandmarks[0]
                   : landmarks;
               if (raw33.length === 33) {
-                if (recorder.frames.length >= MAX_RECORDED_SKELETON_FRAMES) {
-                  recorder.frames = recorder.frames.filter((_, i) => i % 2 === 0);
-                  recorder.sampleStepMs *= 2;
+                const torsoCheck = hasValidTorsoLandmarksForRecording(
+                  landmarks,
+                  raw33
+                );
+                if (!torsoCheck.valid) {
+                  recorder.filteredOutCount += 1;
+                } else {
+                  const frameVideoMs = Math.max(
+                    0,
+                    Math.round(
+                      (frameSample.videoTimeSec > 0
+                        ? frameSample.videoTimeSec
+                        : video.currentTime || 0) * 1000
+                    )
+                  );
+                  const originT = startTimeRef.current
+                    ? Math.max(0, Math.round(now - startTimeRef.current))
+                    : Math.round(activeVideoDurationMsRef.current);
+                  const nextTMs = isVideoMode ? frameVideoMs : originT;
+
+                  if (isVideoMode) {
+                    const lastSaved =
+                      recorder.frames[recorder.frames.length - 1];
+                    if (lastSaved && nextTMs < lastSaved.tMs) {
+                      recorder.frames = recorder.frames.filter(
+                        (f) => f.tMs < nextTMs
+                      );
+                      videoFramesRef.current = videoFramesRef.current.filter(
+                        (vf) => Math.round(vf.timeSec * 1000) < nextTMs
+                      );
+                    }
+                  }
+
+                  const prevAfterPrune =
+                    recorder.frames[recorder.frames.length - 1];
+                  if (!prevAfterPrune || nextTMs > prevAfterPrune.tMs) {
+                    if (recorder.frames.length >= MAX_RECORDED_SKELETON_FRAMES) {
+                      recorder.frames = recorder.frames.filter(
+                        (_, i) => i % 2 === 0
+                      );
+                      recorder.sampleStepMs *= 2;
+                    }
+                    recorder.frames.push({
+                      tMs: nextTMs,
+                      joints: raw33.map((lm) => [
+                        round3(lm.x),
+                        round3(lm.y),
+                        round3(lm.z ?? 0),
+                      ]),
+                      activeSide: evalResult.activeSide,
+                      hasWarning: evalResult.metrics.some(
+                        (m) => m.status === "warning"
+                      ),
+                      formScore: evalResult.instantScore,
+                    });
+                  }
                 }
-                const originT = startTimeRef.current
-                  ? Math.max(0, Math.round(now - startTimeRef.current))
-                  : Math.round(activeVideoDurationMsRef.current);
-                recorder.frames.push({
-                  tMs: isVideoMode
-                    ? Math.round(activeVideoDurationMsRef.current)
-                    : originT,
-                  joints: raw33.map((lm) => [
-                    round3(lm.x),
-                    round3(lm.y),
-                    round3(lm.z ?? 0),
-                  ]),
-                  activeSide: evalResult.activeSide,
-                  hasWarning: evalResult.metrics.some((m) => m.status === "warning"),
-                  formScore: evalResult.instantScore,
-                });
               }
             }
 
@@ -1334,7 +1419,10 @@ export function usePoseAnalysis({
       lastSampleMs: 0,
       sampleStepMs: SKELETON_SAMPLE_INTERVAL_MS,
       frames: [],
+      filteredOutCount: 0,
     };
+    activeSessionIdRef.current = createUniqueSessionId();
+    hasSavedSessionRef.current = false;
     setRepCount(0);
     setValidHoldSeconds(0);
     setFormScore(null);
